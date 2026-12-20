@@ -1,5 +1,6 @@
 import { colors, darkColors, radius } from "@app/ui";
-import { Chip, ListingCard, Logo, PrimaryButton, SchemeProvider } from "@app/ui/native";
+import { Chip, ListingCard, Logo, PrimaryButton, SchemeProvider, SecondaryButton } from "@app/ui/native";
+import { ExternalLink } from "lucide-react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { StyleSheet } from "react-native";
@@ -58,6 +59,26 @@ test("the main button is a red pill 48 tall with no shadow", async () => {
   expect(styleOf("main")).toMatchObject({ backgroundColor: colors.primary, borderRadius: radius.pill, minHeight: 48 });
   expect(styleOf("main").shadowOpacity).toBeUndefined();
   await fireEvent.press(screen.getByText("Help me choose"));
+  expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+test("the main button can put its icon after the words", async () => {
+  await render(<PrimaryButton label="Book on Viator" icon={ExternalLink} iconPosition="end" testID="book" />);
+  const children = screen.getByTestId("book").children as { props?: { children?: unknown } }[];
+  expect(children[0].props?.children).toBe("Book on Viator");
+  expect(screen.getByRole("button", { name: "Book on Viator" })).toBeTruthy();
+});
+
+test("the plain button is a card-coloured pill with a line, 48 tall", async () => {
+  const onPress = jest.fn();
+  await render(<SecondaryButton label="Back to saved" onPress={onPress} testID="plain" />);
+  expect(styleOf("plain")).toMatchObject({
+    backgroundColor: colors.card,
+    borderColor: colors.line,
+    borderRadius: radius.pill,
+    minHeight: 48,
+  });
+  await fireEvent.press(screen.getByRole("button", { name: "Back to saved" }));
   expect(onPress).toHaveBeenCalledTimes(1);
 });
 

@@ -4,6 +4,6 @@ export { Icon } from "./icon.tsx";
 export { type Badge, LabelBadge } from "./label-badge.tsx";
 export { CompactCard, ListingCard, type ListingCardProps } from "./listing-card.tsx";
 export { Logo, LoopMark } from "./logo.tsx";
-export { PrimaryButton } from "./primary-button.tsx";
+export { PrimaryButton, SecondaryButton } from "./primary-button.tsx";
 export { Body, Heading } from "./text.tsx";
 export { bodyFont, headingFont, SchemeProvider, useScheme, useTheme } from "./theme.tsx";
