@@ -1,4 +1,4 @@
-import { colors, radius, spacing } from "@app/ui";
+import { colors, fontSize, radius, space } from "@app/ui";
 import { downloadButtons } from "./landing.logic";
 import { useStoreLink } from "./use-store-link";
 
@@ -27,21 +27,21 @@ export function LandingScreen({
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        gap: spacing.md,
-        padding: spacing.md,
+        gap: space[4],
+        padding: space[4],
         background: colors.background,
         color: colors.text,
         textAlign: "center",
       }}
     >
-      <h1 style={{ margin: 0, fontSize: 32 }}>{name}</h1>
+      <h1 style={{ margin: 0, fontSize: fontSize.xxl }}>{name}</h1>
       <p style={{ margin: 0, opacity: 0.7 }}>Get the app on your phone.</p>
       {downloadButtons({ appStore }).map((button) => {
         const style = {
           display: "inline-block",
-          padding: `${spacing.sm}px ${spacing.md}px`,
-          borderRadius: radius.md,
-          background: colors.surface,
+          padding: `${space[2]}px ${space[4]}px`,
+          borderRadius: radius.card,
+          background: colors.card,
           color: colors.text,
           textDecoration: "none",
           fontWeight: 600,
