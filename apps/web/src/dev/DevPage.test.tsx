@@ -12,11 +12,19 @@ test("the page renders nothing when disabled", () => {
   expect(container.innerHTML).toBe("");
 });
 
-test("jump-to-state shows the home screen with fake data", () => {
+test("jump-to-state shows the front page with fake listings", () => {
   render(<DevPage mode="staging" />);
-  fireEvent.click(screen.getByText("Home: few"));
-  expect(screen.getByText("Fake item 1")).toBeTruthy();
-  expect(screen.getByText("3 items")).toBeTruthy();
-  fireEvent.click(screen.getByText("Home: empty"));
-  expect(screen.getByText("No items")).toBeTruthy();
+  fireEvent.click(screen.getByText("Front page: few"));
+  expect(screen.getByText("Fake listing 1")).toBeTruthy();
+  expect(screen.getAllByRole("article")).toHaveLength(3);
+  fireEvent.click(screen.getByText("Front page: empty"));
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+  expect(screen.getAllByText("0 sidequests this weekend")).toHaveLength(8);
+});
+
+test("jump-to-state shows the store buttons as links once the app is in the stores", () => {
+  render(<DevPage mode="staging" />);
+  fireEvent.click(screen.getByText("Front page: in stores"));
+  expect(screen.getByRole("link", { name: "Download on the App Store" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Get it on Google Play" })).toBeTruthy();
 });

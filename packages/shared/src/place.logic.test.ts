@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centralLondon, distanceKm, origin, townsNearestFirst } from "./place.logic.ts";
+import { centralLondon, distanceKm, nearestTown, origin, townsNearestFirst } from "./place.logic.ts";
 import { sampleTowns } from "./sample-listings.ts";
 
 const leeds = { lat: 53.7997, lng: -1.5492 };
@@ -64,5 +64,16 @@ describe("townsNearestFirst", () => {
     const before = towns.map((t) => t.slug);
     townsNearestFirst(towns, origin(leeds));
     expect(towns.map((t) => t.slug)).toEqual(before);
+  });
+});
+
+describe("nearestTown", () => {
+  it("gives the town whose centre is closest to the point", () => {
+    expect(nearestTown({ lat: 53.8, lng: -1.55 }, sampleTowns())?.slug).toBe("leeds");
+    expect(nearestTown({ lat: 51.45, lng: -2.6 }, sampleTowns())?.slug).toBe("bristol");
+  });
+
+  it("gives null when there are no towns", () => {
+    expect(nearestTown(leeds, [])).toBeNull();
   });
 });

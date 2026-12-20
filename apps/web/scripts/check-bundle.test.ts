@@ -5,7 +5,7 @@ import { build } from "vite";
 import { expect, test } from "vitest";
 
 // Strings only the dev page and its fake data contain.
-const DEV_MARKERS = ["developer-page", "Fake item"];
+const DEV_MARKERS = ["developer-page", "Fake listing"];
 
 async function bundleText(mode: string): Promise<string> {
   const outDir = mkdtempSync(join(tmpdir(), `web-${mode}-`));
@@ -29,5 +29,5 @@ test("the staging build contains the dev page (so the search below can find it)"
 test("the production build does not contain the dev page", async () => {
   const text = await bundleText("production");
   for (const marker of DEV_MARKERS) expect(text).not.toContain(marker);
-  expect(text).toContain("First sample item");
+  expect(text).toContain("Go off script.");
 });
