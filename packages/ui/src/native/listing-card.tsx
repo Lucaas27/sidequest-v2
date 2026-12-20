@@ -42,61 +42,63 @@ export function ListingCard({
   const [failed, setFailed] = useState(false);
   const showPhoto = photo !== null && !failed;
   return (
-    <Pressable
+    // The save button is a sibling laid over the photo, not a child of the card's tap area, so a web build
+    // never puts a button inside a button.
+    <View
       testID="listing-card"
-      onPress={onPress}
-      accessibilityRole={onPress ? "button" : undefined}
       style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }, width ? { width } : null]}
     >
-      <View style={[styles.photo, { backgroundColor: theme.quiet }]}>
-        {showPhoto ? (
-          <Image
-            testID="listing-photo"
-            source={{ uri: photo }}
-            style={StyleSheet.absoluteFill}
-            resizeMode="cover"
-            onError={() => setFailed(true)}
-            accessible={false}
-          />
-        ) : (
-          <View testID="listing-photo-missing" style={[StyleSheet.absoluteFill, { backgroundColor: theme.quiet }]} />
-        )}
-        {onToggleSave ? (
-          <Pressable
-            onPress={onToggleSave}
-            accessibilityRole="button"
-            accessibilityLabel={saved ? "Saved" : "Save"}
-            accessibilityState={{ selected: saved }}
-            style={[styles.save, { backgroundColor: theme.card }]}
-          >
-            <Icon icon={Heart} color={saved ? theme.primary : theme.text} fill={saved ? theme.primary : "none"} />
-          </Pressable>
-        ) : null}
-      </View>
-      <View style={styles.body}>
-        <Text style={[styles.title, { color: theme.text }]} numberOfLines={width ? 2 : undefined}>
-          {title}
-        </Text>
-        <View style={styles.meta}>
-          <View style={styles.metaItem}>
-            <Icon icon={Clock} size={16} color={theme.textSecondary} />
-            <Text style={[styles.metaText, { color: theme.textSecondary }]}>{when}</Text>
-          </View>
-          <Text style={[styles.metaText, styles.strong, { color: theme.text }]}>{price}</Text>
-          <View style={styles.metaItem}>
-            <Icon icon={MapPin} size={16} color={theme.secondary} />
-            <Text style={[styles.metaText, styles.strong, { color: theme.secondary }]}>{distance}</Text>
-          </View>
+      <Pressable testID="listing-card-open" onPress={onPress} accessibilityRole={onPress ? "button" : undefined}>
+        <View style={[styles.photo, { backgroundColor: theme.quiet }]}>
+          {showPhoto ? (
+            <Image
+              testID="listing-photo"
+              source={{ uri: photo }}
+              style={StyleSheet.absoluteFill}
+              resizeMode="cover"
+              onError={() => setFailed(true)}
+              accessible={false}
+            />
+          ) : (
+            <View testID="listing-photo-missing" style={[StyleSheet.absoluteFill, { backgroundColor: theme.quiet }]} />
+          )}
         </View>
-        {labels.length > 0 ? (
-          <View style={styles.labels}>
-            {labels.map((label) => (
-              <LabelBadge key={label.text} {...label} />
-            ))}
+        <View style={styles.body}>
+          <Text style={[styles.title, { color: theme.text }]} numberOfLines={width ? 2 : undefined}>
+            {title}
+          </Text>
+          <View style={styles.meta}>
+            <View style={styles.metaItem}>
+              <Icon icon={Clock} size={16} color={theme.textSecondary} />
+              <Text style={[styles.metaText, { color: theme.textSecondary }]}>{when}</Text>
+            </View>
+            <Text style={[styles.metaText, styles.strong, { color: theme.text }]}>{price}</Text>
+            <View style={styles.metaItem}>
+              <Icon icon={MapPin} size={16} color={theme.secondary} />
+              <Text style={[styles.metaText, styles.strong, { color: theme.secondary }]}>{distance}</Text>
+            </View>
           </View>
-        ) : null}
-      </View>
-    </Pressable>
+          {labels.length > 0 ? (
+            <View style={styles.labels}>
+              {labels.map((label) => (
+                <LabelBadge key={label.text} {...label} />
+              ))}
+            </View>
+          ) : null}
+        </View>
+      </Pressable>
+      {onToggleSave ? (
+        <Pressable
+          onPress={onToggleSave}
+          accessibilityRole="button"
+          accessibilityLabel={saved ? "Saved" : "Save"}
+          accessibilityState={{ selected: saved }}
+          style={[styles.save, { backgroundColor: theme.card }]}
+        >
+          <Icon icon={Heart} color={saved ? theme.primary : theme.text} fill={saved ? theme.primary : "none"} />
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
