@@ -89,3 +89,12 @@ test("the logo shows the Sidequest wordmark beside the Loop mark", async () => {
   expect(screen.getByText("Sidequest")).toBeTruthy();
   expect(screen.getByLabelText("Sidequest Loop mark")).toBeTruthy();
 });
+
+test("the save button on a card shows a filled red heart once saved", async () => {
+  const onToggleSave = jest.fn();
+  await render(<ListingCard {...card} saved onToggleSave={onToggleSave} />);
+  await fireEvent.press(screen.getByLabelText("Saved"));
+  expect(onToggleSave).toHaveBeenCalledTimes(1);
+  const heart = screen.getByLabelText("Saved").children[0];
+  expect(typeof heart !== "string" && heart.props.fill).toBe(colors.primary);
+});

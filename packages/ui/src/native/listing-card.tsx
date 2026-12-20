@@ -69,7 +69,7 @@ export function ListingCard({
             accessibilityState={{ selected: saved }}
             style={[styles.save, { backgroundColor: theme.card }]}
           >
-            <Icon icon={Heart} color={saved ? theme.primary : theme.text} />
+            <Icon icon={Heart} color={saved ? theme.primary : theme.text} fill={saved ? theme.primary : "none"} />
           </Pressable>
         ) : null}
       </View>
