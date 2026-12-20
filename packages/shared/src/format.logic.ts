@@ -12,10 +12,10 @@ const ukParts = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 });
 
-type UkMoment = { dayNumber: number; weekday: number; day: number; month: number; time: string };
+export type UkMoment = { dayNumber: number; weekday: number; day: number; month: number; time: string };
 
-// The UK calendar day and clock time of a moment.
-function inUk(date: Date): UkMoment {
+// The UK calendar day and clock time of a moment. dayNumber counts UK calendar days; weekday is 0 (Sunday) to 6.
+export function inUk(date: Date): UkMoment {
   const parts: Record<string, string> = {};
   for (const p of ukParts.formatToParts(date)) parts[p.type] = p.value;
   const year = Number(parts.year);
