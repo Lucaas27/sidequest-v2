@@ -82,13 +82,16 @@ test("a tap made before the stored choices finish loading is kept", async () => 
   expect(await storedSavedIds()).toEqual(["a", "b"]);
 });
 
+// The real root layout with the same routes as app/, each showing the probe.
+const routes = { _layout: RootLayout, "(tabs)/index": Probe, "listing/[id]": Probe, quiz: Probe };
+
 test("the root layout gives every screen the kept choices", async () => {
-  const first = await renderRouter({ _layout: RootLayout, index: Probe }, { initialUrl: "/" });
+  const first = await renderRouter(routes, { initialUrl: "/" });
   await fireEvent.press(await screen.findByText("ready leeds []"));
   expect(await screen.findByText("ready leeds [b]")).toBeTruthy();
   await first.unmount();
 
-  await renderRouter({ _layout: RootLayout, index: Probe }, { initialUrl: "/" });
+  await renderRouter(routes, { initialUrl: "/" });
   expect(await screen.findByText("ready leeds [b]")).toBeTruthy();
 });
 
