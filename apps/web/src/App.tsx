@@ -1,5 +1,4 @@
-import { lazy, type ReactNode, Suspense } from "react";
-import { HomeScreen } from "./features/home/home.screen";
+import { lazy, Suspense } from "react";
 import { LandingScreen } from "./features/landing/landing.screen";
 import { appName, bundleId, storeCountry, storeLinks } from "./store-links";
 
@@ -7,12 +6,8 @@ import { appName, bundleId, storeCountry, storeLinks } from "./store-links";
 // the dev page chunk is never emitted. Only a literal comparison with the constant is removed.
 const DevPage = import.meta.env.MODE !== "production" ? lazy(() => import("./dev/DevPage")) : null;
 
-// Three routes, no router library: `/home` is the Home feature and `/dev` is the developer page where it exists. With
-// a phone app, `/` is the front page that sends people to it; otherwise every other address shows the Home feature.
-const pages: Record<string, () => ReactNode> = {
-  "/": () => <LandingScreen name={appName} bundleId={bundleId} links={storeLinks} country={storeCountry} />,
-};
-
+// Two pages, no router library: `/dev` is the developer page where it exists, and every other address shows the
+// front page.
 export function App({
   path = window.location.pathname,
   mode = import.meta.env.MODE,
@@ -27,9 +22,5 @@ export function App({
       </Suspense>
     );
   }
-  const page = path === "/home" ? undefined : pages[path];
-  if (page) {
-    return page();
-  }
-  return <HomeScreen />;
+  return <LandingScreen name={appName} bundleId={bundleId} links={storeLinks} country={storeCountry} />;
 }
