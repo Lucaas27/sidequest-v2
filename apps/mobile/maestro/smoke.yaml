@@ -1,5 +1,5 @@
-# Opens the app and checks the first sample item from packages/shared.
+# Opens the app and checks that it starts on the Explore tab.
 appId: "app.lucaas27.sidequestv2.staging"
 ---
 - launchApp
-- assertVisible: "First sample item"
+- assertVisible: "Explore"
