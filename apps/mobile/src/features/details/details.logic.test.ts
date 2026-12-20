@@ -19,6 +19,7 @@ test("the lantern walk reads as on the approved mockup", () => {
   const view = detailsView(lantern, sampleNow, nearby);
   expect(view.labels).toEqual([{ text: "Adults only" }, { text: "Outdoors" }]);
   expect(view.title).toBe("Ghosts of Old Leeds lantern walk");
+  expect(view.photo).toBe(lantern.photo);
   expect(view.fromLine).toBe("From: Viator");
   expect(view.dayLine).toBe("Tonight, Fri 18 December");
   expect(view.timeLine).toBe("19:30 to 21:00 · about 90 minutes");

@@ -1,7 +1,7 @@
 import { colors, darkColors, radius } from "@app/ui";
 import { Chip, ListingCard, Logo, PrimaryButton, SchemeProvider, SecondaryButton } from "@app/ui/native";
-import { ExternalLink } from "lucide-react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { ExternalLink } from "lucide-react-native";
 import type { ReactElement } from "react";
 import { StyleSheet } from "react-native";
 

@@ -7,8 +7,8 @@ import {
   type ListingSource,
   labelText,
   priceText,
-  walkMinutes,
   type Weekday,
+  walkMinutes,
 } from "@app/shared";
 import type { Badge } from "@app/ui/native";
 
@@ -16,6 +16,7 @@ import type { Badge } from "@app/ui/native";
 
 export type DetailsView = {
   labels: Badge[];
+  photo: string;
   title: string;
   fromLine: string;
   dayLine: string;
@@ -132,6 +133,7 @@ export function detailsView(listing: Listing, now: Date | string, from: LatLng):
   const minutes = walkMinutes(km);
   return {
     labels: labelsFor(listing),
+    photo: listing.photo,
     title: listing.title,
     fromLine: `From: ${source}`,
     dayLine: dayLine(listing, now),

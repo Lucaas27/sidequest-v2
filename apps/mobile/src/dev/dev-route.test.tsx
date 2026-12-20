@@ -6,10 +6,11 @@ jest.mock("expo-router", () => ({
     const { Text } = require("react-native");
     return <Text>redirect:{href}</Text>;
   },
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: mockPush }),
 }));
 
 const mockEnabled = jest.fn();
+const mockPush = jest.fn();
 jest.mock("./dev-enabled", () => ({ devEnabled: () => mockEnabled() }));
 
 test("renders the developer screen when dev is enabled", async () => {
@@ -32,4 +33,19 @@ test("the developer screen shows the shared pieces and can switch them to dark",
   expect(screen.getByText("Help me choose")).toBeTruthy();
   await fireEvent.press(screen.getByText("Dark"));
   expect(screen.getByTestId("scheme-dark").props.accessibilityState).toMatchObject({ selected: true });
+});
+
+test("the developer screen opens Details in its full, empty, loading and error states", async () => {
+  mockEnabled.mockReturnValue(true);
+  await render(<DevRoute />);
+  for (const state of ["full", "empty", "loading", "error"]) {
+    await fireEvent.press(screen.getByText(`Details: ${state}`));
+  }
+  const pushed = mockPush.mock.calls.map(([to]) => to.params);
+  expect(pushed).toEqual([
+    { id: "lds-ghosts-lantern-walk" },
+    { id: "dev-gone-listing" },
+    { id: "lds-ghosts-lantern-walk", state: "loading" },
+    { id: "lds-ghosts-lantern-walk", state: "error" },
+  ]);
 });
