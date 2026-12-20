@@ -15,6 +15,19 @@ describe("whenText", () => {
     expect(whenText(once("2026-12-18T10:00:00+00:00", "2026-12-18T22:00:00+00:00"), now)).toBe("Today, until 22:00");
   });
 
+  it("keeps the start time for a shorter event already on, as the Explore mockup does", () => {
+    // Christmas Night Market, 17:00 to 21:00, seen at 18:00: the mockup reads "Today, 17:00".
+    expect(whenText(once("2026-12-18T17:00:00+00:00", "2026-12-18T21:00:00+00:00"), now)).toBe("Today, 17:00");
+    // Winter print fair starting right now: "Today, 18:00".
+    expect(whenText(once("2026-12-18T18:00:00+00:00", "2026-12-18T21:00:00+00:00"), now)).toBe("Today, 18:00");
+  });
+
+  it("uses 'until' for something on now that began on an earlier day", () => {
+    expect(whenText(once("2026-12-18T22:00:00+00:00", "2026-12-19T03:00:00+00:00"), "2026-12-19T00:30:00+00:00")).toBe(
+      "Today, until 03:00",
+    );
+  });
+
   it("still gives the start time when it has not started yet, even with an end time", () => {
     expect(whenText(once("2026-12-18T19:30:00+00:00", "2026-12-18T21:00:00+00:00"), now)).toBe("Today, 19:30");
   });

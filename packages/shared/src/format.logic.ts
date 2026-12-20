@@ -51,6 +51,8 @@ function dayText(when: UkMoment, today: UkMoment): string {
   return `${shortDays[when.weekday]} ${when.day} ${shortMonths[when.month - 1]}`;
 }
 
+const longOpeningHours = 6;
+
 // When a listing happens, relative to `now`: 'Today, 19:30', 'Today, until 22:00', 'Tomorrow, 14:00',
 // 'Sat 19 Dec, 11:00' or 'Every Tuesday, 20:00'. null when the date is not confirmed.
 export function whenText(listing: Pick<Listing, "start" | "end" | "recurring">, now: Date | string): string | null {
@@ -61,7 +63,10 @@ export function whenText(listing: Pick<Listing, "start" | "end" | "recurring">, 
   const start = new Date(listing.start);
   if (listing.end !== null && start <= nowDate) {
     const end = new Date(listing.end);
-    if (end > nowDate) {
+    // Long openings (an ice rink open 10:00 to 22:00) and things that began on an earlier day read 'until';
+    // a shorter event already on keeps its start time, as on the Explore mockup.
+    const longOpening = end.getTime() - start.getTime() >= longOpeningHours * 3_600_000;
+    if (end > nowDate && (longOpening || inUk(start).dayNumber < today.dayNumber)) {
       const until = inUk(end);
       const day = dayText(until, today);
       return day === "Today"
