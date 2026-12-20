@@ -15,5 +15,15 @@
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
   "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "always" } },
-  "linter": { "enabled": true, "rules": { "preset": "recommended" } }
+  "linter": { "enabled": true, "rules": { "preset": "recommended" } },
+  "overrides": [
+    {
+      "includes": ["apps/mobile/**", "packages/ui/src/native/**"],
+      "linter": {
+        "rules": {
+          "correctness": { "noReactNativeRawText": { "level": "error", "options": { "skip": ["Heading", "Body"] } } }
+        }
+      }
+    }
+  ]
 }
