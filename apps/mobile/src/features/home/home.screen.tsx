@@ -1,4 +1,4 @@
-import { colors, radius, spacing } from "@app/ui";
+import { colors, fontSize, radius, space } from "@app/ui";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { useHome } from "./use-home";
 
@@ -22,9 +22,9 @@ export function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, padding: spacing.md, backgroundColor: colors.background },
-  count: { color: colors.text, marginBottom: spacing.sm },
-  row: { backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm },
-  title: { color: colors.text, fontSize: 16, fontWeight: "600" },
-  note: { color: colors.text, opacity: 0.7, marginTop: spacing.sm / 2 },
+  screen: { flex: 1, padding: space[4], backgroundColor: colors.background },
+  count: { color: colors.text, marginBottom: space[2] },
+  row: { backgroundColor: colors.card, borderRadius: radius.card, padding: space[4], marginBottom: space[2] },
+  title: { color: colors.text, fontSize: fontSize.md, fontWeight: "600" },
+  note: { color: colors.text, opacity: 0.7, marginTop: space[1] },
 });
