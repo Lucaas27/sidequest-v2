@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
 import { useEffect } from "react";
 import { installErrorReporting, reportError } from "../src/errors/report";
+import { PhoneStateProvider } from "../src/store/phone-state";
 
 // The workflows set this when they publish an update. It is absent in development and in a store build
 // that has not had an update yet, and then nothing is reported.
@@ -21,18 +22,18 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
   return <DefaultErrorBoundary {...props} />;
 }
 
-// The tabs sit inside this stack; Details opens on top of them and the quiz slides up as a sheet.
+// The person's kept choices wrap every screen. The tabs sit inside this stack; Details opens on top of them and the quiz slides up as a sheet.
 export default function RootLayout() {
   const scheme = useScheme();
   const theme = useTheme();
   return (
-    <>
+    <PhoneStateProvider>
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="listing/[id]" />
         <Stack.Screen name="quiz" options={{ presentation: "formSheet" }} />
       </Stack>
-    </>
+    </PhoneStateProvider>
   );
 }
