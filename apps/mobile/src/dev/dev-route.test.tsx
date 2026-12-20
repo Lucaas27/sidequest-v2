@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import DevRoute from "../../app/dev";
 
 jest.mock("expo-router", () => ({
@@ -22,4 +22,14 @@ test("redirects home when dev is disabled", async () => {
   mockEnabled.mockReturnValue(false);
   await render(<DevRoute />);
   expect(screen.getByText("redirect:/")).toBeTruthy();
+});
+
+test("the developer screen shows the shared pieces and can switch them to dark", async () => {
+  mockEnabled.mockReturnValue(true);
+  await render(<DevRoute />);
+  expect(screen.getByText("Pieces")).toBeTruthy();
+  expect(screen.getAllByTestId("listing-card").length).toBeGreaterThan(0);
+  expect(screen.getByText("Help me choose")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Dark"));
+  expect(screen.getByTestId("scheme-dark").props.accessibilityState).toMatchObject({ selected: true });
 });

@@ -8,5 +8,29 @@
     "build:tokens": "node scripts/build-tokens.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test scripts/*.test.mjs src/*.test.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./native": "./src/native/index.ts"
+  },
+  "peerDependencies": {
+    "lucide-react-native": "*",
+    "react": "*",
+    "react-native": "*",
+    "react-native-svg": "*"
+  },
+  "peerDependenciesMeta": {
+    "lucide-react-native": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-native": {
+      "optional": true
+    },
+    "react-native-svg": {
+      "optional": true
+    }
   }
 }

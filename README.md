@@ -11,6 +11,10 @@ Monorepo for Sidequest (Lucaas27/sidequest-v2), created from the factory's app t
 
 Run `npm install` once, then `npm run check` for format, lint, type check and every test.
 
+Phone app in a browser: `cd apps/mobile && npx expo start --web` serves the phone app (react-native-web) at
+`http://localhost:8081`. Open `/dev` for the developer screen, which shows the shared pieces under "Pieces". Point
+`factory-screenshot` at it to capture a phone-width screenshot.
+
 Developer screen: `apps/mobile/metro.config.js` blocks `app/dev.tsx` and `src/dev/dev.screen.tsx` from release bundles
 unless `APP_VARIANT` is `staging` or `development`, and `devEnabled()` is off by default outside staging and the dev server.
 

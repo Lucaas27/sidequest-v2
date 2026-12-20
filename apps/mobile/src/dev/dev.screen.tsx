@@ -1,18 +1,20 @@
 import { devStates } from "@app/shared/dev";
 import { useRouter } from "expo-router";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text } from "react-native";
+import { Pieces } from "./pieces";
 
-// Jump-to-state: opens Home with fake data for each state.
+// Jump-to-state: opens Home with fake data for each state. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   return (
-    <View style={{ flex: 1, padding: 16 }}>
-      <Text style={{ fontSize: 20, fontWeight: "700" }}>Developer</Text>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 16 }}>
+      <Text style={{ fontSize: 20, fontWeight: "700", paddingHorizontal: 16 }}>Developer</Text>
       {devStates.map((state) => (
         <Pressable key={state} onPress={() => router.push({ pathname: "/", params: { state } })}>
-          <Text style={{ paddingVertical: 12 }}>Home: {state}</Text>
+          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Home: {state}</Text>
         </Pressable>
       ))}
-    </View>
+      <Pieces />
+    </ScrollView>
   );
 }
