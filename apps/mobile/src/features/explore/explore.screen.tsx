@@ -371,5 +371,13 @@ const styles = StyleSheet.create({
   center: { textAlign: "center" },
   narrow: { maxWidth: 320 },
   actions: { alignSelf: "stretch", gap: space[2] },
-  fabWrap: { position: "absolute", left: 0, right: 0, bottom: space[4], alignItems: "center" },
+  // A row centres the button even though the button itself sits at the start of its line.
+  fabWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: space[4],
+    flexDirection: "row",
+    justifyContent: "center",
+  },
 });
