@@ -1,0 +1,104 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Saved · Sidequest</title><style>
+:root{
+--primary:#B6201B;--on-primary:#FFFFFF;--secondary:#006A63;--chip-on:#99EFE5;--on-chip:#00201D;
+--bg:#FFF8F7;--card:#FFFFFF;--quiet:#FFF0EE;--text:#271816;--text2:#5B403D;--line:#E3BEB9;
+--map-land:#F6EBE8;--map-park:#CDEBD8;--map-water:#BEE2EE;--map-road:#FFFFFF;--map-major:#F1D3CD;--skeleton:#F6E2DF;
+--serif:"New York",ui-serif,"Iowan Old Style","Noto Serif",Georgia,serif;
+--sans:-apple-system,system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+--primary:#FFB4AA;--on-primary:#561E19;--secondary:#80D5CB;--chip-on:#007068;--on-chip:#FFFFFF;
+--bg:#1E100E;--card:#271816;--quiet:#3B2623;--text:#F9DCD8;--text2:#E3BEB9;--line:#5B403D;
+--map-land:#2B1C1A;--map-park:#1F3A30;--map-water:#163540;--map-road:#47302C;--map-major:#5B403D;--skeleton:#3B2623;}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:1rem;line-height:1.5}
+a{color:inherit;text-decoration:none}
+h1,h2,h3{font-family:var(--serif);font-weight:600;margin:0;line-height:1.2}
+h1{font-size:2rem}h2{font-size:1.5rem}h3{font-size:1.25rem}
+p{margin:0}
+.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.i.lg{width:24px;height:24px}
+.status{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-weight:600;font-size:.875rem}
+.status .dots{display:flex;gap:4px;align-items:center}
+.status .dots b{display:block;width:16px;height:10px;border-radius:3px;background:var(--text)}
+.status .dots i{display:block;width:24px;height:12px;border-radius:4px;border:1.5px solid var(--text)}
+.page{max-width:1120px;margin:0 auto;padding:0 16px calc(104px + env(safe-area-inset-bottom))}
+.page.fabpad{padding-bottom:calc(168px + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;justify-content:space-around;background:var(--card);border-top:1px solid var(--line);padding:4px 8px calc(20px + env(safe-area-inset-bottom))}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:64px;min-height:48px;font-size:.75rem;font-weight:500;color:var(--text2)}
+.tab[aria-current]{color:var(--primary);font-weight:700}
+.brand{display:none}
+.wordmark{font-family:var(--serif);font-weight:600;font-size:1.5rem;letter-spacing:-.01em}
+.states{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;margin:0 -16px 8px;padding:0 16px;background:var(--quiet);font-size:.75rem;color:var(--text2)}
+.states a{min-height:44px;display:inline-flex;align-items:center;padding:0 8px;font-weight:600;color:var(--text)}
+.states a[aria-current]{color:var(--primary);text-decoration:underline;text-underline-offset:4px}
+.scroller{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+.scroller::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:.875rem;font-weight:500;white-space:nowrap;color:var(--text)}
+.chip.on{background:var(--chip-on);border-color:var(--chip-on);color:var(--on-chip);font-weight:700}
+.chip .i{width:16px;height:16px}
+.tags{display:flex;flex-wrap:wrap;gap:4px}
+.tag{font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--quiet);color:var(--text2)}
+.tag.free{background:transparent;border:1px solid var(--secondary);color:var(--secondary);padding:1px 8px}
+.card{display:block;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.photo{position:relative;aspect-ratio:16/10;background:var(--quiet);overflow:hidden}
+.scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+.save{position:absolute;top:12px;right:12px;width:44px;height:44px;border-radius:999px;background:var(--card);color:var(--text);display:grid;place-items:center}
+.save.on{color:var(--primary)}
+.save.on .i{fill:currentColor}
+.card-body{padding:16px;display:grid;gap:8px}
+.card-title{font-family:var(--serif);font-size:1.25rem;font-weight:600;line-height:1.25}
+.meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.875rem;color:var(--text2)}
+.meta span{display:inline-flex;align-items:center;gap:4px}
+.meta .i{width:16px;height:16px}
+.dist{color:var(--secondary);font-weight:700}
+.price{color:var(--text);font-weight:700}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:999px;font-weight:700;font-size:1rem;border:1px solid var(--line);background:var(--card);color:var(--text);text-align:center}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.btn.block{display:flex;width:100%}
+.link{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--primary);font-weight:700}
+.iconbtn{width:44px;height:44px;border-radius:999px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);color:var(--text);flex:none}
+.section{margin-top:32px;display:grid;gap:12px}
+.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.sub{color:var(--text2);font-size:.875rem}
+.grid{display:grid;gap:16px}
+.row{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.row .card{flex:0 0 232px}
+.panel{background:var(--quiet);border-radius:20px;padding:16px;display:grid;gap:8px}
+.sk{background:var(--skeleton);border-radius:12px}
+.empty{display:grid;justify-items:center;text-align:center;gap:16px;padding:48px 16px}
+.empty .art{width:96px;height:96px;border-radius:999px;background:var(--quiet);display:grid;place-items:center;color:var(--primary)}
+.empty .art .i{width:40px;height:40px;stroke-width:1.5}
+.empty p{color:var(--text2);max-width:32ch}
+.empty .actions{display:grid;gap:8px;width:100%;max-width:360px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (min-width:900px){
+.status{display:none}
+.tabbar{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);justify-content:flex-end;align-items:center;gap:8px;padding:12px 32px}
+.tab{flex-direction:row;gap:8px;font-size:1rem;padding:0 16px;border-radius:999px;min-height:44px}
+.tab[aria-current]{background:var(--quiet)}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto;min-height:44px}
+.page,.page.fabpad{padding:96px 32px 64px}
+.states{margin:0 0 16px;border-radius:999px}
+.scroller{flex-wrap:wrap;overflow:visible;margin:0;padding:0}
+.row{display:grid;grid-template-columns:repeat(4,1fr);overflow:visible;margin:0;padding:0}
+.row .card{flex:none}
+.grid{grid-template-columns:repeat(3,1fr);gap:24px}
+}
+
+.head{padding:8px 0 16px;display:grid;gap:4px}
+.soon{display:grid;gap:12px;background:var(--quiet);border-radius:20px;padding:16px}
+.soon .k{display:inline-flex;gap:8px;align-items:center;font-size:.875rem;font-weight:700;color:var(--primary)}
+.soon .card-title{font-size:1.25rem}
+.list{display:grid;gap:12px}
+.item{display:flex;gap:12px;align-items:stretch;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:8px}
+.item .thumb{position:relative;width:96px;min-height:96px;border-radius:12px;overflow:hidden;flex:none}
+.item .b{display:grid;gap:4px;align-content:center;flex:1;padding-right:8px}
+.item .card-title{font-size:1rem}
+.rem{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;font-weight:600;color:var(--text2)}
+.rem .i{width:14px;height:14px}
+@media (min-width:900px){.list{grid-template-columns:1fr 1fr}.soon{grid-template-columns:1fr auto;align-items:center}}
+</style></head><body><div class="status" aria-hidden="true"><span>9:41</span><span class="dots"><b></b><i></i></span></div><div class="page"><div class="states"><span>Preview:</span><a href="saved.html" aria-current="page">Full</a><a href="saved-empty.html">Empty</a><a href="saved-loading.html">Loading</a><a href="saved-error.html">Error</a></div><div class="head"><h1>Saved</h1><p class="sub">5 saved · we’ll remind you before each one starts</p></div><div class="soon"><div style="display:grid;gap:4px"><span class="k"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Starts in 2 hours</span><span class="card-title" style="font-family:var(--serif);font-weight:600">Ghosts of Old Leeds lantern walk</span><span class="sub">Today, 19:30 · Meets outside Leeds Minster · 1.2 km</span></div><a class="btn primary" href="details.html">View details</a></div><section class="section"><h2>Tonight</h2><div class="list"><a class="item" href="details.html"><span class="thumb"><svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" class="scene" aria-hidden="true"><rect width="320" height="200" fill="#0F3B3A"/><circle cx="160" cy="80" r="70" fill="#145250"/><path d="M160 70v100M146 170h28" stroke="#E8D8B0" stroke-width="4" stroke-linecap="round"/><rect x="152" y="46" width="16" height="26" rx="8" fill="#E8D8B0"/><circle cx="76" cy="70" r="6" fill="#F2C14E"/><path d="M82 70V44" stroke="#F2C14E" stroke-width="3"/><circle cx="244" cy="96" r="6" fill="#F2C14E"/><path d="M250 96V70l12 4" stroke="#F2C14E" stroke-width="3" fill="none"/><rect y="170" width="320" height="30" fill="#0A2A29"/></svg></span><span class="b"><span class="card-title">Late jazz at the Cellar Room</span><span class="meta"><span>Today, 21:00</span><span class="price">£8</span><span class="dist">1.5 km</span></span><span class="rem"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>Reminder at 19:00</span></span></a><a class="item" href="details.html"><span class="thumb"><svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" class="scene" aria-hidden="true"><rect width="320" height="200" fill="#1F3F6E"/><circle cx="16" cy="30" r="3.5" fill="#FFE9A8"/><circle cx="48" cy="30" r="3.5" fill="#FFE9A8"/><circle cx="80" cy="30" r="3.5" fill="#FFE9A8"/><circle cx="112" cy="30" r="3.5" fill="#FFE9A8"/><circle cx="144" cy="30" r="3.5" fill="#FFE9A8"/><circle cx="176" cy="30" r="3.5" fill="#FFE9A8"/><circle cx="208" cy="30" r="3.5" fill="#FFE9A8"/><circle cx="240" cy="30" r="3.5" fill="#FFE9A8"/><circle cx="272" cy="30" r="3.5" fill="#FFE9A8"/><circle cx="304" cy="30" r="3.5" fill="#FFE9A8"/><path d="M0 26H320" stroke="#FFE9A8" stroke-width="1" opacity=".6"/><path d="M40 130l20-50 20 50zM250 130l22-56 22 56z" fill="#2F6B4F"/><ellipse cx="160" cy="168" rx="200" ry="44" fill="#DDF0FA"/></svg></span><span class="b"><span class="card-title">Ice rink in Millennium Square</span><span class="meta"><span>Today, until 22:00</span><span class="price">£9</span><span class="dist">0.4 km</span></span><span class="rem"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>Reminder at 16:00</span></span></a></div></section><section class="section"><h2>This weekend</h2><div class="list"><a class="item" href="details.html"><span class="thumb"><svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" class="scene" aria-hidden="true"><rect width="320" height="200" fill="#6E1414"/><path d="M110 0h100l40 170H70z" fill="#FFE9B0" opacity=".18"/><path d="M0 0h70c-10 60 0 120 20 170H0z" fill="#A51F1F"/><path d="M320 0h-70c10 60 0 120-20 170h90z" fill="#A51F1F"/><path d="M160 168c-14-30 18-50 2-80s14-50 6-88" stroke="#3F8F4A" stroke-width="6" fill="none"/><ellipse cx="150" cy="120" rx="12" ry="6" fill="#58A860"/><ellipse cx="176" cy="84" rx="12" ry="6" fill="#58A860"/><ellipse cx="156" cy="46" rx="12" ry="6" fill="#58A860"/><rect y="168" width="320" height="32" fill="#C9962E"/></svg></span><span class="b"><span class="card-title">Relaxed panto: Jack and the Beanstalk</span><span class="meta"><span>Tomorrow, 14:00</span><span class="price">From £12</span><span class="dist">2.4 km</span></span><span class="rem"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>Reminder Sat at 12:00</span></span></a><a class="item" href="details.html"><span class="thumb"><svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" class="scene" aria-hidden="true"><rect width="320" height="200" fill="#BFE0F2"/><circle cx="250" cy="50" r="22" fill="#FFCF5C"/><path d="M0 120Q80 70 170 110T320 96V200H0z" fill="#8CC07A"/><path d="M0 150Q100 110 200 140T320 130V200H0z" fill="#5E9A55"/><path d="M0 182Q120 150 320 176V200H0z" fill="#3F7D44"/><path d="M20 160Q120 132 300 150" stroke="#D8D0BC" stroke-width="3" fill="none" stroke-dasharray="6 3"/></svg></span><span class="b"><span class="card-title">Yorkshire Dales day trip from Leeds</span><span class="meta"><span>Sat 19 Dec, 08:30</span><span class="price">£49</span><span class="dist">0.6 km</span></span><span class="rem"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>Reminder Fri at 20:00</span></span></a></div></section><p class="sub" style="margin-top:24px">Reminders come 2 hours before. <a class="link" href="profile.html">Change</a></p></div><nav class="tabbar" aria-label="Main"><a class="brand" href="explore.html"><svg width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="Sidequest Loop mark"><rect width="32" height="32" rx="8" fill="#2347C9"/><circle cx="23" cy="9.5" r="4" fill="#FF8A3D"/><path d="M7 25c5 0 3-7 9-7s4-6 9-5" stroke="#FFFFFF" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="7" cy="25" r="2" fill="#FFFFFF"/></svg><span class="wordmark">Sidequest</span></a><a class="tab" href="explore.html"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><span>Explore</span></a><a class="tab" href="map.html"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span>Map</span></a><a class="tab" href="saved.html" aria-current="page"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9-9a4.5 4.5 0 0 1 9-2.5A4.5 4.5 0 0 1 21 11c-2 4.6-9 9-9 9z"/></svg><span>Saved</span></a><a class="tab" href="profile.html"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Profile</span></a></nav></body></html>

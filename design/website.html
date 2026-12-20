@@ -1,0 +1,124 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Go off script · Sidequest</title><style>
+:root{
+--primary:#B6201B;--on-primary:#FFFFFF;--secondary:#006A63;--chip-on:#99EFE5;--on-chip:#00201D;
+--bg:#FFF8F7;--card:#FFFFFF;--quiet:#FFF0EE;--text:#271816;--text2:#5B403D;--line:#E3BEB9;
+--map-land:#F6EBE8;--map-park:#CDEBD8;--map-water:#BEE2EE;--map-road:#FFFFFF;--map-major:#F1D3CD;--skeleton:#F6E2DF;
+--serif:"New York",ui-serif,"Iowan Old Style","Noto Serif",Georgia,serif;
+--sans:-apple-system,system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+--primary:#FFB4AA;--on-primary:#561E19;--secondary:#80D5CB;--chip-on:#007068;--on-chip:#FFFFFF;
+--bg:#1E100E;--card:#271816;--quiet:#3B2623;--text:#F9DCD8;--text2:#E3BEB9;--line:#5B403D;
+--map-land:#2B1C1A;--map-park:#1F3A30;--map-water:#163540;--map-road:#47302C;--map-major:#5B403D;--skeleton:#3B2623;}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:1rem;line-height:1.5}
+a{color:inherit;text-decoration:none}
+h1,h2,h3{font-family:var(--serif);font-weight:600;margin:0;line-height:1.2}
+h1{font-size:2rem}h2{font-size:1.5rem}h3{font-size:1.25rem}
+p{margin:0}
+.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.i.lg{width:24px;height:24px}
+.status{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-weight:600;font-size:.875rem}
+.status .dots{display:flex;gap:4px;align-items:center}
+.status .dots b{display:block;width:16px;height:10px;border-radius:3px;background:var(--text)}
+.status .dots i{display:block;width:24px;height:12px;border-radius:4px;border:1.5px solid var(--text)}
+.page{max-width:1120px;margin:0 auto;padding:0 16px calc(104px + env(safe-area-inset-bottom))}
+.page.fabpad{padding-bottom:calc(168px + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;justify-content:space-around;background:var(--card);border-top:1px solid var(--line);padding:4px 8px calc(20px + env(safe-area-inset-bottom))}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:64px;min-height:48px;font-size:.75rem;font-weight:500;color:var(--text2)}
+.tab[aria-current]{color:var(--primary);font-weight:700}
+.brand{display:none}
+.wordmark{font-family:var(--serif);font-weight:600;font-size:1.5rem;letter-spacing:-.01em}
+.states{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;margin:0 -16px 8px;padding:0 16px;background:var(--quiet);font-size:.75rem;color:var(--text2)}
+.states a{min-height:44px;display:inline-flex;align-items:center;padding:0 8px;font-weight:600;color:var(--text)}
+.states a[aria-current]{color:var(--primary);text-decoration:underline;text-underline-offset:4px}
+.scroller{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+.scroller::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:.875rem;font-weight:500;white-space:nowrap;color:var(--text)}
+.chip.on{background:var(--chip-on);border-color:var(--chip-on);color:var(--on-chip);font-weight:700}
+.chip .i{width:16px;height:16px}
+.tags{display:flex;flex-wrap:wrap;gap:4px}
+.tag{font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--quiet);color:var(--text2)}
+.tag.free{background:transparent;border:1px solid var(--secondary);color:var(--secondary);padding:1px 8px}
+.card{display:block;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.photo{position:relative;aspect-ratio:16/10;background:var(--quiet);overflow:hidden}
+.scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+.save{position:absolute;top:12px;right:12px;width:44px;height:44px;border-radius:999px;background:var(--card);color:var(--text);display:grid;place-items:center}
+.save.on{color:var(--primary)}
+.save.on .i{fill:currentColor}
+.card-body{padding:16px;display:grid;gap:8px}
+.card-title{font-family:var(--serif);font-size:1.25rem;font-weight:600;line-height:1.25}
+.meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.875rem;color:var(--text2)}
+.meta span{display:inline-flex;align-items:center;gap:4px}
+.meta .i{width:16px;height:16px}
+.dist{color:var(--secondary);font-weight:700}
+.price{color:var(--text);font-weight:700}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:999px;font-weight:700;font-size:1rem;border:1px solid var(--line);background:var(--card);color:var(--text);text-align:center}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.btn.block{display:flex;width:100%}
+.link{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--primary);font-weight:700}
+.iconbtn{width:44px;height:44px;border-radius:999px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);color:var(--text);flex:none}
+.section{margin-top:32px;display:grid;gap:12px}
+.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.sub{color:var(--text2);font-size:.875rem}
+.grid{display:grid;gap:16px}
+.row{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.row .card{flex:0 0 232px}
+.panel{background:var(--quiet);border-radius:20px;padding:16px;display:grid;gap:8px}
+.sk{background:var(--skeleton);border-radius:12px}
+.empty{display:grid;justify-items:center;text-align:center;gap:16px;padding:48px 16px}
+.empty .art{width:96px;height:96px;border-radius:999px;background:var(--quiet);display:grid;place-items:center;color:var(--primary)}
+.empty .art .i{width:40px;height:40px;stroke-width:1.5}
+.empty p{color:var(--text2);max-width:32ch}
+.empty .actions{display:grid;gap:8px;width:100%;max-width:360px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (min-width:900px){
+.status{display:none}
+.tabbar{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);justify-content:flex-end;align-items:center;gap:8px;padding:12px 32px}
+.tab{flex-direction:row;gap:8px;font-size:1rem;padding:0 16px;border-radius:999px;min-height:44px}
+.tab[aria-current]{background:var(--quiet)}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto;min-height:44px}
+.page,.page.fabpad{padding:96px 32px 64px}
+.states{margin:0 0 16px;border-radius:999px}
+.scroller{flex-wrap:wrap;overflow:visible;margin:0;padding:0}
+.row{display:grid;grid-template-columns:repeat(4,1fr);overflow:visible;margin:0;padding:0}
+.row .card{flex:none}
+.grid{grid-template-columns:repeat(3,1fr);gap:24px}
+}
+
+.wtop{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1120px;margin:0 auto;padding:12px 16px}
+.wtop .brandw{display:flex;align-items:center;gap:8px;min-height:44px}
+.hero{max-width:1120px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:32px}
+.hero h1{font-size:2.5rem;letter-spacing:-.01em}
+.hero .lead{font-size:1.25rem;color:var(--text2);max-width:34ch;margin-top:12px}
+.stores{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.stores .btn{min-height:56px}
+.stores small{display:block;font-size:.75rem;font-weight:500;line-height:1.1}
+.stores span.s{display:grid;text-align:left;line-height:1.2}
+.collage{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.collage .card:first-child{grid-column:1/3}
+.collage .card-body{padding:12px}
+.collage .card-title{font-size:1rem}
+.band{background:var(--quiet)}
+.inner{max-width:1120px;margin:0 auto;padding:48px 16px;display:grid;gap:24px}
+.towns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.town{display:grid;gap:4px;min-height:88px;padding:16px;border-radius:20px;background:var(--card);border:1px solid var(--line)}
+.town b{font-family:var(--serif);font-size:1.25rem}
+.town small{color:var(--text2);font-size:.875rem}
+.steps{display:grid;gap:16px}
+.step{display:grid;gap:8px}
+.step .n{width:44px;height:44px;border-radius:999px;background:var(--chip-on);color:var(--on-chip);display:grid;place-items:center;font-weight:700}
+footer{border-top:1px solid var(--line);color:var(--text2);font-size:.875rem}
+footer .inner{padding:24px 16px 48px;gap:8px}
+@media (min-width:900px){
+.hero{grid-template-columns:1fr 1fr;align-items:center;padding:48px 32px 64px}
+.hero h1{font-size:4rem}
+.inner{padding:64px 32px}
+.towns{grid-template-columns:repeat(4,1fr)}
+.steps{grid-template-columns:repeat(3,1fr);gap:32px}
+.wtop{padding:16px 32px}
+}
+</style></head><body><header class="wtop"><a class="brandw" href="website.html"><svg width="36" height="36" viewBox="0 0 32 32" role="img" aria-label="Sidequest Loop mark"><rect width="32" height="32" rx="8" fill="#2347C9"/><circle cx="23" cy="9.5" r="4" fill="#FF8A3D"/><path d="M7 25c5 0 3-7 9-7s4-6 9-5" stroke="#FFFFFF" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="7" cy="25" r="2" fill="#FFFFFF"/></svg><span class="wordmark">Sidequest</span></a><a class="link" href="explore.html">Open the app</a></header><section class="hero"><div><h1>Go off script.</h1><p class="lead">Find something to do near you, tonight or this weekend. Gigs, tours, markets and days out across the UK.</p><div class="stores"><a class="btn primary" href="explore.html"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span class="s"><small>Download on the</small>App Store</span></a><a class="btn" href="explore.html"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span class="s"><small>Get it on</small>Google Play</span></a></div></div><div class="collage"><a class="card" href="details.html"><div class="photo"><svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" class="scene" aria-hidden="true"><rect width="320" height="200" fill="#22305C"/><path d="M0 36Q80 70 160 40T320 40" stroke="#F5D9A8" stroke-width="1.5" fill="none"/><circle cx="20" cy="44" r="4" fill="#FFC857"/><circle cx="50" cy="52" r="4" fill="#FFC857"/><circle cx="80" cy="55" r="4" fill="#FFC857"/><circle cx="110" cy="52" r="4" fill="#FFC857"/><circle cx="140" cy="44" r="4" fill="#FFC857"/><circle cx="190" cy="39" r="4" fill="#FFC857"/><circle cx="220" cy="45" r="4" fill="#FFC857"/><circle cx="250" cy="49" r="4" fill="#FFC857"/><circle cx="280" cy="47" r="4" fill="#FFC857"/><circle cx="305" cy="42" r="4" fill="#FFC857"/><path d="M14 122L56 96 98 122z" fill="#B6201B"/><rect x="22" y="122" width="68" height="52" fill="#F3E1C7"/><path d="M118 118L160 90 202 118z" fill="#0E7C74"/><rect x="126" y="118" width="68" height="56" fill="#F3E1C7"/><path d="M222 122L264 96 306 122z" fill="#B6201B"/><rect x="230" y="122" width="68" height="52" fill="#F3E1C7"/><rect y="172" width="320" height="28" fill="#18213F"/></svg><span class="save" aria-label="Save"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9-9a4.5 4.5 0 0 1 9-2.5A4.5 4.5 0 0 1 21 11c-2 4.6-9 9-9 9z"/></svg></span></div><div class="card-body"><div class="card-title">Christmas Night Market and Live Folk</div><div class="meta"><span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Today, 17:00</span><span class="price">Free</span><span class="dist"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>0.8 km</span></div><div class="tags"><span class="tag free">Free</span><span class="tag">Family</span></div></div></a><a class="card" href="details.html"><div class="photo"><svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" class="scene" aria-hidden="true"><rect width="320" height="200" fill="#3E3160"/><circle cx="252" cy="46" r="18" fill="#F8E7C5"/><path d="M0 200V128h30v-20h26v30h20V96h12V70l6-12 6 12v26h12v40h30v-26h34v20h24v-44h28v50h20v-18h30v24h42v82z" fill="#241C3D"/><circle cx="118" cy="150" r="24" fill="#FFB347" opacity=".35"/><circle cx="118" cy="150" r="8" fill="#FFD27A"/><rect y="178" width="320" height="22" fill="#1A1430"/></svg><span class="save" aria-label="Save"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9-9a4.5 4.5 0 0 1 9-2.5A4.5 4.5 0 0 1 21 11c-2 4.6-9 9-9 9z"/></svg></span></div><div class="card-body"><div class="card-title">Ghosts of Old Leeds lantern walk</div><div class="meta"><span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Today, 19:30</span><span class="price">£14</span><span class="dist"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>1.2 km</span></div><div class="tags"><span class="tag">Adults only</span></div></div></a><a class="card" href="details.html"><div class="photo"><svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" class="scene" aria-hidden="true"><rect width="320" height="200" fill="#6E1414"/><path d="M110 0h100l40 170H70z" fill="#FFE9B0" opacity=".18"/><path d="M0 0h70c-10 60 0 120 20 170H0z" fill="#A51F1F"/><path d="M320 0h-70c10 60 0 120-20 170h90z" fill="#A51F1F"/><path d="M160 168c-14-30 18-50 2-80s14-50 6-88" stroke="#3F8F4A" stroke-width="6" fill="none"/><ellipse cx="150" cy="120" rx="12" ry="6" fill="#58A860"/><ellipse cx="176" cy="84" rx="12" ry="6" fill="#58A860"/><ellipse cx="156" cy="46" rx="12" ry="6" fill="#58A860"/><rect y="168" width="320" height="32" fill="#C9962E"/></svg><span class="save" aria-label="Save"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9-9a4.5 4.5 0 0 1 9-2.5A4.5 4.5 0 0 1 21 11c-2 4.6-9 9-9 9z"/></svg></span></div><div class="card-body"><div class="card-title">Relaxed panto: Jack and the Beanstalk</div><div class="meta"><span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Tomorrow, 14:00</span><span class="price">From £12</span><span class="dist"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>2.4 km</span></div><div class="tags"><span class="tag">Family</span><span class="tag">Accessible / relaxed</span></div></div></a></div></section><section class="band" id="towns"><div class="inner"><h2>What’s on near you</h2><div class="towns"><a class="town" href="website.html"><b>London</b><small>68 sidequests this weekend</small></a><a class="town" href="website.html"><b>Manchester</b><small>41 sidequests this weekend</small></a><a class="town" href="website.html"><b>Leeds</b><small>42 sidequests this weekend</small></a><a class="town" href="website.html"><b>Birmingham</b><small>37 sidequests this weekend</small></a><a class="town" href="website.html"><b>Glasgow</b><small>33 sidequests this weekend</small></a><a class="town" href="website.html"><b>Bristol</b><small>29 sidequests this weekend</small></a><a class="town" href="website.html"><b>Edinburgh</b><small>35 sidequests this weekend</small></a><a class="town" href="website.html"><b>Liverpool</b><small>31 sidequests this weekend</small></a></div></div></section><section><div class="inner"><h2>Three taps to a plan</h2><div class="steps"><div class="step"><span class="n">1</span><h3>Pick your town</h3><p class="sub">We list towns nearest first. No location? We start with London.</p></div><div class="step"><span class="n">2</span><h3>Say how you feel</h3><p class="sub">Time, budget and mood. Or take the three-question quiz.</p></div><div class="step"><span class="n">3</span><h3>Book with the organiser</h3><p class="sub">One button opens their site. We never take your payment.</p></div></div></div></section><footer><div class="inner"><p>Sidequest may earn a fee when you book through our links. Your price stays the same.</p><p>Listings from Skiddle and Viator. © 2026 Sidequest</p></div></footer></body></html>

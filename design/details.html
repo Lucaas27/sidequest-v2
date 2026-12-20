@@ -1,0 +1,127 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Details · Sidequest</title><style>
+:root{
+--primary:#B6201B;--on-primary:#FFFFFF;--secondary:#006A63;--chip-on:#99EFE5;--on-chip:#00201D;
+--bg:#FFF8F7;--card:#FFFFFF;--quiet:#FFF0EE;--text:#271816;--text2:#5B403D;--line:#E3BEB9;
+--map-land:#F6EBE8;--map-park:#CDEBD8;--map-water:#BEE2EE;--map-road:#FFFFFF;--map-major:#F1D3CD;--skeleton:#F6E2DF;
+--serif:"New York",ui-serif,"Iowan Old Style","Noto Serif",Georgia,serif;
+--sans:-apple-system,system-ui,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){:root{
+--primary:#FFB4AA;--on-primary:#561E19;--secondary:#80D5CB;--chip-on:#007068;--on-chip:#FFFFFF;
+--bg:#1E100E;--card:#271816;--quiet:#3B2623;--text:#F9DCD8;--text2:#E3BEB9;--line:#5B403D;
+--map-land:#2B1C1A;--map-park:#1F3A30;--map-water:#163540;--map-road:#47302C;--map-major:#5B403D;--skeleton:#3B2623;}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:1rem;line-height:1.5}
+a{color:inherit;text-decoration:none}
+h1,h2,h3{font-family:var(--serif);font-weight:600;margin:0;line-height:1.2}
+h1{font-size:2rem}h2{font-size:1.5rem}h3{font-size:1.25rem}
+p{margin:0}
+.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.i.lg{width:24px;height:24px}
+.status{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-weight:600;font-size:.875rem}
+.status .dots{display:flex;gap:4px;align-items:center}
+.status .dots b{display:block;width:16px;height:10px;border-radius:3px;background:var(--text)}
+.status .dots i{display:block;width:24px;height:12px;border-radius:4px;border:1.5px solid var(--text)}
+.page{max-width:1120px;margin:0 auto;padding:0 16px calc(104px + env(safe-area-inset-bottom))}
+.page.fabpad{padding-bottom:calc(168px + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;justify-content:space-around;background:var(--card);border-top:1px solid var(--line);padding:4px 8px calc(20px + env(safe-area-inset-bottom))}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:64px;min-height:48px;font-size:.75rem;font-weight:500;color:var(--text2)}
+.tab[aria-current]{color:var(--primary);font-weight:700}
+.brand{display:none}
+.wordmark{font-family:var(--serif);font-weight:600;font-size:1.5rem;letter-spacing:-.01em}
+.states{display:flex;flex-wrap:wrap;align-items:center;gap:0 4px;margin:0 -16px 8px;padding:0 16px;background:var(--quiet);font-size:.75rem;color:var(--text2)}
+.states a{min-height:44px;display:inline-flex;align-items:center;padding:0 8px;font-weight:600;color:var(--text)}
+.states a[aria-current]{color:var(--primary);text-decoration:underline;text-underline-offset:4px}
+.scroller{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+.scroller::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:.875rem;font-weight:500;white-space:nowrap;color:var(--text)}
+.chip.on{background:var(--chip-on);border-color:var(--chip-on);color:var(--on-chip);font-weight:700}
+.chip .i{width:16px;height:16px}
+.tags{display:flex;flex-wrap:wrap;gap:4px}
+.tag{font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--quiet);color:var(--text2)}
+.tag.free{background:transparent;border:1px solid var(--secondary);color:var(--secondary);padding:1px 8px}
+.card{display:block;background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.photo{position:relative;aspect-ratio:16/10;background:var(--quiet);overflow:hidden}
+.scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+.save{position:absolute;top:12px;right:12px;width:44px;height:44px;border-radius:999px;background:var(--card);color:var(--text);display:grid;place-items:center}
+.save.on{color:var(--primary)}
+.save.on .i{fill:currentColor}
+.card-body{padding:16px;display:grid;gap:8px}
+.card-title{font-family:var(--serif);font-size:1.25rem;font-weight:600;line-height:1.25}
+.meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.875rem;color:var(--text2)}
+.meta span{display:inline-flex;align-items:center;gap:4px}
+.meta .i{width:16px;height:16px}
+.dist{color:var(--secondary);font-weight:700}
+.price{color:var(--text);font-weight:700}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:999px;font-weight:700;font-size:1rem;border:1px solid var(--line);background:var(--card);color:var(--text);text-align:center}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.btn.block{display:flex;width:100%}
+.link{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--primary);font-weight:700}
+.iconbtn{width:44px;height:44px;border-radius:999px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);color:var(--text);flex:none}
+.section{margin-top:32px;display:grid;gap:12px}
+.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.sub{color:var(--text2);font-size:.875rem}
+.grid{display:grid;gap:16px}
+.row{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
+.row::-webkit-scrollbar{display:none}
+.row .card{flex:0 0 232px}
+.panel{background:var(--quiet);border-radius:20px;padding:16px;display:grid;gap:8px}
+.sk{background:var(--skeleton);border-radius:12px}
+.empty{display:grid;justify-items:center;text-align:center;gap:16px;padding:48px 16px}
+.empty .art{width:96px;height:96px;border-radius:999px;background:var(--quiet);display:grid;place-items:center;color:var(--primary)}
+.empty .art .i{width:40px;height:40px;stroke-width:1.5}
+.empty p{color:var(--text2);max-width:32ch}
+.empty .actions{display:grid;gap:8px;width:100%;max-width:360px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (min-width:900px){
+.status{display:none}
+.tabbar{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);justify-content:flex-end;align-items:center;gap:8px;padding:12px 32px}
+.tab{flex-direction:row;gap:8px;font-size:1rem;padding:0 16px;border-radius:999px;min-height:44px}
+.tab[aria-current]{background:var(--quiet)}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto;min-height:44px}
+.page,.page.fabpad{padding:96px 32px 64px}
+.states{margin:0 0 16px;border-radius:999px}
+.scroller{flex-wrap:wrap;overflow:visible;margin:0;padding:0}
+.row{display:grid;grid-template-columns:repeat(4,1fr);overflow:visible;margin:0;padding:0}
+.row .card{flex:none}
+.grid{grid-template-columns:repeat(3,1fr);gap:24px}
+}
+
+@media (max-width:899px){.tabbar{display:none}}
+.page{padding-left:0;padding-right:0;padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+.page .states{margin:0 0 0;padding:0 16px}
+.hero{position:relative;aspect-ratio:4/3;background:var(--quiet);overflow:hidden}
+.herobar{position:absolute;left:16px;right:16px;top:12px;display:flex;gap:8px}
+.herobar .sp{flex:1}
+.herobar .iconbtn{border:0}
+.saved-on{color:var(--primary)}
+.saved-on .i{fill:currentColor}
+.info{padding:24px 16px 0;display:grid;gap:16px}
+.from{font-size:.875rem;color:var(--text2)}
+.facts{border-top:1px solid var(--line)}
+.fact{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.fact .i{margin-top:2px;color:var(--text2)}
+.fact div{display:grid}
+.fact small{color:var(--text2);font-size:.875rem}
+.weather{display:flex;gap:16px;align-items:center;background:var(--quiet);border-radius:20px;padding:16px}
+.weather .big{font-family:var(--serif);font-size:2rem;font-weight:600;line-height:1}
+.weather .wi{width:48px;height:48px;border-radius:999px;background:var(--card);display:grid;place-items:center;color:var(--secondary);flex:none}
+.note{display:flex;gap:8px;font-size:.875rem;color:var(--text2)}
+.note .i{width:16px;height:16px;margin-top:3px}
+.bookbar{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(24px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:16px}
+.bookbar .p{display:grid;line-height:1.2}
+.bookbar .p b{font-size:1.25rem}
+.bookbar .p small{color:var(--text2);font-size:.75rem}
+.bookbar .btn{flex:1}
+@media (min-width:900px){
+.page{padding:96px 32px 64px}
+.page .states{margin:0 0 16px;padding:0 16px}
+.wrap{display:grid;grid-template-columns:1.1fr 1fr;gap:48px;align-items:start}
+.hero{border-radius:20px;position:sticky;top:96px}
+.info{padding:0}
+.weather,.about{order:2}
+.bookbar{order:1;position:static;border:1px solid var(--line);border-radius:20px;padding:16px}
+}
+</style></head><body><div class="status" aria-hidden="true"><span>9:41</span><span class="dots"><b></b><i></i></span></div><div class="page"><div class="states"><span>Preview:</span><a href="details.html" aria-current="page">Full</a><a href="details-empty.html">Empty</a><a href="details-loading.html">Loading</a><a href="details-error.html">Error</a></div><div class="wrap"><div class="hero"><svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" class="scene" aria-hidden="true"><rect width="320" height="200" fill="#3E3160"/><circle cx="252" cy="46" r="18" fill="#F8E7C5"/><path d="M0 200V128h30v-20h26v30h20V96h12V70l6-12 6 12v26h12v40h30v-26h34v20h24v-44h28v50h20v-18h30v24h42v82z" fill="#241C3D"/><circle cx="118" cy="150" r="24" fill="#FFB347" opacity=".35"/><circle cx="118" cy="150" r="8" fill="#FFD27A"/><rect y="178" width="320" height="22" fill="#1A1430"/></svg><div class="herobar"><a class="iconbtn" href="explore.html" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a><span class="sp"></span><a class="iconbtn" href="details.html" aria-label="Share"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 9l5-5 5 5M5 14v5h14v-5"/></svg></a><a class="iconbtn saved-on" href="saved.html" aria-label="Saved"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9-9a4.5 4.5 0 0 1 9-2.5A4.5 4.5 0 0 1 21 11c-2 4.6-9 9-9 9z"/></svg></a></div></div><div class="info"><div class="tags"><span class="tag">Adults only</span><span class="tag">Outdoors</span></div><h1>Ghosts of Old Leeds lantern walk</h1><p class="from">From: Viator</p><div class="facts"><div class="fact"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><div><b>Tonight, Fri 18 December</b><small>19:30 to 21:00 · about 90 minutes</small></div></div><div class="fact"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6.5A4 4 0 0 0 9 9v9M6 13h7M6 18h11"/></svg><div><b>£14 per adult</b><small>Ages 16 and over</small></div></div><div class="fact"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg><div><b>Meets outside Leeds Minster</b><small><span class="dist">1.2 km</span> from you · 15 minutes on foot</small></div></div></div><div class="weather"><span class="wi"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.6 1.5A3.3 3.3 0 0 0 7 18z"/></svg></span><div><div class="big">6°C</div><small class="sub">At 19:30: dry, light wind. Wrap up warm.</small></div></div><p class="about">Follow a lantern-carrying guide through the yards and alleys of the old town. Hear about the plague pits, the Victorian body snatchers and the ghost said to walk Briggate after dark. Good shoes help: some lanes are cobbled.</p><p class="note about"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>Booking opens Viator’s site. Sidequest may earn a small fee if you book. Your price stays the same.</span></p><div class="bookbar"><div class="p"><b>£14</b><small>per adult</small></div><a class="btn primary" href="details.html">Book on Viator<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a></div></div></div></div><nav class="tabbar" aria-label="Main"><a class="brand" href="explore.html"><svg width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="Sidequest Loop mark"><rect width="32" height="32" rx="8" fill="#2347C9"/><circle cx="23" cy="9.5" r="4" fill="#FF8A3D"/><path d="M7 25c5 0 3-7 9-7s4-6 9-5" stroke="#FFFFFF" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="7" cy="25" r="2" fill="#FFFFFF"/></svg><span class="wordmark">Sidequest</span></a><a class="tab" href="explore.html" aria-current="page"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><span>Explore</span></a><a class="tab" href="map.html"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span>Map</span></a><a class="tab" href="saved.html"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-9-9a4.5 4.5 0 0 1 9-2.5A4.5 4.5 0 0 1 21 11c-2 4.6-9 9-9 9z"/></svg><span>Saved</span></a><a class="tab" href="profile.html"><svg class="i lg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Profile</span></a></nav></body></html>

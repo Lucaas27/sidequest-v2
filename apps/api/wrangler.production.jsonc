@@ -1,0 +1,28 @@
+{
+  // The factory fills the slug when it renders this template.
+  "name": "sidequest-v2-api-production",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Workers Logs: the factory reads errors and mail quota from here.
+  "observability": { "enabled": true },
+  "vars": {
+    // Sign-in is switched off until the owner turns it on.
+    "AUTH_ENABLED": "false"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sidequest-v2-production",
+      // Placeholder: the workflows write the real ID into a temporary copy, never into this file.
+      "database_id": "production-database-id",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "sidequest-v2-production-files"
+    }
+  ]
+}

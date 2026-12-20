@@ -1,0 +1,5 @@
+# Opens the app and checks the first sample item from packages/shared.
+appId: "app.lucaas27.sidequestv2.staging"
+---
+- launchApp
+- assertVisible: "First sample item"
