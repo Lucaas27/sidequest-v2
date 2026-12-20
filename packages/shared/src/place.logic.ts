@@ -27,3 +27,17 @@ export function townsNearestFirst(towns: readonly Town[], from: LatLng): Town[] 
     .sort((a, b) => a.km - b.km)
     .map(({ town }) => town);
 }
+
+// The town a point belongs to: the one whose centre is nearest. null when there are no towns.
+export function nearestTown(point: LatLng, towns: readonly Town[]): Town | null {
+  let best: Town | null = null;
+  let bestKm = Number.POSITIVE_INFINITY;
+  for (const town of towns) {
+    const km = distanceKm(point, town);
+    if (km < bestKm) {
+      best = town;
+      bestKm = km;
+    }
+  }
+  return best;
+}
