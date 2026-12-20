@@ -1,0 +1,46 @@
+import { defaultFilters, type Filters } from "@app/shared";
+import { emptyText, exploreHeading, freePicksText, resultsTitle, todayLine } from "./explore.logic";
+
+const f = (over: Partial<Filters>): Filters => ({ ...defaultFilters, ...over });
+
+test("the heading and section title follow the day chip", () => {
+  expect(exploreHeading("today")).toBe("What’s on tonight");
+  expect(exploreHeading("tomorrow")).toBe("What’s on tomorrow");
+  expect(exploreHeading("weekend")).toBe("What’s on this weekend");
+  expect(exploreHeading("mon")).toBe("What’s on Monday");
+  expect(exploreHeading("everyWeek")).toBe("What’s on every week");
+  expect(resultsTitle("today")).toBe("Tonight near you");
+  expect(resultsTitle("weekend")).toBe("This weekend near you");
+  expect(resultsTitle("thu")).toBe("Thursday near you");
+  expect(resultsTitle("everyWeek")).toBe("Every week near you");
+});
+
+test("the date line reads like the mockup, in UK time", () => {
+  expect(todayLine("2026-12-18T18:00:00+00:00", 42)).toBe("Friday 18 December · 42 sidequests near you");
+  expect(todayLine("2026-12-18T23:30:00-05:00", 1)).toBe("Saturday 19 December · 1 sidequest near you");
+});
+
+test("the free picks line", () => {
+  expect(freePicksText(2, 3)).toEqual({
+    lead: "2 of 3 free picks left today.",
+    rest: "A free account shows you everything.",
+  });
+  expect(freePicksText(0, 6).lead).toBe("No free picks left today.");
+});
+
+test("the empty text names the budget and the day", () => {
+  expect(emptyText(f({ budget: "under20" }), "Leeds")).toEqual({
+    title: "Nothing under £20 tonight",
+    body: "Leeds is quiet for that budget. Try a bigger budget, or look at what’s on this weekend.",
+    offerWeekend: true,
+  });
+  expect(emptyText(f({}), "Leeds").title).toBe("Nothing on tonight");
+  const weekend = emptyText(f({ day: "weekend", budget: "free" }), "York");
+  expect(weekend.title).toBe("Nothing free this weekend");
+  expect(weekend.offerWeekend).toBe(false);
+  expect(emptyText(f({ day: "tue" }), "Leeds")).toEqual({
+    title: "Nothing on Tuesday",
+    body: "Leeds is quiet for that day. Try fewer filters, or look at what’s on this weekend.",
+    offerWeekend: true,
+  });
+});
