@@ -18,3 +18,4 @@ export * from "./sample-listings.ts";
 export * from "./saved.logic.ts";
 export * from "./sections.logic.ts";
 export * from "./towns.ts";
+export * from "./viator.ts";
