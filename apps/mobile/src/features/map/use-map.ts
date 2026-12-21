@@ -15,21 +15,14 @@ import {
   panView,
   pinText,
   project,
-  sampleListings,
-  sampleNow,
-  sampleTowns,
   spreadPins,
 } from "@app/shared";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { setScreenPreview, useScreenPreview } from "../../dev/screen-preview";
+import { useListings } from "../../store/listings";
 import { usePhoneState } from "../../store/phone-state";
 import { countText, type MapCard, mapCard } from "./map.logic";
-
-// Goal 1 runs on sample data: a fixed Friday evening, no calls to the internet.
-const now = sampleNow;
-const towns = sampleTowns();
-const allListings = sampleListings();
 
 export type MapStatus = "loading" | "error" | "empty" | "ready";
 export type MapDirection = "north" | "south" | "east" | "west";
@@ -86,6 +79,7 @@ export type MapActions = {
 
 export function useMap(): { view: MapScreenView; actions: MapActions } {
   const { state, ready } = usePhoneState();
+  const { listings: allListings, towns, now } = useListings();
   const preview = useScreenPreview();
   const router = useRouter();
   const { filters } = state;
@@ -96,10 +90,10 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
   const townListings: Listing[] = useMemo(() => {
     if (preview?.kind === "listings") return preview.listings;
     return allListings.filter((l) => nearestTown(l, towns)?.slug === town?.slug);
-  }, [preview, town]);
+  }, [preview, town, allListings, towns]);
   const results = useMemo(
     () => exploreSections(townListings, filters, from, now).results,
-    [townListings, filters, from],
+    [townListings, filters, from, now],
   );
 
   const [layout, setLayout] = useState<MapLayout>({ ...defaultMapSize, top: 0, bottom: 0 });

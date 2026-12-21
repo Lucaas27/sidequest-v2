@@ -14,21 +14,15 @@ import {
   type QuizQuestion,
   quizLength,
   quizQuestions,
-  sampleListings,
-  sampleNow,
-  sampleTowns,
   setFilters,
 } from "@app/shared";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { useScreenPreview } from "../../dev/screen-preview";
+import { useListings } from "../../store/listings";
 import { useMyLocation } from "../../store/location";
 import { usePhoneState } from "../../store/phone-state";
 
-// Goal 1 runs on sample data: a fixed Friday evening, no calls to the internet.
-const now = sampleNow;
-const towns = sampleTowns();
-const allListings = sampleListings();
 const questions = quizQuestions();
 // How many small photos sit beside the match count.
 const thumbCount = 3;
@@ -68,6 +62,7 @@ const clampStep = (step: number) => Math.min(Math.max(Math.trunc(step) || 0, 0),
 export function useQuiz(devState: QuizDevState | null = null, startStep = 0): { view: QuizView; actions: QuizActions } {
   const router = useRouter();
   const { state, ready, update } = usePhoneState();
+  const { listings: allListings, towns, now } = useListings();
   const preview = useScreenPreview();
   const location = useMyLocation();
   const [step, setStep] = useState(clampStep(startStep));
@@ -84,14 +79,14 @@ export function useQuiz(devState: QuizDevState | null = null, startStep = 0): { 
   const listings: Listing[] = useMemo(() => {
     if (preview?.kind === "listings") return preview.listings;
     return allListings.filter((l) => nearestTown(l, towns)?.slug === town?.slug);
-  }, [preview, town]);
+  }, [preview, town, allListings, towns]);
   const from = useMemo(
     () => (town ? measureFrom(town, location.point, towns) : { lat: 0, lng: 0 }),
-    [town, location.point],
+    [town, location.point, towns],
   );
   const found = useMemo(
     () => applyFilters(listings, filtersFromAnswers(answers, state.filters), from, now),
-    [listings, answers, state.filters, from],
+    [listings, answers, state.filters, from, now],
   );
 
   const question = questions[step] ?? (questions[0] as QuizQuestion);

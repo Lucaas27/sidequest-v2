@@ -1,13 +1,9 @@
-import { origin, sampleListings, sampleNow, sampleTowns, savedGroups } from "@app/shared";
+import { origin, savedGroups } from "@app/shared";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
+import { useListings } from "../../store/listings";
 import { usePhoneState } from "../../store/phone-state";
 import { type SavedView, savedView } from "./saved.logic";
-
-// Goal 1 runs on sample data with a fixed "now"; real listings replace these in this one place.
-const listings = sampleListings();
-const now = sampleNow;
-const towns = sampleTowns();
 
 export type SavedStatus = "full" | "empty" | "loading" | "error";
 // States the developer screen can force (?state=...), to check each against design/saved*.html.
@@ -33,6 +29,7 @@ export type Saved = {
 export function useSaved(devState: SavedDevState | null = null): Saved {
   const router = useRouter();
   const { state, ready } = usePhoneState();
+  const { listings, towns, now } = useListings();
   // 'Try again' clears a forced state; a new forced state from the developer screen shows again.
   const [dismissed, setDismissed] = useState<SavedDevState | null>(null);
   const forced = devState !== null && devState !== dismissed ? devState : null;
@@ -42,8 +39,8 @@ export function useSaved(devState: SavedDevState | null = null): Saved {
   // Distances are measured from the chosen town's centre, as on Explore and Details.
   const town = towns.find((t) => t.slug === state.townSlug);
   const from = useMemo(() => (town ? { lat: town.lat, lng: town.lng } : origin(null)), [town]);
-  const groups = useMemo(() => savedGroups(listings, savedIds, now, hours), [savedIds, hours]);
-  const view = useMemo(() => savedView(groups, hours, now, from), [groups, hours, from]);
+  const groups = useMemo(() => savedGroups(listings, savedIds, now, hours), [listings, savedIds, now, hours]);
+  const view = useMemo(() => savedView(groups, hours, now, from), [groups, hours, now, from]);
 
   const status: SavedStatus =
     forced === "loading" || forced === "error"

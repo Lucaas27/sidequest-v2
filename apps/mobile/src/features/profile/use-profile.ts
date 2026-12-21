@@ -6,7 +6,6 @@ import {
   filterChoices,
   filterSummary,
   reminderChoices,
-  sampleTowns,
   setFamilyFirst,
   setFilters,
   setReminderHours,
@@ -16,11 +15,10 @@ import {
 } from "@app/shared";
 import { useState } from "react";
 import { Linking } from "react-native";
+import { useListings } from "../../store/listings";
 import { useMyLocation } from "../../store/location";
 import { usePhoneState } from "../../store/phone-state";
 import { aboutLinks, moodsText, reminderText, weeklyEmailText } from "./profile.logic";
-
-const towns = sampleTowns();
 
 // The filter groups Profile changes (time and the day stay on Explore), plus the reminder hours.
 type ProfileFilterKey = Extract<FilterKey, "budget" | "distance" | "mood">;
@@ -73,6 +71,7 @@ export type ProfileActions = {
 
 export function useProfile(): { view: ProfileView; actions: ProfileActions } {
   const { state, update } = usePhoneState();
+  const { towns } = useListings();
   const location = useMyLocation();
   const [sheet, setSheet] = useState<OpenSheet>({ kind: "none" });
   const town = towns.find((t) => t.slug === state.townSlug) ?? towns.find((t) => t.slug === "leeds") ?? towns[0];

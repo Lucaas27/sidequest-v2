@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
 import { useEffect } from "react";
 import { installErrorReporting, reportError } from "../src/errors/report";
+import { ListingsProvider } from "../src/store/listings";
 import { LocationProvider } from "../src/store/location";
 import { PhoneStateProvider } from "../src/store/phone-state";
 
@@ -23,19 +24,21 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
   return <DefaultErrorBoundary {...props} />;
 }
 
-// The person's kept choices wrap every screen. The tabs sit inside this stack; Details opens on top of them and the quiz slides up as a sheet.
+// The person's kept choices, the phone's location and the listings wrap every screen. The tabs sit inside this stack; Details opens on top of them and the quiz slides up as a sheet.
 export default function RootLayout() {
   const scheme = useScheme();
   const theme = useTheme();
   return (
     <PhoneStateProvider>
       <LocationProvider>
-        <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="listing/[id]" />
-          <Stack.Screen name="quiz" options={{ presentation: "formSheet" }} />
-        </Stack>
+        <ListingsProvider>
+          <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="listing/[id]" />
+            <Stack.Screen name="quiz" options={{ presentation: "formSheet" }} />
+          </Stack>
+        </ListingsProvider>
       </LocationProvider>
     </PhoneStateProvider>
   );
