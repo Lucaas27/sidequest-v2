@@ -1,4 +1,4 @@
-import { sampleListings } from "@app/shared";
+import { defaultPhoneState, sampleListings, setFamilyFirst } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
@@ -185,6 +185,30 @@ test("All filters shows time, budget, mood and distance, and moods can be severa
   expect(sheet.getByRole("button", { name: "Lively" }).props.accessibilityState).toMatchObject({ selected: true });
   await fireEvent.press(sheet.getByRole("button", { name: "Close" }));
   expect(pill("Chilled, Lively").props.accessibilityState).toMatchObject({ selected: true });
+});
+
+test("Clear filters on an empty Explore brings results back on the same day and keeps family picks first", async () => {
+  // Family picks first is on in Profile, and a whole free day leaves nothing tonight.
+  const start = setFamilyFirst(defaultPhoneState(), true);
+  const stored = { ...start, filters: { ...start.filters, time: "wholeDay", budget: "free" } };
+  await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify(stored));
+  await renderRouter(appDir, { initialUrl: "/" });
+  expect(await screen.findByRole("header", { name: "Nothing free tonight" })).toBeTruthy();
+
+  await fireEvent.press(screen.getByRole("button", { name: "Clear filters" }));
+  expect(await screen.findByRole("header", { name: "What’s on tonight" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Today" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(cardCount("explore-results")).toBe(7);
+  const kept = JSON.parse((await AsyncStorage.getItem(PHONE_STATE_KEY)) ?? "{}");
+  expect(kept.filters).toMatchObject({
+    day: "today",
+    time: "any",
+    budget: "any",
+    moods: [],
+    maxKm: "any",
+    familyFirst: true,
+  });
+  expect(kept.familyFirst).toBe(true);
 });
 
 test("the town sheet lists London first with location off, and choosing a town changes the heading", async () => {

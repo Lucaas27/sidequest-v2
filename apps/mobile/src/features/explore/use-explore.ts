@@ -1,9 +1,9 @@
 import {
   chooseFilter,
+  clearFilters,
   type DayChip,
   dailyFreePicks,
   dayChips,
-  defaultFilters,
   exploreSections,
   type FilterGroup,
   type FilterKey,
@@ -161,7 +161,7 @@ export function useExplore(): { view: ExploreView; actions: ExploreActions } {
     openSaved: () => router.navigate("/saved"),
     seeAllNew: () => setAllNew(true),
     showWeekend: () => pickDay("weekend"),
-    clearFilters: () => update((s) => setFilters(s, { ...defaultFilters, day: s.filters.day })),
+    clearFilters: () => update((s) => setFilters(s, clearFilters(s.filters))),
     // Sample data cannot fail to load, so only a developer preview shows the error; trying again leaves it.
     retry: () => setScreenPreview(null),
     openTowns: () => setSheet({ kind: "town" }),

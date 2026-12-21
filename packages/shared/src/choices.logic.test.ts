@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseFilter, filterChoices, locationNote, townChoices } from "./choices.logic.ts";
+import { chooseFilter, clearFilters, filterChoices, hasFiltersOn, locationNote, townChoices } from "./choices.logic.ts";
 import { defaultFilters, type Filters } from "./filters.ts";
 import { centralLondon } from "./place.logic.ts";
 import { sampleTowns } from "./sample-listings.ts";
@@ -80,5 +80,50 @@ describe("locationNote", () => {
     expect(locationNote("on")).toBe("Nearest towns to you first");
     expect(locationNote("denied")).toBe("Location isn’t allowed, so we show London. You can allow it in Settings.");
     expect(locationNote("failed")).toBe("We couldn’t find where you are, so we show London.");
+  });
+});
+
+describe("clearFilters", () => {
+  it("resets time, budget, moods and distance, and keeps the day and family picks first", () => {
+    const on = f({
+      day: "weekend",
+      time: "evening",
+      budget: "free",
+      moods: ["chilled", "lively"],
+      maxKm: 5,
+      familyFirst: true,
+    });
+    expect(clearFilters(on)).toEqual({
+      day: "weekend",
+      time: "any",
+      budget: "any",
+      moods: [],
+      maxKm: "any",
+      familyFirst: true,
+    });
+  });
+
+  it("leaves the filters it was given unchanged", () => {
+    const on = f({ budget: "free", moods: ["chilled"] });
+    clearFilters(on);
+    expect(on).toMatchObject({ budget: "free", moods: ["chilled"] });
+  });
+});
+
+describe("hasFiltersOn", () => {
+  it("is false with nothing chosen, whatever the day and family order", () => {
+    expect(hasFiltersOn(f())).toBe(false);
+    expect(hasFiltersOn(f({ day: "weekend", familyFirst: true }))).toBe(false);
+  });
+
+  it("is true when any of time, budget, moods or distance is chosen", () => {
+    expect(hasFiltersOn(f({ time: "evening" }))).toBe(true);
+    expect(hasFiltersOn(f({ budget: "free" }))).toBe(true);
+    expect(hasFiltersOn(f({ moods: ["chilled"] }))).toBe(true);
+    expect(hasFiltersOn(f({ maxKm: 10 }))).toBe(true);
+  });
+
+  it("is false again after clearing", () => {
+    expect(hasFiltersOn(clearFilters(f({ budget: "free", maxKm: 2, familyFirst: true })))).toBe(false);
   });
 });
