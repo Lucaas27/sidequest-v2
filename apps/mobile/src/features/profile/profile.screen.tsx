@@ -4,7 +4,7 @@ import { Check, ChevronRight } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { accountsSoonLines, benefits, moneyLines, moneyNote } from "./profile.logic";
+import { accountsSoonLines, benefits, moneyLines } from "./profile.logic";
 import { useProfile } from "./use-profile";
 
 // Profile, built to design/profile.html. It only shows things; the words and taps come from useProfile.
@@ -78,15 +78,6 @@ export function ProfileScreen() {
           <LinkRow title="Privacy" onPress={view.hasLinks.privacy ? actions.openPrivacy : undefined} />
           <LinkRow title="Help and feedback" onPress={view.hasLinks.help ? actions.openHelp : undefined} last />
         </Section>
-
-        <View style={styles.fine}>
-          <Body size="sm" tone="secondary">
-            {moneyNote}
-          </Body>
-          <Body size="sm" tone="secondary">
-            {view.sources}
-          </Body>
-        </View>
       </ScrollView>
 
       <TownSheet
@@ -245,5 +236,4 @@ const styles = StyleSheet.create({
   rowText: { flex: 1 },
   value: { textAlign: "right" },
   faded: { opacity: 0.6 },
-  fine: { marginTop: space[5], gap: space[2] },
 });

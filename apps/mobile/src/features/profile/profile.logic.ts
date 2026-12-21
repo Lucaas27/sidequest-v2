@@ -16,11 +16,6 @@ export function weeklyEmailText(town: string): string {
   return `Picks for ${town} every Thursday. Needs a free account.`;
 }
 
-// 'Version 1.0' for 1.0.0, as on the mockup; other versions read in full.
-export function versionText(version: string): string {
-  return `Version ${version.replace(/^(\d+\.\d+)\.0$/, "$1")}`;
-}
-
 export const benefits = [
   "See every pick, not just 3 a day (6 at weekends)",
   "Keep your saved list on all your devices",
@@ -32,17 +27,10 @@ export const accountsSoonLines = [
   "Until then, everything you choose stays on this phone.",
 ];
 
-export const moneyNote =
-  "When you book through Sidequest, the provider may pay us a small fee. Your price stays the same.";
-
 export const moneyLines = [
   "Sidequest is free to use. When you book through Sidequest, the provider may pay us a small fee.",
   "Your price stays the same as booking with the provider yourself.",
 ];
-
-export function sourcesText(version: string): string {
-  return `Listings from Skiddle and Viator. Prices in pounds, distances in kilometres. ${versionText(version)}`;
-}
 
 // The API's own pages, or null when the build has no API address.
 export function aboutLinks(apiUrl: string | undefined): { privacy: string | null; help: string | null } {
