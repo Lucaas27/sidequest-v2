@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { createAuth } from "./auth/auth.ts";
 import { errorsRoute } from "./features/errors/errors.route.ts";
 import { healthRoute } from "./features/health/health.route.ts";
+import { listingsRoute } from "./features/listings/listings.route.ts";
 import { pagesRoute } from "./features/pages/pages.route.ts";
 import type { Mailer } from "./mailer/mailer.ts";
 import { createResendMailer } from "./mailer/resend.ts";
@@ -15,7 +16,13 @@ function mailerFor(env: Cloudflare.Env): Mailer {
   };
 }
 
-export function createApp(env: Cloudflare.Env) {
+export type AppOptions = {
+  // Used for every call to an outside service. Tests hand in a stand-in.
+  fetch?: typeof globalThis.fetch;
+};
+
+export function createApp(env: Cloudflare.Env, options: AppOptions = {}) {
+  const outsideFetch = options.fetch ?? ((input, init) => fetch(input, init));
   // Switched off unless AUTH_ENABLED is exactly "true".
   const auth = createAuth({
     enabled: env.AUTH_ENABLED === "true",
@@ -35,6 +42,17 @@ export function createApp(env: Cloudflare.Env) {
     .route("/", healthRoute)
     .route("/", errorsRoute)
     .route("/", pagesRoute)
+    .route(
+      "/",
+      listingsRoute({
+        key: env.SKIDDLE_API_KEY,
+        affiliateTag: env.SKIDDLE_AFFILIATE_TAG ?? "",
+        fetch: outsideFetch,
+        // The browser types also loaded here do not know Cloudflare's default cache.
+        cache: (caches as unknown as { default: Cache }).default,
+        now: () => new Date(),
+      }),
+    )
     .all("/api/auth/*", (c) => auth.handler(c.req.raw));
 }
 
