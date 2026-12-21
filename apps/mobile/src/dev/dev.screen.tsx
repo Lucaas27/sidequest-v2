@@ -12,6 +12,14 @@ const detailsStates = [
   { label: "error", id: "lds-ghosts-lantern-walk", state: "error" },
 ] as const;
 
+// Quiz states from design/quiz-*.html, all at question 2 as drawn.
+const quizStates = [
+  { label: "full", state: undefined },
+  { label: "empty", state: "empty" },
+  { label: "loading", state: "loading" },
+  { label: "error", state: "error" },
+] as const;
+
 // Every state Explore can be opened in: fake listings (empty, few, many), loading and error.
 const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   ...devStates.map((state) => ({
@@ -23,7 +31,7 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   { label: "real data", preview: null },
 ];
 
-// Jump-to-state: opens Explore in each state, and Details in each of its states. Below it, every shared phone piece.
+// Jump-to-state: opens Explore in each state, and Details and the quiz in each of theirs. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   return (
@@ -46,6 +54,14 @@ export function DevScreen() {
           onPress={() => router.push({ pathname: "/listing/[id]", params: state ? { id, state } : { id } })}
         >
           <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Details: {label}</Text>
+        </Pressable>
+      ))}
+      {quizStates.map(({ label, state }) => (
+        <Pressable
+          key={label}
+          onPress={() => router.push({ pathname: "/quiz", params: state ? { step: "1", state } : { step: "1" } })}
+        >
+          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Quiz: {label}</Text>
         </Pressable>
       ))}
       <Pieces />

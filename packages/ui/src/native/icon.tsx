@@ -3,7 +3,7 @@ import { useTheme } from "./theme.tsx";
 
 type IconProps = {
   icon: LucideIcon;
-  size?: 16 | 20 | 24 | 40;
+  size?: 16 | 20 | 24 | 28 | 40;
   color?: string;
   /** Fills the shape, as for a saved heart. Line icons are unfilled by default. */
   fill?: string;
