@@ -121,6 +121,92 @@ test("shows the loading cards while the kept choices are still being read", asyn
   expect(await screen.findByTestId("explore-results")).toBeTruthy();
 });
 
+const pill = (name: string) => screen.getByRole("button", { name });
+
+async function choose(pillName: string, choice: string) {
+  await fireEvent.press(pill(pillName));
+  await fireEvent.press(within(screen.getByTestId("sheet")).getByRole("button", { name: choice }));
+  await fireEvent.press(within(screen.getByTestId("sheet")).getByRole("button", { name: /^Show \d+ sidequests?$/ }));
+}
+
+test("choosing Under £20 removes dearer cards and marks the pill", async () => {
+  await openExplore();
+  const results = within(screen.getByTestId("explore-results"));
+  expect(results.getByText("Christmas cocktail masterclass")).toBeTruthy();
+  await fireEvent.press(pill("Any budget"));
+  expect(screen.getByRole("header", { name: "Budget" })).toBeTruthy();
+  await fireEvent.press(within(screen.getByTestId("sheet")).getByRole("button", { name: "Under £20" }));
+  // The list updates behind the sheet straight away; the button says how many are left.
+  expect(screen.getByRole("button", { name: "Show 6 sidequests" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Show 6 sidequests" }));
+  expect(screen.queryByTestId("sheet")).toBeNull();
+  expect(results.queryByText("Christmas cocktail masterclass")).toBeNull();
+  expect(results.getByText("Late jazz at the Cellar Room")).toBeTruthy();
+  expect(cardCount("explore-results")).toBe(6);
+  expect(pill("Under £20").props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByText("Friday 18 December · 6 sidequests near you")).toBeTruthy();
+});
+
+test("Under £20 and Within 10 km are still set after reopening the app", async () => {
+  await openExplore();
+  await choose("Any budget", "Under £20");
+  await choose("Any distance", "Within 10 km");
+  expect(pill("Within 10 km").props.accessibilityState).toMatchObject({ selected: true });
+  const stored = JSON.parse((await AsyncStorage.getItem(PHONE_STATE_KEY)) ?? "{}");
+  expect(stored.filters).toMatchObject({ budget: "under20", maxKm: 10 });
+
+  // A fresh render reads the kept choices back from the phone, as a reopened app does.
+  await openExplore();
+  expect(pill("Under £20").props.accessibilityState).toMatchObject({ selected: true });
+  expect(pill("Within 10 km").props.accessibilityState).toMatchObject({ selected: true });
+  expect(cardCount("explore-results")).toBe(6);
+});
+
+test("a nearer distance removes cards further away", async () => {
+  await openExplore();
+  await fireEvent.press(screen.getByRole("button", { name: "This weekend" }));
+  const results = within(screen.getByTestId("explore-results"));
+  expect(results.getByText("Kids science Saturday: space")).toBeTruthy();
+  await choose("Any distance", "Within 2 km");
+  expect(results.queryByText("Kids science Saturday: space")).toBeNull();
+  expect(results.getByText("Candlelit carols at Leeds Town Hall")).toBeTruthy();
+});
+
+test("All filters shows time, budget, mood and distance, and moods can be several", async () => {
+  await openExplore();
+  await fireEvent.press(pill("All filters"));
+  const sheet = within(screen.getByTestId("sheet"));
+  for (const title of ["All filters", "Time", "Budget", "Mood", "Distance"]) {
+    expect(sheet.getByRole("header", { name: title })).toBeTruthy();
+  }
+  await fireEvent.press(sheet.getByRole("button", { name: "Chilled" }));
+  await fireEvent.press(sheet.getByRole("button", { name: "Lively" }));
+  expect(sheet.getByRole("button", { name: "Chilled" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(sheet.getByRole("button", { name: "Lively" }).props.accessibilityState).toMatchObject({ selected: true });
+  await fireEvent.press(sheet.getByRole("button", { name: "Close" }));
+  expect(pill("Chilled, Lively").props.accessibilityState).toMatchObject({ selected: true });
+});
+
+test("the town sheet lists London first with location off, and choosing a town changes the heading", async () => {
+  await openExplore();
+  await fireEvent.press(screen.getByLabelText("Change town, now Leeds"));
+  const sheet = within(screen.getByTestId("sheet"));
+  expect(sheet.getByRole("header", { name: "Choose a town" })).toBeTruthy();
+  expect(sheet.getByText("If it’s off, we show London")).toBeTruthy();
+  expect(sheet.getByRole("switch", { name: "Use my location" }).props.value).toBe(false);
+  const rows = sheet.getAllByTestId("town-row").map((r) => r.props.accessibilityLabel);
+  expect(rows).toEqual(["London", "Birmingham", "Bristol", "Manchester", "Leeds", "Liverpool", "Edinburgh", "Glasgow"]);
+  expect(sheet.getByRole("button", { name: "Leeds" }).props.accessibilityState).toMatchObject({ selected: true });
+
+  await fireEvent.press(sheet.getByRole("button", { name: "Manchester" }));
+  expect(screen.queryByTestId("sheet")).toBeNull();
+  expect(screen.getByLabelText("Change town, now Manchester")).toBeTruthy();
+  expect(screen.getByText("Friday 18 December · 1 sidequest near you")).toBeTruthy();
+  expect(within(screen.getByTestId("explore-results")).getByText("Albert Square Christmas market")).toBeTruthy();
+  const stored = JSON.parse((await AsyncStorage.getItem(PHONE_STATE_KEY)) ?? "{}");
+  expect(stored.townSlug).toBe("manchester");
+});
+
 describe("developer screen", () => {
   async function openState(name: string) {
     await renderRouter(appDir, { initialUrl: "/dev" });

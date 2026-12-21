@@ -1,8 +1,10 @@
+import type { FilterKey } from "@app/shared";
 import { borderWidth, radius, space } from "@app/ui";
 import {
   Body,
   Chip,
   CompactCard,
+  FilterSheet,
   Heading,
   Icon,
   ListingCard,
@@ -10,6 +12,7 @@ import {
   PrimaryButton,
   SecondaryButton,
   TextButton,
+  TownSheet,
   useTheme,
 } from "@app/ui/native";
 import {
@@ -57,6 +60,23 @@ export function ExploreScreen() {
       <View style={styles.fabWrap} pointerEvents="box-none">
         <PrimaryButton label="Help me choose" icon={Sparkles} onPress={actions.openQuiz} />
       </View>
+      <TownSheet
+        visible={view.townSheet.open}
+        towns={view.townSheet.towns}
+        useLocation={view.townSheet.useLocation}
+        note={view.townSheet.note}
+        onPick={actions.pickTown}
+        onToggleLocation={actions.setUseLocation}
+        onClose={actions.closeSheet}
+      />
+      <FilterSheet
+        visible={view.filterSheet.open}
+        title={view.filterSheet.title}
+        groups={view.filterSheet.groups}
+        doneLabel={view.filterSheet.doneLabel}
+        onChoose={(key, value) => actions.chooseFilter(key as FilterKey, value)}
+        onClose={actions.closeSheet}
+      />
     </SafeAreaView>
   );
 }
@@ -70,7 +90,7 @@ function Top({ view, actions }: Props) {
       <View style={styles.row}>
         <LoopMark size={36} />
         <Pressable
-          onPress={actions.openProfile}
+          onPress={actions.openTowns}
           accessibilityRole="button"
           accessibilityLabel={`Change town, now ${view.town}`}
           style={[styles.town, { backgroundColor: theme.quiet }]}
@@ -106,8 +126,9 @@ function Scroller({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+const pillKeys: FilterKey[] = ["time", "budget", "mood", "distance"];
+
 function Filters({ view, actions }: Props) {
-  const { time, budget, mood, distance } = view.pills;
   return (
     <View style={styles.filters}>
       <Scroller label="Day">
@@ -121,11 +142,16 @@ function Filters({ view, actions }: Props) {
           />
         ))}
       </Scroller>
-      {/* The pills show the kept filters; changing them from here comes in the next job. */}
       <Scroller label="Filters">
-        <Chip label="All filters" icon={SlidersHorizontal} onPress={actions.openQuiz} />
-        {[time, budget, mood, distance].map((pill) => (
-          <Chip key={pill.text} label={pill.text} selected={pill.on} trailingIcon={ChevronDown} />
+        <Chip label="All filters" icon={SlidersHorizontal} onPress={() => actions.openFilters(null)} />
+        {pillKeys.map((key) => (
+          <Chip
+            key={key}
+            label={view.pills[key].text}
+            selected={view.pills[key].on}
+            trailingIcon={ChevronDown}
+            onPress={() => actions.openFilters(key)}
+          />
         ))}
       </Scroller>
     </View>

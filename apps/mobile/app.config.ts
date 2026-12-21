@@ -40,7 +40,8 @@ const config: ExpoConfig = {
       "expo-location",
       {
         // Asked only when someone turns on 'Use my location'. Only while the app is open, never in the background.
-        locationWhenInUsePermission: "Sidequest uses your location to show the nearest towns and how far away things are.",
+        locationWhenInUsePermission:
+          "Sidequest uses your location to show the nearest towns and how far away things are.",
         locationAlwaysAndWhenInUsePermission: false,
         locationAlwaysPermission: false,
         motionUsagePermission: false,
