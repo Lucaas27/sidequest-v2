@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { defaultFilters } from "./filters.ts";
-import { openedTodayCount, parsePhoneState, recordOpened, setFilters, toggleSaved } from "./phone-state.logic.ts";
+import {
+  openedTodayCount,
+  parsePhoneState,
+  recordOpened,
+  reminderChoices,
+  setFamilyFirst,
+  setFilters,
+  setReminderHours,
+  toggleSaved,
+} from "./phone-state.logic.ts";
 import { defaultPhoneState, PhoneState } from "./phone-state.ts";
 import { sampleNow } from "./sample-listings.ts";
 
@@ -107,5 +116,21 @@ describe("recordOpened", () => {
   it("uses UK summer time: 23:30 UTC on 31 July is already 1 August", () => {
     const s = recordOpened(defaultPhoneState(), "a", "2026-07-31T23:30:00Z");
     expect(s.openedToday.date).toBe("2026-08-01");
+  });
+});
+
+describe("Profile choices", () => {
+  it("keeps a reminder choice of 1, 2 or 4 hours and ignores anything else", () => {
+    expect(reminderChoices).toEqual([1, 2, 4]);
+    expect(setReminderHours(defaultPhoneState(), 4).reminderHours).toBe(4);
+    expect(setReminderHours(defaultPhoneState(), 1).reminderHours).toBe(1);
+    expect(setReminderHours(defaultPhoneState(), 3).reminderHours).toBe(2);
+  });
+
+  it("turns family picks first on in both the filters Explore uses and the kept preference", () => {
+    const s = setFamilyFirst(defaultPhoneState(), true);
+    expect(s.filters.familyFirst).toBe(true);
+    expect(s.familyFirst).toBe(true);
+    expect(setFamilyFirst(s, false).filters.familyFirst).toBe(false);
   });
 });
