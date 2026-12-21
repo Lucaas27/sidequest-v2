@@ -2,6 +2,7 @@ import { sampleListings, sampleNow, sampleTowns, ukTowns } from "@app/shared";
 import { expect, test } from "vitest";
 import {
   allTownLinks,
+  countedTiles,
   landingCards,
   storeLinkFromLookup,
   tileTowns,
@@ -58,6 +59,30 @@ test("without sample data a tile just says what it opens", () => {
   const tiles = townTiles(ukTowns(), null, sampleNow);
   expect(tiles.map((tile) => tile.text)).toEqual(Array(8).fill("What’s on this weekend"));
   expect(tiles[2]?.href).toBe("/whats-on/leeds");
+});
+
+test("with real counts a tile gives its town's number, and says what it opens when its number is missing", () => {
+  const tiles = countedTiles(ukTowns(), { london: 42, leeds: 1, glasgow: 0, nowhere: 5 });
+  expect(tiles.map((tile) => tile.text)).toEqual([
+    "42 sidequests this weekend",
+    "What’s on this weekend",
+    "1 sidequest this weekend",
+    "What’s on this weekend",
+    "0 sidequests this weekend",
+    "What’s on this weekend",
+    "What’s on this weekend",
+    "What’s on this weekend",
+  ]);
+  expect(tiles[0]).toEqual({
+    slug: "london",
+    name: "London",
+    href: "/whats-on/london",
+    text: "42 sidequests this weekend",
+  });
+});
+
+test("with no counts at all every tile says what it opens", () => {
+  expect(countedTiles(ukTowns(), null).map((tile) => tile.text)).toEqual(Array(8).fill("What’s on this weekend"));
 });
 
 test("counts this weekend's sample listings for each of the eight towns, in the order given", () => {

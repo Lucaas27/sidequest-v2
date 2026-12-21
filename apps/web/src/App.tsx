@@ -22,5 +22,13 @@ export function App({
       </Suspense>
     );
   }
-  return <LandingScreen name={appName} bundleId={bundleId} links={storeLinks} country={storeCountry} />;
+  return (
+    <LandingScreen
+      name={appName}
+      bundleId={bundleId}
+      links={storeLinks}
+      country={storeCountry}
+      countsUrl="/town-counts.json"
+    />
+  );
 }
