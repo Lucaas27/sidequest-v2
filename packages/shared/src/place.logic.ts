@@ -41,3 +41,10 @@ export function nearestTown(point: LatLng, towns: readonly Town[]): Town | null 
   }
   return best;
 }
+
+// Where distances are measured from (Explore, the quiz, Map and Saved): the phone when it is in the chosen town (nearest to that town's
+// centre), otherwise the town's centre, so 'Within 10 km' still makes sense after picking a town far away.
+export function measureFrom(town: Town, phone: LatLng | null, towns: readonly Town[]): LatLng {
+  if (phone && nearestTown(phone, towns)?.slug === town.slug) return { lat: phone.lat, lng: phone.lng };
+  return { lat: town.lat, lng: town.lng };
+}

@@ -13,10 +13,12 @@ type ChipProps = {
   /** Icon after the label, such as the down arrow on a menu chip. */
   trailingIcon?: LucideIcon;
   testID?: string;
+  /** What a screen reader says, when the label alone is not enough ('Change An evening'). */
+  accessibilityLabel?: string;
 };
 
 /** A pill-shaped filter, 44 tall. Selected chips use the chip-on colours. */
-export function Chip({ label, selected = false, onPress, icon, trailingIcon, testID }: ChipProps) {
+export function Chip({ label, selected = false, onPress, icon, trailingIcon, testID, accessibilityLabel }: ChipProps) {
   const theme = useTheme();
   const fg = selected ? theme.onChipOn : theme.text;
   return (
@@ -24,6 +26,7 @@ export function Chip({ label, selected = false, onPress, icon, trailingIcon, tes
       testID={testID}
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected }}
       style={[
         styles.chip,

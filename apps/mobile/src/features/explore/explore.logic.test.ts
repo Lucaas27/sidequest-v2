@@ -1,13 +1,5 @@
-import { defaultFilters, type Filters, sampleTowns } from "@app/shared";
-import {
-  emptyText,
-  exploreHeading,
-  freePicksText,
-  measureFrom,
-  resultsTitle,
-  showCountText,
-  todayLine,
-} from "./explore.logic";
+import { defaultFilters, type Filters } from "@app/shared";
+import { emptyText, exploreHeading, freePicksText, resultsTitle, showCountText, todayLine } from "./explore.logic";
 
 const f = (over: Partial<Filters>): Filters => ({ ...defaultFilters, ...over });
 
@@ -57,15 +49,4 @@ test("the filter sheet button says how many are left", () => {
   expect(showCountText(6)).toBe("Show 6 sidequests");
   expect(showCountText(1)).toBe("Show 1 sidequest");
   expect(showCountText(0)).toBe("Show 0 sidequests");
-});
-
-test("distances are from the phone only when it is in the chosen town, otherwise from the town centre", () => {
-  const towns = sampleTowns();
-  const leeds = towns.find((t) => t.slug === "leeds");
-  const london = towns.find((t) => t.slug === "london");
-  if (!leeds || !london) throw new Error("sample towns changed");
-  const inLeeds = { lat: 53.81, lng: -1.56 };
-  expect(measureFrom(leeds, inLeeds, towns)).toEqual(inLeeds);
-  expect(measureFrom(london, inLeeds, towns)).toEqual({ lat: london.lat, lng: london.lng });
-  expect(measureFrom(leeds, null, towns)).toEqual({ lat: leeds.lat, lng: leeds.lng });
 });

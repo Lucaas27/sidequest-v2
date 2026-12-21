@@ -50,6 +50,21 @@ test("the developer screen opens Details in its full, empty, loading and error s
   ]);
 });
 
+test("the developer screen opens the quiz in its full, empty, loading and error states, at question 2", async () => {
+  mockEnabled.mockReturnValue(true);
+  mockPush.mockClear();
+  await render(<DevRoute />);
+  for (const state of ["full", "empty", "loading", "error"]) {
+    await fireEvent.press(screen.getByText(`Quiz: ${state}`));
+  }
+  expect(mockPush.mock.calls.map(([to]) => to)).toEqual([
+    { pathname: "/quiz", params: { step: "1" } },
+    { pathname: "/quiz", params: { step: "1", state: "empty" } },
+    { pathname: "/quiz", params: { step: "1", state: "loading" } },
+    { pathname: "/quiz", params: { step: "1", state: "error" } },
+  ]);
+});
+
 test("the developer screen opens Saved in its full, empty, loading and error states", async () => {
   mockEnabled.mockReturnValue(true);
   mockPush.mockClear();
