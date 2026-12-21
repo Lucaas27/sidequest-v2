@@ -1,5 +1,5 @@
 # Opens the app and checks that it starts on the Explore tab.
-appId: "app.lucaas27.sidequestv2.staging"
+appId: "co.uk.sidequest.staging"
 ---
 - launchApp
 - assertVisible: "Explore"

@@ -1,7 +1,7 @@
 # The main path, as a person goes through it: the quiz, open the first match, save it, find it on Saved,
 # move the map, then Profile. Works on the sample data (Leeds, Friday 18 December, 18:00) with no internet calls.
 # The same path runs in Jest: src/navigation/walkthrough.test.tsx.
-appId: "app.lucaas27.sidequestv2.staging"
+appId: "co.uk.sidequest.staging"
 ---
 - launchApp:
     clearState: true
