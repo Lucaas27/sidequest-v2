@@ -104,7 +104,11 @@ export async function handleTownPage(
   response.headers.set(countHeader, `${cards.length}`);
   await cache.put(key, response.clone());
   const count: KeptTownCount = { count: cards.length, date: ukDate(now) };
-  await cache.put(townCountCacheKey(town.slug, now), Response.json(count));
+  // Cloudflare's cache follows max-age; the key already changes with the UK day, so a day is enough.
+  await cache.put(
+    townCountCacheKey(town.slug, now),
+    Response.json(count, { headers: { "cache-control": "public, max-age=86400" } }),
+  );
   return response;
 }
 
@@ -128,8 +132,9 @@ async function townCount(
 }
 
 // /town-counts.json: this weekend's count for each front page town, made from the same listings as the town pages.
-// A town whose listings could not be read is left out. A whole answer is kept for the rest of the UK day; one with a
-// town missing is not, so the next visit tries that town again.
+// A town whose listings could not be read is left out. A whole answer is kept for the UK day (Cloudflare's cache
+// drops it after an hour, and the kept counts make it again quickly); one with a town missing is kept for ten
+// minutes, so the missing town is tried again then rather than on every visit, each try costing about 40 outside calls.
 export async function handleTownCounts(
   request: Request,
   { api, cache, now, towns }: { api: ServiceBinding; cache: PageCache; now: Date; towns: readonly Town[] },
@@ -150,10 +155,10 @@ export async function handleTownCounts(
   const response = new Response(JSON.stringify(body), {
     headers: {
       "content-type": "application/json; charset=utf-8",
-      "cache-control": whole ? "public, max-age=3600" : "no-store",
+      "cache-control": whole ? "public, max-age=3600" : "public, max-age=600",
     },
   });
-  if (whole) await cache.put(key, response.clone());
+  await cache.put(key, response.clone());
   return response;
 }
 

@@ -250,6 +250,8 @@ test("keeps the weekend count beside a kept page, under the town and UK day", as
   await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date(sampleNow) });
   const count = kept.get("https://town-pages/v1/count/leeds/2026-12-18");
   if (!count) throw new Error("no count kept");
+  // Kept all day: the key already changes with the UK day.
+  expect(count.headers.get("cache-control")).toBe("public, max-age=86400");
   expect(await count.json()).toEqual({
     count: townPageListings(sampleListings(), leeds, sampleNow).length,
     date: "2026-12-18",
@@ -337,7 +339,7 @@ test("serves the whole answer from the cache for the rest of the UK day", async 
   expect(asks).toHaveLength(6);
 });
 
-test("leaves out a town whose ask failed, and keeps that answer out of the cache", async () => {
+test("leaves out a town whose ask failed, and keeps that answer for ten minutes only", async () => {
   const { api, asks } = standInApi(() => {
     const failing = asks.at(-1)?.includes(`lat=${leeds.lat}`);
     return failing ? new Response("boom", { status: 500 }) : Response.json(okReply);
@@ -350,9 +352,10 @@ test("leaves out a town whose ask failed, and keeps that answer out of the cache
     towns: tileTowns,
   });
   expect(response.status).toBe(200);
-  expect(response.headers.get("cache-control")).toBe("no-store");
+  // Cloudflare's cache drops it after ten minutes, so the missing town is tried again then, not on every visit.
+  expect(response.headers.get("cache-control")).toBe("public, max-age=600");
   expect(await response.json()).toEqual({ counts: { london: countOf("london"), york: countOf("york") } });
-  expect([...kept.keys()].some((key) => key.includes("/v1/counts/"))).toBe(false);
+  expect(kept.get("https://town-pages/v1/counts/2026-12-18")?.headers.get("cache-control")).toBe("public, max-age=600");
 });
 
 test("leaves out a town whose listings source failed", async () => {
