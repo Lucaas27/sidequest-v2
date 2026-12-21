@@ -8,7 +8,9 @@ import {
   type LatLng,
   type Listing,
   labelText,
+  nearestTown,
   priceText,
+  type Town,
   whenText,
 } from "@app/shared";
 import type { Badge } from "@app/ui/native";
@@ -65,6 +67,18 @@ export function todayLine(now: Date | string, count: number): string {
   const today = inUk(typeof now === "string" ? new Date(now) : now);
   const things = count === 1 ? "1 sidequest" : `${count} sidequests`;
   return `${longDays[today.weekday]} ${today.day} ${longMonths[today.month - 1]} · ${things} near you`;
+}
+
+// The button that closes the filter sheet: 'Show 6 sidequests'.
+export function showCountText(count: number): string {
+  return count === 1 ? "Show 1 sidequest" : `Show ${count} sidequests`;
+}
+
+// Where distances on Explore are measured from: the phone when it is in the chosen town (nearest to that town's
+// centre), otherwise the town's centre, so 'Within 10 km' still makes sense after picking a town far away.
+export function measureFrom(town: Town, phone: LatLng | null, towns: readonly Town[]): LatLng {
+  if (phone && nearestTown(phone, towns)?.slug === town.slug) return { lat: phone.lat, lng: phone.lng };
+  return { lat: town.lat, lng: town.lng };
 }
 
 export function freePicksText(left: number, daily: number): { lead: string; rest: string } {
