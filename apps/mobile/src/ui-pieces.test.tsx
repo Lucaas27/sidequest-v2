@@ -258,6 +258,46 @@ test("the filter sheet shows each group as chips and passes the chosen value on"
   expect(onClose).toHaveBeenCalled();
 });
 
+test("the filter sheet shows a red 'Clear all' link above the done button only when it can clear", async () => {
+  const onClear = jest.fn();
+  const onClose = jest.fn();
+  const sheet = (canClear: boolean) => (
+    <FilterSheet
+      visible
+      title="All filters"
+      groups={groups}
+      doneLabel="Show 7 sidequests"
+      onChoose={jest.fn()}
+      onClose={onClose}
+      onClear={onClear}
+      canClear={canClear}
+    />
+  );
+  const { rerender } = await inDark(sheet(true));
+  const clear = screen.getByRole("button", { name: "Clear all" });
+  expect(StyleSheet.flatten(within(clear).getByText("Clear all").props.style).color).toBe(darkColors.primary);
+  await fireEvent.press(clear);
+  expect(onClear).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+  await rerender(<SchemeProvider scheme="dark">{sheet(false)}</SchemeProvider>);
+  expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
+});
+
+test("the filter sheet shows no 'Clear all' link without onClear", async () => {
+  await inDark(
+    <FilterSheet
+      visible
+      title="Mood"
+      groups={groups}
+      doneLabel="Show 7 sidequests"
+      onChoose={jest.fn()}
+      onClose={jest.fn()}
+      canClear
+    />,
+  );
+  expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
+});
+
 test("the filter sheet with moods alone shows no hint and no group heading, and lets several moods be picked", async () => {
   const onChoose = jest.fn();
   await inDark(

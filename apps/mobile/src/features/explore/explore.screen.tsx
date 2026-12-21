@@ -76,6 +76,7 @@ export function ExploreScreen() {
         doneLabel={view.filterSheet.doneLabel}
         onChoose={(key, value) => actions.chooseFilter(key as FilterKey, value)}
         onClose={actions.closeSheet}
+        {...(view.filterSheet.all ? { onClear: actions.clearFilters, canClear: view.filterSheet.canClear } : {})}
       />
     </SafeAreaView>
   );

@@ -2,6 +2,7 @@ import { Check, X } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { borderWidth, radius, space, touchTarget } from "../tokens.ts";
+import { TextButton } from "./buttons.tsx";
 import { Chip } from "./chip.tsx";
 import { Icon } from "./icon.tsx";
 import { PrimaryButton } from "./primary-button.tsx";
@@ -163,16 +164,38 @@ type FilterSheetProps = {
   doneLabel: string;
   onChoose: (key: string, value: string) => void;
   onClose: () => void;
+  /** Resets the filters and leaves the sheet open. The 'Clear all' link shows only with this and canClear. */
+  onClear?: () => void;
+  /** True while a filter is on, so there is something to clear. */
+  canClear?: boolean;
 };
 
 /** The filter picker: each group's choices as chips. Taps are passed on; the chosen chips come back selected. */
-export function FilterSheet({ visible, title, groups, doneLabel, onChoose, onClose }: FilterSheetProps) {
+export function FilterSheet({
+  visible,
+  title,
+  groups,
+  doneLabel,
+  onChoose,
+  onClose,
+  onClear,
+  canClear,
+}: FilterSheetProps) {
   return (
     <Sheet
       visible={visible}
       title={title}
       onClose={onClose}
-      footer={<PrimaryButton label={doneLabel} block onPress={onClose} />}
+      footer={
+        <View style={styles.footer}>
+          {onClear && canClear ? (
+            <View style={styles.clear}>
+              <TextButton label="Clear all" onPress={onClear} />
+            </View>
+          ) : null}
+          <PrimaryButton label={doneLabel} block onPress={onClose} />
+        </View>
+      }
     >
       {groups.map((g) => (
         <View key={g.key} style={styles.filterGroup}>
@@ -224,5 +247,7 @@ const styles = StyleSheet.create({
   semibold: { fontWeight: "600" },
   filterGroup: { gap: space[2] },
   groupHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space[3] },
+  footer: { gap: space[1] },
+  clear: { alignItems: "center" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
 });
