@@ -176,14 +176,9 @@ export function FilterSheet({ visible, title, groups, doneLabel, onChoose, onClo
     >
       {groups.map((g) => (
         <View key={g.key} style={styles.filterGroup}>
-          {groups.length > 1 || g.multi ? (
+          {groups.length > 1 ? (
             <View style={styles.groupHead}>
-              {groups.length > 1 ? <Heading level={3}>{g.title}</Heading> : null}
-              {g.multi ? (
-                <Body size="sm" tone="secondary">
-                  Pick any
-                </Body>
-              ) : null}
+              <Heading level={3}>{g.title}</Heading>
             </View>
           ) : null}
           <View style={styles.chips}>

@@ -247,7 +247,8 @@ test("the filter sheet shows each group as chips and passes the chosen value on"
   );
   expect(screen.getByRole("header", { name: "All filters" })).toBeTruthy();
   expect(screen.getByRole("header", { name: "Budget" })).toBeTruthy();
-  expect(screen.getByText("Pick any")).toBeTruthy();
+  expect(screen.getByRole("header", { name: "Mood" })).toBeTruthy();
+  expect(screen.queryByText("Pick any")).toBeNull();
   expect(screen.getByRole("button", { name: "Any budget" }).props.accessibilityState).toMatchObject({ selected: true });
   expect(screen.getByRole("button", { name: "Lively" }).props.accessibilityState).toMatchObject({ selected: true });
   expect(StyleSheet.flatten(screen.getByTestId("sheet").props.style).backgroundColor).toBe(darkColors.card);
@@ -255,4 +256,25 @@ test("the filter sheet shows each group as chips and passes the chosen value on"
   expect(onChoose).toHaveBeenCalledWith("budget", "under20");
   await fireEvent.press(screen.getByRole("button", { name: "Show 7 sidequests" }));
   expect(onClose).toHaveBeenCalled();
+});
+
+test("the filter sheet with moods alone shows no hint and no group heading, and lets several moods be picked", async () => {
+  const onChoose = jest.fn();
+  await inDark(
+    <FilterSheet
+      visible
+      title="Mood"
+      groups={groups.filter((g) => g.key === "mood")}
+      doneLabel="Show 7 sidequests"
+      onChoose={onChoose}
+      onClose={jest.fn()}
+    />,
+  );
+  expect(screen.getByRole("header", { name: "Mood" })).toBeTruthy();
+  expect(screen.getAllByRole("header")).toHaveLength(1);
+  expect(screen.queryByText("Pick any")).toBeNull();
+  expect(screen.getByRole("button", { name: "Chilled" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByRole("button", { name: "Lively" }).props.accessibilityState).toMatchObject({ selected: true });
+  await fireEvent.press(screen.getByRole("button", { name: "Chilled" }));
+  expect(onChoose).toHaveBeenCalledWith("mood", "chilled");
 });
