@@ -2,8 +2,8 @@ import { env } from "cloudflare:workers";
 import { ListingsReply } from "@app/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../index.ts";
-import { listingsRoute } from "./listings.route.ts";
 import forecast from "./fixtures/open-meteo-forecast.json";
+import { listingsRoute } from "./listings.route.ts";
 import recorded from "./skiddle.fixture.json";
 
 // A stand-in for the outside world: answers every call with a recorded Skiddle reply and remembers the addresses.

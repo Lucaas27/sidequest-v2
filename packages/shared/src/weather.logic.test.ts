@@ -17,7 +17,9 @@ describe("weatherSummary", () => {
   });
 
   it("has words for every code Open-Meteo uses", () => {
-    const codes = [0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99];
+    const codes = [
+      0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99,
+    ];
     for (const code of codes) expect(weatherSummary(code), String(code)).toMatch(/^[A-Z][a-z ,]+$/);
   });
 

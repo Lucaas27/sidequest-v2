@@ -42,7 +42,9 @@ describe("forecastAt", () => {
   it("gives nothing for an hour outside the forecast or with missing values", () => {
     expect(forecastAt(reply, "2027-01-05T14:00:00+00:00")).toBeNull();
     const temperature_2m = reply.hourly.temperature_2m.map(() => null);
-    expect(forecastAt({ ...reply, hourly: { ...reply.hourly, temperature_2m } }, "2026-12-22T14:00:00+00:00")).toBeNull();
+    expect(
+      forecastAt({ ...reply, hourly: { ...reply.hourly, temperature_2m } }, "2026-12-22T14:00:00+00:00"),
+    ).toBeNull();
     const weather_code = reply.hourly.weather_code.map(() => 4);
     expect(forecastAt({ ...reply, hourly: { ...reply.hourly, weather_code } }, "2026-12-22T14:00:00+00:00")).toBeNull();
   });
