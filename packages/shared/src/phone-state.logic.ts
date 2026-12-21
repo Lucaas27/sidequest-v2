@@ -42,3 +42,16 @@ export function recordOpened(state: PhoneState, id: string, now: Date | string):
 export function openedTodayCount(state: PhoneState, now: Date | string): number {
   return state.openedToday.date === ukDate(now) ? state.openedToday.ids.length : 0;
 }
+
+// The reminder choices on Profile: this many hours before a saved listing starts.
+export const reminderChoices = [1, 2, 4] as const;
+
+// Keeps a reminder choice from Profile. Anything but 1, 2 or 4 leaves it as it was.
+export function setReminderHours(state: PhoneState, hours: number): PhoneState {
+  return (reminderChoices as readonly number[]).includes(hours) ? { ...state, reminderHours: hours } : state;
+}
+
+// 'Show family picks first' on Profile. Explore reads it from the filters; the kept preference follows it.
+export function setFamilyFirst(state: PhoneState, on: boolean): PhoneState {
+  return { ...state, familyFirst: on, filters: { ...state.filters, familyFirst: on } };
+}

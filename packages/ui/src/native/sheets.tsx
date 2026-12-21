@@ -118,6 +118,34 @@ export function TownSheet({ visible, towns, useLocation, note, onPick, onToggleL
   );
 }
 
+type InfoSheetProps = {
+  visible: boolean;
+  title: string;
+  /** Short paragraphs, shown one under the other. */
+  lines: string[];
+  /** The words on the button that closes the sheet. */
+  doneLabel?: string;
+  onClose: () => void;
+};
+
+/** A short sheet of plain words with one button, such as 'Accounts are coming soon'. */
+export function InfoSheet({ visible, title, lines, doneLabel = "OK", onClose }: InfoSheetProps) {
+  return (
+    <Sheet
+      visible={visible}
+      title={title}
+      onClose={onClose}
+      footer={<PrimaryButton label={doneLabel} block onPress={onClose} />}
+    >
+      {lines.map((line) => (
+        <Body key={line} tone="secondary">
+          {line}
+        </Body>
+      ))}
+    </Sheet>
+  );
+}
+
 export type FilterSheetGroup = {
   key: string;
   title: string;
