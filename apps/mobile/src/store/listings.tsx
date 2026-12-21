@@ -1,6 +1,6 @@
 import {
   type LatLng,
-  type Listing,
+  Listing,
   ListingsReply,
   measureFrom,
   sampleListings,
@@ -12,7 +12,14 @@ import {
 } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { keptListingsKey, listingsStatus, listingsUrl, rememberListings } from "./listings.logic";
+import {
+  keptListingsKey,
+  listingsStatus,
+  listingsUrl,
+  rememberListings,
+  savedCopies,
+  savedListingsKey,
+} from "./listings.logic";
 import { useMyLocation } from "./location";
 import { usePhoneState } from "./phone-state";
 
@@ -30,6 +37,8 @@ export type Listings = {
   // Asks the server for listings within km of a point, for the map's 'Search this area'. Its listings then open by id;
   // the town's own list is left alone. It rejects when the ask fails. null with sample data, which has nothing to ask.
   searchArea: ((point: LatLng, km: number) => Promise<Listing[]>) | null;
+  // A copy of each saved listing still on hand, even one the latest reply no longer holds (another town, or gone).
+  saved: Listing[];
 };
 
 const ListingsContext = createContext<Listings | null>(null);
@@ -47,16 +56,18 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
 }
 
 function SampleListings({ children }: { children: ReactNode }) {
+  const { state } = usePhoneState();
   const listings = useMemo(() => sampleListings(), []);
   const towns = useMemo(() => sampleTowns(), []);
   const index = useMemo(() => new Map(listings.map((l) => [l.id, l])), [listings]);
   const byId = useCallback((id: string) => index.get(id) ?? null, [index]);
   // Sample data never changes, so there is nothing to ask for again.
   const refresh = useCallback(() => {}, []);
+  const saved = useMemo(() => savedCopies(state.savedIds, index, []), [state.savedIds, index]);
 
   const value = useMemo<Listings>(
-    () => ({ listings, towns, now: sampleNow, status: "ready", refresh, byId, searchArea: null }),
-    [listings, towns, refresh, byId],
+    () => ({ listings, towns, now: sampleNow, status: "ready", refresh, byId, searchArea: null, saved }),
+    [listings, towns, refresh, byId, saved],
   );
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
 }
@@ -72,6 +83,18 @@ async function readKept(townSlug: string): Promise<Listing[] | null> {
   } catch (error: unknown) {
     console.warn("Could not read the kept listings.", error);
     return null;
+  }
+}
+
+async function readSaved(): Promise<Listing[]> {
+  try {
+    const raw = await AsyncStorage.getItem(savedListingsKey);
+    if (!raw) return [];
+    const kept = Listing.array().safeParse(JSON.parse(raw));
+    return kept.success ? kept.data : [];
+  } catch (error: unknown) {
+    console.warn("Could not read the kept saved listings.", error);
+    return [];
   }
 }
 
@@ -150,12 +173,38 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
     [apiUrl],
   );
 
+  // Copies of saved listings kept on the phone; null until read, so nothing is written over them before then.
+  const [keptSaved, setKeptSaved] = useState<Listing[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void readSaved().then((kept) => {
+      if (!cancelled) setKeptSaved(kept);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const saved = useMemo(
+    () => (keptSaved === null ? null : savedCopies(state.savedIds, seen, keptSaved)),
+    [state.savedIds, seen, keptSaved],
+  );
+  // Each save or unsave (and each newer copy) is written at once. Wait for the saved choices too, or the defaults
+  // (nothing saved) would wipe the copies.
+  useEffect(() => {
+    if (!ready || saved === null) return;
+    AsyncStorage.setItem(savedListingsKey, JSON.stringify(saved)).catch((error: unknown) => {
+      console.warn("Could not keep the saved listings on the phone.", error);
+    });
+  }, [ready, saved]);
+
   const shown = byTown[slug];
   const status = listingsStatus(shown, failedFor === slug);
-  const byId = useCallback((id: string) => seen.get(id) ?? null, [seen]);
+  // Copies kept when the app opened, so a listing unsaved on Details stays open there.
+  const savedById = useMemo(() => new Map((keptSaved ?? none).map((l) => [l.id, l])), [keptSaved]);
+  const byId = useCallback((id: string) => seen.get(id) ?? savedById.get(id) ?? null, [seen, savedById]);
   const value = useMemo<Listings>(
-    () => ({ listings: shown ?? none, towns, now, status, refresh, byId, searchArea }),
-    [shown, towns, now, status, refresh, byId, searchArea],
+    () => ({ listings: shown ?? none, towns, now, status, refresh, byId, searchArea, saved: saved ?? none }),
+    [shown, towns, now, status, refresh, byId, searchArea, saved],
   );
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
 }
