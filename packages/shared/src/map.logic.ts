@@ -8,10 +8,10 @@ import { distanceKm } from "./place.logic.ts";
 export type MapView = { center: LatLng; width: number; height: number; pxPerKm: number };
 export type ScreenPoint = { x: number; y: number };
 
-// The usual scale: 150 points per km, so a phone shows about 2.6 km across.
-export const mapPxPerKm = 150;
-// Used until the real size of the map on screen is known.
-export const defaultMapSize = { width: 390, height: 700 };
+// The usual scale: 200 points per km, so a phone shows about 2 km across.
+export const mapPxPerKm = 200;
+// The part of the map left uncovered on a phone, used until the real size is known.
+export const defaultMapSize = { width: 390, height: 480 };
 // Within this distance of the town's centre the area is called the city centre.
 const cityCentreKm = 1.5;
 // Further than this from every listing, the area is just called by the town's name.
@@ -52,7 +52,7 @@ function pounds(amount: number): string {
 }
 
 // What a price pin says: '£14', 'Free' or 'From £12'.
-export function pinText(listing: Pick<Listing, "priceGBP" | "priceFrom">): string {
+export function pinText(listing: Pick<Listing, "priceGBP" | "priceFrom" | "priceNote">): string {
   if (listing.priceGBP === 0) return "Free";
   return listing.priceFrom ? `From ${pounds(listing.priceGBP)}` : pounds(listing.priceGBP);
 }
@@ -70,4 +70,34 @@ export function areaName(
     if (km <= nearbyAreaKm && (nearest === null || km < nearest.km)) nearest = { area: l.area, km };
   }
   return nearest?.area ?? town.name;
+}
+
+// A price pin's box in points: 32 tall plus a little air, and wide enough for its text (at least 44 to tap).
+export const pinBoxHeight = 36;
+export function pinBoxWidth(text: string): number {
+  return Math.max(44, 26 + 8 * text.length);
+}
+
+type PlacedPin = { id: string; text: string; x: number; y: number };
+
+// Nudges pins that would cover each other to a free spot nearby, so each one can be seen and tapped.
+// x, y is the bottom middle of the pin. The first pin never moves, so pass the chosen pin first.
+export function spreadPins<T extends PlacedPin>(pins: readonly T[]): T[] {
+  const placed: T[] = [];
+  const clashes = (p: PlacedPin) =>
+    placed.some(
+      (q) =>
+        Math.abs(p.x - q.x) < (pinBoxWidth(p.text) + pinBoxWidth(q.text)) / 2 && Math.abs(p.y - q.y) < pinBoxHeight,
+    );
+  for (const pin of pins) {
+    const w = pinBoxWidth(pin.text) + 4;
+    const tries: [number, number][] = [[0, 0]];
+    for (let k = 1; k <= 3; k++) {
+      tries.push([0, -k * pinBoxHeight], [0, k * pinBoxHeight], [k * w, 0], [-k * w, 0]);
+      tries.push([w, -k * pinBoxHeight], [-w, -k * pinBoxHeight], [w, k * pinBoxHeight], [-w, k * pinBoxHeight]);
+    }
+    const spot = tries.map(([dx, dy]) => ({ ...pin, x: pin.x + dx, y: pin.y + dy })).find((p) => !clashes(p));
+    placed.push(spot ?? pin);
+  }
+  return placed;
 }

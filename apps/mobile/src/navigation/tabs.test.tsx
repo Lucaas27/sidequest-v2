@@ -40,8 +40,12 @@ test("the active tab is soft pink in dark mode", async () => {
   expect(tabColor("Explore")).toBe(darkColors.primary);
 });
 
+test("/map shows the map of the chosen town", async () => {
+  await renderRouter(appDir, { initialUrl: "/map" });
+  expect(await screen.findByLabelText("Map of Leeds city centre")).toBeTruthy();
+});
+
 test.each([
-  ["/map", "Map"],
   ["/saved", "Saved"],
   ["/profile", "Profile"],
 ])("%s shows the %s screen", async (url, title) => {
