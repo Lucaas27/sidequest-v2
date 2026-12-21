@@ -49,3 +49,18 @@ test("the developer screen opens Details in its full, empty, loading and error s
     { id: "lds-ghosts-lantern-walk", state: "error" },
   ]);
 });
+
+test("the developer screen opens Saved in its full, empty, loading and error states", async () => {
+  mockEnabled.mockReturnValue(true);
+  mockPush.mockClear();
+  await render(<DevRoute />);
+  for (const state of ["full", "empty", "loading", "error"]) {
+    await fireEvent.press(screen.getByText(`Saved: ${state}`));
+  }
+  expect(mockPush.mock.calls.map(([to]) => to)).toEqual([
+    { pathname: "/saved", params: { state: "full" } },
+    { pathname: "/saved", params: { state: "empty" } },
+    { pathname: "/saved", params: { state: "loading" } },
+    { pathname: "/saved", params: { state: "error" } },
+  ]);
+});
