@@ -7,6 +7,7 @@ import {
   toUkDateTime,
 } from "@app/shared";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { fetchSkiddle } from "./skiddle.ts";
 
 // GET /listings?lat&lng&km: real events near a point. Provider keys stay on the server.
@@ -41,7 +42,8 @@ async function skiddleListings(query: ListingsQuery, options: ListingsRouteOptio
 }
 
 export function listingsRoute(options: ListingsRouteOptions) {
-  return new Hono().get("/listings", async (c) => {
+  // Public listings, no sign-in: any web page (the app's web version) may read them.
+  return new Hono().use("/listings", cors({ origin: "*", allowMethods: ["GET"] })).get("/listings", async (c) => {
     const parsed = listingsQueryFrom(new URL(c.req.url).searchParams);
     if (!parsed.success) return c.json({ error: "bad_query", message: badQuery }, 400);
     const query = parsed.data;
