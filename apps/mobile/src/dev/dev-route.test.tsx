@@ -1,5 +1,15 @@
+import { darkColors } from "@app/ui";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { useColorScheme } from "react-native";
 import DevRoute from "../../app/dev";
+
+jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({
+  __esModule: true,
+  default: jest.fn(() => "light"),
+}));
+const mockScheme = useColorScheme as jest.Mock;
+const colorOf = (text: string) =>
+  [screen.getByText(text).props.style].flat(Infinity).reduce((c, s) => s?.color ?? c, undefined);
 
 jest.mock("expo-router", () => ({
   Redirect: ({ href }: { href: string }) => {
@@ -78,4 +88,18 @@ test("the developer screen opens Saved in its full, empty, loading and error sta
     { pathname: "/saved", params: { state: "loading" } },
     { pathname: "/saved", params: { state: "error" } },
   ]);
+});
+
+test("in dark mode the developer screen uses the dark background and light text, so every state can be checked", async () => {
+  mockEnabled.mockReturnValue(true);
+  mockScheme.mockReturnValue("dark");
+  await render(<DevRoute />);
+  expect(colorOf("Developer")).toBe(darkColors.text);
+  expect(colorOf("Explore: real data")).toBe(darkColors.text);
+  expect(colorOf("Saved: full")).toBe(darkColors.text);
+  const page = screen.getByTestId("dev-screen");
+  expect([page.props.style].flat(Infinity).reduce((c, s) => s?.backgroundColor ?? c, undefined)).toBe(
+    darkColors.background,
+  );
+  mockScheme.mockReturnValue("light");
 });
