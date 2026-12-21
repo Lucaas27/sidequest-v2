@@ -76,3 +76,29 @@ export function TownPage({
     </div>
   );
 }
+
+// The page for a /whats-on/ address that is not one of our towns.
+export function TownNotFound({ name = appName }: { name?: string }) {
+  return (
+    <div className="site tp">
+      <style>{css}</style>
+      <header className="wtop">
+        <a className="brandw" href="/">
+          <LoopMark name={name} />
+          <span className="wordmark">{name}</span>
+        </a>
+      </header>
+      <main>
+        <section className="intro">
+          <h1>We could not find that town</h1>
+          <p className="dates">Check the address, or start again from the front page.</p>
+        </section>
+      </main>
+      <SiteFooter name={name}>
+        <p>
+          <a href="/">Back to the front page</a>
+        </p>
+      </SiteFooter>
+    </div>
+  );
+}

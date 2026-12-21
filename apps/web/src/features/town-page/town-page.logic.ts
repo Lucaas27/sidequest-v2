@@ -1,4 +1,13 @@
-import { distanceKm, inUk, type Listing, matchesDay, sortListings, type Town } from "@app/shared";
+import {
+  distanceKm,
+  inUk,
+  type Listing,
+  matchesDay,
+  type SourceState,
+  sortListings,
+  type Town,
+  toUkDateTime,
+} from "@app/shared";
 import { type SiteCard, siteCard } from "../../site/site.logic";
 
 // The rules for a town page, such as "What's on in Leeds this weekend".
@@ -68,4 +77,31 @@ export function townPageText(town: Town, now: Date | string): TownPageText {
     dates,
     description: `Gigs, tours, markets and days out in ${town.name} on ${dates}, soonest first. Get the app to see what is on every day.`,
   };
+}
+
+// The slug in a town page address, /whats-on/<slug> (a trailing slash is fine), or null for any other address.
+export function slugFromPath(pathname: string): string | null {
+  return /^\/whats-on\/([^/]+)\/?$/.exec(pathname)?.[1] ?? null;
+}
+
+// Where a built town page is kept: one copy per town per UK calendar day, so the first visit each day builds it
+// fresh. Bump v1 when the page markup changes, so old copies are not served.
+export function townPageCacheKey(slug: string, now: Date): string {
+  return `https://town-pages/v1/${slug}/${toUkDateTime(now).slice(0, 10)}`;
+}
+
+// A page is kept only when every listings source answered; a page missing a failed source is built again next visit.
+export function keepTownPage(sources: Record<string, SourceState>): boolean {
+  return Object.values(sources).every((state) => state === "ok" || state === "off");
+}
+
+// What a town page shows. No reply is an error; listings found show even when one source failed, but an empty page
+// with a failed source would wrongly say nothing is on, so that is an error too.
+export function townPageState(
+  sources: Record<string, SourceState> | null,
+  cardCount: number,
+): "full" | "empty" | "error" {
+  if (sources === null) return "error";
+  if (cardCount > 0) return "full";
+  return keepTownPage(sources) ? "empty" : "error";
 }

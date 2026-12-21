@@ -3,7 +3,7 @@ import { type DevState, devStates, listingsForState } from "@app/shared/dev";
 import { useMemo, useState } from "react";
 import { LandingScreen } from "../features/landing/landing.screen";
 import { townFromSlug, townPageListings, townPageText } from "../features/town-page/town-page.logic";
-import { TownPage, type TownPageState } from "../features/town-page/town-page.screen";
+import { TownNotFound, TownPage, type TownPageState } from "../features/town-page/town-page.screen";
 import { appName, bundleId } from "../store-links";
 import { devPageEnabled } from "./dev-enabled";
 
@@ -22,10 +22,12 @@ const noLinks = { appStore: null, googlePlay: null };
 const notLive: typeof fetch = async () => new Response(JSON.stringify({ resultCount: 0, results: [] }));
 
 // The town page for Leeds, where the fake listings are, at the sample "now" (Friday 18 December 2026).
-const townStates: TownPageState[] = ["full", "empty", "error"];
+type TownDevState = TownPageState | "not found";
+const townStates: TownDevState[] = ["full", "empty", "error", "not found"];
 const fakeForTown: Record<TownPageState, DevState> = { full: "many", empty: "empty", error: "empty" };
 
-function DevTownPage({ state }: { state: TownPageState }) {
+function DevTownPage({ state }: { state: TownDevState }) {
+  if (state === "not found") return <TownNotFound />;
   const town = townFromSlug("leeds", ukTowns());
   if (!town) return null;
   const cards = townPageListings(listingsForState(fakeForTown[state]), town, sampleNow);
@@ -36,7 +38,7 @@ function DevTownPage({ state }: { state: TownPageState }) {
 // file (App.tsx imports it only outside production); the check below is a second guard.
 export default function DevPage({ mode = import.meta.env.MODE }: { mode?: string }) {
   const [state, setState] = useState<State | undefined>(undefined);
-  const [townState, setTownState] = useState<TownPageState | undefined>(undefined);
+  const [townState, setTownState] = useState<TownDevState | undefined>(undefined);
   const listings = useMemo(() => (state && state !== "in stores" ? listingsForState(state) : undefined), [state]);
   if (!devPageEnabled(mode)) return null;
   return (

@@ -1,0 +1,26 @@
+import { handleTownPage, type PageCache, type ServiceBinding } from "./features/town-page/town-page.server";
+
+// The website's Worker. Town pages (/whats-on/<town>) are built here on the server; every other address is a file
+// from the static build (the front page, /dev and the assets), served exactly as before.
+
+export type Env = {
+  // The API Worker, through a service binding (see wrangler.jsonc).
+  API: ServiceBinding;
+  // The static build in ./dist.
+  ASSETS: ServiceBinding;
+};
+
+export function route(request: Request, env: Env, cache: PageCache, now: Date): Promise<Response> {
+  if (new URL(request.url).pathname.startsWith("/whats-on/")) {
+    return handleTownPage(request, { api: env.API, cache, now });
+  }
+  return env.ASSETS.fetch(request);
+}
+
+export default {
+  fetch(request: Request, env: Env): Promise<Response> {
+    // caches.default is Cloudflare's own; the DOM types this app is checked with do not know it.
+    const cache = (caches as unknown as { default: PageCache }).default;
+    return route(request, env, cache, new Date());
+  },
+};

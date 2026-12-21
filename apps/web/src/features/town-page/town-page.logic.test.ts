@@ -2,7 +2,15 @@ import { distanceKm, matchesDay, sampleListings, sampleNow, sortListings, ukTown
 import { fakeListings } from "@app/shared/dev";
 import { expect, test } from "vitest";
 import { siteCard } from "../../site/site.logic";
-import { townFromSlug, townPageListings, townPageText } from "./town-page.logic";
+import {
+  keepTownPage,
+  slugFromPath,
+  townFromSlug,
+  townPageCacheKey,
+  townPageListings,
+  townPageState,
+  townPageText,
+} from "./town-page.logic";
 
 const towns = ukTowns();
 const leeds = towns.find((town) => town.slug === "leeds");
@@ -69,4 +77,27 @@ test("writes the weekend dates on a Saturday, a Sunday, across two months and la
   expect(dates("2027-05-30T10:00:00+01:00")).toBe("Sunday 30 May");
   // 23:30 on Friday in UTC is already 00:30 on Saturday in the UK in June.
   expect(dates("2026-06-26T23:30:00Z")).toBe("Saturday 27 and Sunday 28 June");
+});
+
+test("finds the slug in a town page address and nothing in any other address", () => {
+  expect(slugFromPath("/whats-on/leeds")).toBe("leeds");
+  expect(slugFromPath("/whats-on/stoke-on-trent/")).toBe("stoke-on-trent");
+  for (const path of ["/", "/whats-on", "/whats-on/", "/whats-on/leeds/x", "/dev", "/x/whats-on/leeds"]) {
+    expect(slugFromPath(path)).toBeNull();
+  }
+});
+
+test("keeps one page per town per UK calendar day", () => {
+  expect(townPageCacheKey("leeds", new Date("2026-12-18T23:59:00Z"))).toBe("https://town-pages/v1/leeds/2026-12-18");
+  expect(townPageCacheKey("leeds", new Date("2026-07-01T23:05:00Z"))).toBe("https://town-pages/v1/leeds/2026-07-02");
+});
+
+test("keeps a page only when no source failed, and shows an error only when nothing could be shown", () => {
+  expect(keepTownPage({ skiddle: "ok", viator: "off" })).toBe(true);
+  expect(keepTownPage({ skiddle: "ok", viator: "failed" })).toBe(false);
+  expect(townPageState(null, 0)).toBe("error");
+  expect(townPageState({ skiddle: "ok", viator: "ok" }, 3)).toBe("full");
+  expect(townPageState({ skiddle: "failed", viator: "ok" }, 3)).toBe("full");
+  expect(townPageState({ skiddle: "ok", viator: "off" }, 0)).toBe("empty");
+  expect(townPageState({ skiddle: "failed", viator: "ok" }, 0)).toBe("error");
 });

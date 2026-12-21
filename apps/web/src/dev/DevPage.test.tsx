@@ -42,6 +42,8 @@ test("jump-to-state shows the Leeds town page full, empty and with an error", ()
   fireEvent.click(screen.getByText("Town page: error"));
   expect(screen.queryAllByRole("article")).toHaveLength(0);
   expect(screen.getByText("We could not load this weekend's listings. Please try again soon.")).toBeTruthy();
+  fireEvent.click(screen.getByText("Town page: not found"));
+  expect(screen.getByRole("heading", { level: 1, name: "We could not find that town" })).toBeTruthy();
   fireEvent.click(screen.getByText("Front page: few"));
   expect(screen.getByRole("heading", { level: 1, name: "Go off script." })).toBeTruthy();
 });
