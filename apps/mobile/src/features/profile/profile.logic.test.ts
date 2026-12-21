@@ -14,8 +14,8 @@ test("the reminder reads in hours before", () => {
   expect(reminderText(1)).toBe("1 hour before");
 });
 
-test("the weekly email line names the town and says it needs an account", () => {
-  expect(weeklyEmailText("Leeds")).toBe("Picks for Leeds every Thursday. Needs a free account.");
+test("the weekly email line speaks of your town, not one town", () => {
+  expect(weeklyEmailText()).toBe("Picks for your town every Thursday.");
 });
 
 test("the version drops a last .0, like the mockup's Version 1.0", () => {

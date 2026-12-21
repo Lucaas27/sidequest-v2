@@ -8,13 +8,14 @@ import {
   setFamilyFirst,
   setFilters,
   setReminderHours,
+  setWeeklyEmail,
   toggleSaved,
 } from "./phone-state.logic.ts";
 import { defaultPhoneState, PhoneState } from "./phone-state.ts";
 import { sampleNow } from "./sample-listings.ts";
 
 describe("PhoneState", () => {
-  it("starts with Leeds, no location, default filters, nothing saved and reminders 2 hours before", () => {
+  it("starts with Leeds, no location, default filters, nothing saved, reminders 2 hours before and the weekly email on", () => {
     const s = defaultPhoneState();
     expect(PhoneState.parse(s)).toEqual(s);
     expect(s).toEqual({
@@ -25,7 +26,7 @@ describe("PhoneState", () => {
       reminderHours: 2,
       moods: [],
       familyFirst: false,
-      weeklyEmail: false,
+      weeklyEmail: true,
       openedToday: { date: null, ids: [] },
     });
   });
@@ -42,7 +43,7 @@ describe("PhoneState", () => {
     const { reminderHours: _r, weeklyEmail: _w, ...rest } = defaultPhoneState();
     const s = PhoneState.parse({ ...rest, savedIds: ["a"] });
     expect(s.reminderHours).toBe(2);
-    expect(s.weeklyEmail).toBe(false);
+    expect(s.weeklyEmail).toBe(true);
     expect(s.savedIds).toEqual(["a"]);
   });
 
@@ -132,5 +133,16 @@ describe("Profile choices", () => {
     expect(s.filters.familyFirst).toBe(true);
     expect(s.familyFirst).toBe(true);
     expect(setFamilyFirst(s, false).filters.familyFirst).toBe(false);
+  });
+});
+
+describe("setWeeklyEmail", () => {
+  it("turns the weekly email off and on again, without changing the old state", () => {
+    const start = defaultPhoneState();
+    const off = setWeeklyEmail(start, false);
+    expect(off.weeklyEmail).toBe(false);
+    expect(start.weeklyEmail).toBe(true);
+    expect(setWeeklyEmail(off, true).weeklyEmail).toBe(true);
+    expect(parsePhoneState(JSON.stringify(off)).weeklyEmail).toBe(false);
   });
 });

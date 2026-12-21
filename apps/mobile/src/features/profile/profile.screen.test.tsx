@@ -63,15 +63,31 @@ test("changing the town on Profile changes it on Explore", async () => {
   expect(await screen.findByLabelText("Change town, now Manchester")).toBeTruthy();
 });
 
-test("the weekly email switch says it needs a free account and stays off", async () => {
+test("the weekly email switch is on from the start, and turning it off saves", async () => {
   await openProfile();
-  expect(screen.getByText("Picks for Leeds every Thursday. Needs a free account.")).toBeTruthy();
-  const toggle = screen.getByRole("switch", { name: "Weekly email, needs a free account" });
-  expect(toggle.props.value).toBe(false);
-  expect(toggle.props.disabled).toBe(true);
-  await fireEvent(toggle, "valueChange", true);
-  expect(screen.getByRole("switch", { name: "Weekly email, needs a free account" }).props.value).toBe(false);
-  expect((await stored()).weeklyEmail ?? false).toBe(false);
+  expect(screen.getByText("Picks for your town every Thursday.")).toBeTruthy();
+  const toggle = screen.getByRole("switch", { name: "Weekly email" });
+  expect(toggle.props.value).toBe(true);
+  expect(toggle.props.disabled).toBeFalsy();
+  await fireEvent(toggle, "valueChange", false);
+  expect(screen.getByRole("switch", { name: "Weekly email" }).props.value).toBe(false);
+  expect((await stored()).weeklyEmail).toBe(false);
+  await fireEvent(screen.getByRole("switch", { name: "Weekly email" }), "valueChange", true);
+  expect(screen.getByRole("switch", { name: "Weekly email" }).props.value).toBe(true);
+  expect((await stored()).weeklyEmail).toBe(true);
+});
+
+test("the weekly email stays off after the app starts again", async () => {
+  await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify({ weeklyEmail: false }));
+  await openProfile();
+  expect(screen.getByRole("switch", { name: "Weekly email" }).props.value).toBe(false);
+});
+
+test("the weekly email line does not change with the town", async () => {
+  await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify({ townSlug: "manchester" }));
+  await openProfile();
+  expect(screen.getByRole("button", { name: "Town, Manchester" })).toBeTruthy();
+  expect(screen.getByText("Picks for your town every Thursday.")).toBeTruthy();
 });
 
 test("the reminder choice saves", async () => {
