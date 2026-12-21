@@ -1,7 +1,13 @@
-import { handleTownPage, type PageCache, type ServiceBinding } from "./features/town-page/town-page.server";
+import {
+  handleRobots,
+  handleSitemap,
+  handleTownPage,
+  type PageCache,
+  type ServiceBinding,
+} from "./features/town-page/town-page.server";
 
-// The website's Worker. Town pages (/whats-on/<town>) are built here on the server; every other address is a file
-// from the static build (the front page, /dev and the assets), served exactly as before.
+// The website's Worker. Town pages (/whats-on/<town>), /sitemap.xml and /robots.txt are built here on the server;
+// every other address is a file from the static build (the front page, /dev and the assets), served exactly as before.
 
 export type Env = {
   // The API Worker, through a service binding (see wrangler.jsonc).
@@ -11,7 +17,10 @@ export type Env = {
 };
 
 export function route(request: Request, env: Env, cache: PageCache, now: Date): Promise<Response> {
-  if (new URL(request.url).pathname.startsWith("/whats-on/")) {
+  const { pathname } = new URL(request.url);
+  if (pathname === "/sitemap.xml") return Promise.resolve(handleSitemap(request, now));
+  if (pathname === "/robots.txt") return Promise.resolve(handleRobots(request));
+  if (pathname.startsWith("/whats-on/")) {
     return handleTownPage(request, { api: env.API, cache, now });
   }
   return env.ASSETS.fetch(request);

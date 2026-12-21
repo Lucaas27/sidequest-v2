@@ -1,4 +1,4 @@
-import { type ListingsReply, sampleListings, sampleNow } from "@app/shared";
+import { type ListingsReply, sampleListings, sampleNow, ukTowns } from "@app/shared";
 import { expect, test } from "vitest";
 import type { PageCache } from "./features/town-page/town-page.server";
 import { type Env, route } from "./worker";
@@ -39,4 +39,31 @@ test("sends the front page, the developer page and files to the static site", as
     expect(await response.text()).toBe("static site");
   }
   expect(asked.map((url) => new URL(url).pathname)).toEqual(["/", "/dev", "/assets/index.js", "/whats-on"]);
+});
+
+test("serves the sitemap with the front page and all 35 town pages, at the asked address", async () => {
+  const { env: e, asked } = env();
+  const response = await route(new Request("https://site.test/sitemap.xml"), e, noCache, new Date(sampleNow));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("application/xml; charset=utf-8");
+  expect(response.headers.get("cache-control")).toBe("public, max-age=86400");
+  const doc = new DOMParser().parseFromString(await response.text(), "application/xml");
+  const locs = [...doc.getElementsByTagName("loc")].map((loc) => loc.textContent);
+  expect(locs).toHaveLength(36);
+  expect(locs[0]).toBe("https://site.test/");
+  expect(locs.slice(1)).toEqual(ukTowns().map((town) => `https://site.test/whats-on/${town.slug}`));
+  expect(ukTowns()).toHaveLength(35);
+  expect(asked).toEqual([]);
+});
+
+test("serves robots.txt pointing at this site's sitemap and keeping /dev out", async () => {
+  const { env: e, asked } = env();
+  const response = await route(new Request("https://other.test/robots.txt"), e, noCache, new Date(sampleNow));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+  expect(response.headers.get("cache-control")).toBe("public, max-age=86400");
+  const text = await response.text();
+  expect(text).toContain("Disallow: /dev\n");
+  expect(text).toContain("Sitemap: https://other.test/sitemap.xml\n");
+  expect(asked).toEqual([]);
 });
