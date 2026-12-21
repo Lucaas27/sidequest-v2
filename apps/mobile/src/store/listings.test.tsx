@@ -1,13 +1,21 @@
-import { type ListingsReply, sampleListings, sampleNow, sampleTowns, toUkDateTime, ukTowns } from "@app/shared";
+import {
+  type ListingsReply,
+  sampleListings,
+  sampleNow,
+  sampleTowns,
+  toggleSaved,
+  toUkDateTime,
+  ukTowns,
+} from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Pressable, Text } from "react-native";
 import { ListingsProvider, useListings } from "./listings";
 import { LocationProvider } from "./location";
 import { PhoneStateProvider, usePhoneState } from "./phone-state";
 
 function Probe({ id }: { id: string }) {
-  const { listings, towns, now, status, refresh, byId } = useListings();
+  const { listings, towns, now, status, refresh, byId, saved } = useListings();
   const { update } = usePhoneState();
   return (
     <>
@@ -15,6 +23,10 @@ function Probe({ id }: { id: string }) {
       <Text testID="counts">{`${listings.length} listings, ${towns.length} towns`}</Text>
       <Text testID="now">{now}</Text>
       <Text testID="found">{byId(id)?.title ?? "not found"}</Text>
+      <Text testID="saved">{saved.map((l) => l.title).join(", ") || "nothing saved"}</Text>
+      <Pressable accessibilityRole="button" onPress={() => update((s) => toggleSaved(s, id))}>
+        <Text>Save or unsave</Text>
+      </Pressable>
       <Pressable accessibilityRole="button" onPress={refresh}>
         <Text>Refresh</Text>
       </Pressable>
@@ -169,6 +181,41 @@ describe("with a server address", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(String(fetchSpy.mock.calls[1]?.[0])).toContain("lat=53.959");
     expect(screen.getByTestId("found")).toHaveTextContent(leedsJazz?.title ?? "missing");
+  });
+
+  test("a saved listing is kept on the phone, so it still opens after changing town and reopening the app", async () => {
+    answering((url) => (url.includes("lat=53.959") ? replyOf([]) : replyOf()));
+    const first = await show("lds-cellar-room-jazz");
+    expect(await screen.findByText("ready")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Save or unsave" }));
+    expect(screen.getByTestId("saved")).toHaveTextContent("Late jazz at the Cellar Room");
+    await fireEvent.press(screen.getByRole("button", { name: "Pick York" }));
+    expect(await screen.findByText(`0 listings, ${ukTowns().length} towns`)).toBeTruthy();
+    await first.unmount();
+
+    // A fresh start in York: the York reply does not hold the jazz night and nothing was seen this session.
+    await show("lds-cellar-room-jazz");
+    expect(await screen.findByText(`0 listings, ${ukTowns().length} towns`)).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("found")).toHaveTextContent("Late jazz at the Cellar Room"));
+    expect(screen.getByTestId("saved")).toHaveTextContent("Late jazz at the Cellar Room");
+  });
+
+  test("unsaving drops the kept copy", async () => {
+    answering((url) => (url.includes("lat=53.959") ? replyOf([]) : replyOf()));
+    const first = await show("lds-cellar-room-jazz");
+    expect(await screen.findByText("ready")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Save or unsave" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Pick York" }));
+    expect(await screen.findByText(`0 listings, ${ukTowns().length} towns`)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Save or unsave" }));
+    expect(screen.getByTestId("saved")).toHaveTextContent("nothing saved");
+    await first.unmount();
+
+    await show("lds-cellar-room-jazz");
+    expect(await screen.findByText(`0 listings, ${ukTowns().length} towns`)).toBeTruthy();
+    await act(async () => {});
+    expect(screen.getByTestId("found")).toHaveTextContent("not found");
+    expect(screen.getByTestId("saved")).toHaveTextContent("nothing saved");
   });
 });
 

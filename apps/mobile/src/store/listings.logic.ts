@@ -27,3 +27,26 @@ export function rememberListings(
   for (const l of listings) next.set(l.id, l);
   return next;
 }
+
+// Where copies of the saved listings are kept, so they still show after a change of town or a newer reply.
+export const savedListingsKey = "sidequest.saved.v1";
+
+// A copy of each saved listing, in saved order: the newest one seen this session, else the kept copy.
+// Unsaved ones are dropped; a saved id with no copy anywhere is left out.
+export function savedCopies(
+  savedIds: readonly string[],
+  seen: ReadonlyMap<string, Listing>,
+  kept: readonly Listing[],
+): Listing[] {
+  const keptById = new Map(kept.map((l) => [l.id, l]));
+  return savedIds.flatMap((id) => {
+    const copy = seen.get(id) ?? keptById.get(id);
+    return copy ? [copy] : [];
+  });
+}
+
+// The latest listings plus any saved copies they no longer hold.
+export function withSaved(listings: readonly Listing[], saved: readonly Listing[]): Listing[] {
+  const ids = new Set(listings.map((l) => l.id));
+  return [...listings, ...saved.filter((l) => !ids.has(l.id))];
+}
