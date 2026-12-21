@@ -1,5 +1,15 @@
 import { colors, darkColors, radius } from "@app/ui";
-import { Chip, ListingCard, Logo, PrimaryButton, SchemeProvider, SecondaryButton, TextButton } from "@app/ui/native";
+import {
+  Chip,
+  FilterSheet,
+  ListingCard,
+  Logo,
+  PrimaryButton,
+  SchemeProvider,
+  SecondaryButton,
+  TextButton,
+  TownSheet,
+} from "@app/ui/native";
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { StyleSheet } from "react-native";
@@ -131,4 +141,97 @@ test("the save button sits beside the card's tap area, never inside it, so the w
   await fireEvent.press(screen.getByLabelText("Save"));
   expect(onPress).toHaveBeenCalledTimes(1);
   expect(onToggleSave).toHaveBeenCalledTimes(1);
+});
+
+const towns = [
+  { slug: "london", name: "London", detail: null, selected: false },
+  { slug: "leeds", name: "Leeds", detail: null, selected: true },
+];
+
+test("the town sheet lists the towns in the order given, marks the chosen one and passes taps on", async () => {
+  const onPick = jest.fn();
+  const onToggleLocation = jest.fn();
+  const onClose = jest.fn();
+  await render(
+    <TownSheet
+      visible
+      towns={towns}
+      useLocation={false}
+      note="If it’s off, we show London"
+      onPick={onPick}
+      onToggleLocation={onToggleLocation}
+      onClose={onClose}
+    />,
+  );
+  expect(screen.getByRole("header", { name: "Choose a town" })).toBeTruthy();
+  const rows = screen.getAllByTestId("town-row");
+  expect(rows.map((r) => r.props.accessibilityLabel)).toEqual(["London", "Leeds"]);
+  expect(rows[1]?.props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByText("If it’s off, we show London")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "London" }));
+  expect(onPick).toHaveBeenCalledWith("london");
+  await fireEvent(screen.getByRole("switch", { name: "Use my location" }), "valueChange", true);
+  expect(onToggleLocation).toHaveBeenCalledWith(true);
+  await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+  expect(onClose).toHaveBeenCalled();
+});
+
+test("the town sheet shows nothing while closed", async () => {
+  await render(
+    <TownSheet
+      visible={false}
+      towns={towns}
+      useLocation={false}
+      onPick={jest.fn()}
+      onToggleLocation={jest.fn()}
+      onClose={jest.fn()}
+    />,
+  );
+  expect(screen.queryByText("Choose a town")).toBeNull();
+});
+
+const groups = [
+  {
+    key: "budget",
+    title: "Budget",
+    multi: false,
+    options: [
+      { value: "any", label: "Any budget", selected: true },
+      { value: "under20", label: "Under £20", selected: false },
+    ],
+  },
+  {
+    key: "mood",
+    title: "Mood",
+    multi: true,
+    options: [
+      { value: "chilled", label: "Chilled", selected: true },
+      { value: "lively", label: "Lively", selected: true },
+    ],
+  },
+];
+
+test("the filter sheet shows each group as chips and passes the chosen value on", async () => {
+  const onChoose = jest.fn();
+  const onClose = jest.fn();
+  await inDark(
+    <FilterSheet
+      visible
+      title="All filters"
+      groups={groups}
+      doneLabel="Show 7 sidequests"
+      onChoose={onChoose}
+      onClose={onClose}
+    />,
+  );
+  expect(screen.getByRole("header", { name: "All filters" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "Budget" })).toBeTruthy();
+  expect(screen.getByText("Pick any")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Any budget" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(screen.getByRole("button", { name: "Lively" }).props.accessibilityState).toMatchObject({ selected: true });
+  expect(StyleSheet.flatten(screen.getByTestId("sheet").props.style).backgroundColor).toBe(darkColors.card);
+  await fireEvent.press(screen.getByRole("button", { name: "Under £20" }));
+  expect(onChoose).toHaveBeenCalledWith("budget", "under20");
+  await fireEvent.press(screen.getByRole("button", { name: "Show 7 sidequests" }));
+  expect(onClose).toHaveBeenCalled();
 });
