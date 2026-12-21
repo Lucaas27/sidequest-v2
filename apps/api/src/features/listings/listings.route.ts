@@ -8,6 +8,7 @@ import {
 } from "@app/shared";
 import { Hono } from "hono";
 import { fetchSkiddle } from "./skiddle.ts";
+import { addForecasts } from "./weather.ts";
 
 // GET /listings?lat&lng&km: real events near a point. Provider keys stay on the server.
 
@@ -52,14 +53,17 @@ export function listingsRoute(options: ListingsRouteOptions) {
 
     const now = options.now();
     const skiddle = await skiddleListings(query, options, now);
+    // After the providers: a weather failure only leaves listings without a forecast.
+    const weather = await addForecasts(skiddle.listings, { fetch: options.fetch, now });
     const reply = ListingsReply.parse({
-      listings: sortListings(skiddle.listings, query),
+      listings: sortListings(weather.listings, query),
       fetchedAt: toUkDateTime(now),
       sources: { skiddle: skiddle.state, viator: "off" },
     });
 
     const res = Response.json(reply, { headers: { "cache-control": `public, max-age=${keepSeconds}` } });
-    if (skiddle.state !== "failed") await options.cache.put(key, res.clone());
+    // A failed source or forecast is not kept, so the next call tries again.
+    if (skiddle.state !== "failed" && !weather.failed) await options.cache.put(key, res.clone());
     return res;
   });
 }
