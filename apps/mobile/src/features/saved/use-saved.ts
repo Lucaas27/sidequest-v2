@@ -30,7 +30,7 @@ export type Saved = {
 export function useSaved(devState: SavedDevState | null = null): Saved {
   const router = useRouter();
   const { state, ready } = usePhoneState();
-  const { listings, towns, now, status: listingsStatus, refresh, saved } = useListings();
+  const { listings, town, now, status: listingsStatus, refresh, saved } = useListings();
   // 'Try again' clears a forced state; a new forced state from the developer screen shows again.
   const [dismissed, setDismissed] = useState<SavedDevState | null>(null);
   const forced = devState !== null && devState !== dismissed ? devState : null;
@@ -38,7 +38,6 @@ export function useSaved(devState: SavedDevState | null = null): Saved {
   const savedIds = forced === "full" ? mockupSavedIds : forced === "empty" ? [] : state.savedIds;
   const hours = state.reminderHours;
   // Distances are measured from the chosen town's centre, as on Explore and Details.
-  const town = towns.find((t) => t.slug === state.townSlug);
   const from = useMemo(() => (town ? { lat: town.lat, lng: town.lng } : origin(null)), [town]);
   // Saved listings from another town, or gone from the latest reply, come from the copies kept on the phone.
   const all = useMemo(() => withSaved(listings, saved), [listings, saved]);

@@ -6,6 +6,7 @@ import {
   sampleListings,
   sampleNow,
   sampleTowns,
+  shownTownSlug,
   type Town,
   toUkDateTime,
   ukTowns,
@@ -28,6 +29,8 @@ export type ListingsStatus = "loading" | "ready" | "error";
 export type Listings = {
   listings: Listing[];
   towns: Town[];
+  // The town every screen shows: the picked one; with real listings and none picked, the phone's nearest or London.
+  town: Town | null;
   // The moment screens treat as now, as an ISO date with its UK offset.
   now: string;
   status: ListingsStatus;
@@ -55,6 +58,11 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// The town for a slug, else Leeds, else the first town.
+function townFor(slug: string, towns: readonly Town[]): Town | null {
+  return towns.find((t) => t.slug === slug) ?? towns.find((t) => t.slug === "leeds") ?? towns[0] ?? null;
+}
+
 function SampleListings({ children }: { children: ReactNode }) {
   const { state } = usePhoneState();
   const listings = useMemo(() => sampleListings(), []);
@@ -65,9 +73,11 @@ function SampleListings({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => {}, []);
   const saved = useMemo(() => savedCopies(state.savedIds, index, []), [state.savedIds, index]);
 
+  // The sample Friday is in Leeds, so a phone that has not picked a town keeps Leeds (the default townSlug).
+  const town = townFor(state.townSlug, towns);
   const value = useMemo<Listings>(
-    () => ({ listings, towns, now: sampleNow, status: "ready", refresh, byId, searchArea: null, saved }),
-    [listings, towns, refresh, byId, saved],
+    () => ({ listings, towns, town, now: sampleNow, status: "ready", refresh, byId, searchArea: null, saved }),
+    [listings, towns, town, refresh, byId, saved],
   );
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
 }
@@ -104,13 +114,14 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
   const { state, ready } = usePhoneState();
   const location = useMyLocation();
   const towns = useMemo(() => ukTowns(), []);
-  const town = towns.find((t) => t.slug === state.townSlug) ?? towns.find((t) => t.slug === "leeds") ?? towns[0];
+  const town = townFor(shownTownSlug(state, location.point, towns), towns);
   const slug = town?.slug ?? "";
   const from = town ? measureFrom(town, location.point, towns) : null;
   const lat = from?.lat;
   const lng = from?.lng;
-  // While the phone is still being found, wait for its point rather than asking twice.
-  const finding = location.status === "finding";
+  // While the phone is still being found, wait for its point rather than asking twice. Location turned on but not
+  // yet started ('off') counts too, since the town to show depends on the point.
+  const finding = location.status === "finding" || (state.useLocation && location.status === "off");
 
   // The listings on hand for each town this session, fresh or kept.
   const [byTown, setByTown] = useState<Record<string, Listing[]>>({});
@@ -203,8 +214,8 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
   const savedById = useMemo(() => new Map((keptSaved ?? none).map((l) => [l.id, l])), [keptSaved]);
   const byId = useCallback((id: string) => seen.get(id) ?? savedById.get(id) ?? null, [seen, savedById]);
   const value = useMemo<Listings>(
-    () => ({ listings: shown ?? none, towns, now, status, refresh, byId, searchArea, saved: saved ?? none }),
-    [shown, towns, now, status, refresh, byId, searchArea, saved],
+    () => ({ listings: shown ?? none, towns, town, now, status, refresh, byId, searchArea, saved: saved ?? none }),
+    [shown, towns, town, now, status, refresh, byId, searchArea, saved],
   );
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
 }

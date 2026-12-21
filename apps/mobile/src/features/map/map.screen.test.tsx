@@ -1,4 +1,4 @@
-import { defaultPhoneState, type Listing, sampleListings, toUkDateTime } from "@app/shared";
+import { defaultPhoneState, type Listing, pickTown, sampleListings, toUkDateTime } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
@@ -167,6 +167,8 @@ describe("with a server address", () => {
   });
 
   async function openServerMap() {
+    // With a server, a phone that has not picked a town starts in London, so these tests pick Leeds.
+    await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify(pickTown(defaultPhoneState(), "leeds")));
     await renderRouter(appDir, { initialUrl: "/map" });
     await screen.findByText("2 sidequests in this area");
   }

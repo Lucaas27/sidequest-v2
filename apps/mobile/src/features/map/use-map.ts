@@ -82,13 +82,12 @@ export type MapActions = {
 
 export function useMap(): { view: MapScreenView; actions: MapActions } {
   const { state, ready } = usePhoneState();
-  const { listings: allListings, towns, now, status: listingsStatus, refresh, searchArea } = useListings();
+  const { listings: allListings, towns, town, now, status: listingsStatus, refresh, searchArea } = useListings();
   const preview = useScreenPreview();
   const router = useRouter();
   const { filters } = state;
 
   // The same town, listings, filters and measuring point as Explore.
-  const town = towns.find((t) => t.slug === state.townSlug) ?? towns.find((t) => t.slug === "leeds") ?? towns[0];
   const from: LatLng = town ?? { lat: 0, lng: 0 };
   const townListings: Listing[] = useMemo(() => {
     if (preview?.kind === "listings") return preview.listings;

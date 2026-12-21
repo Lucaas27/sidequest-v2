@@ -3,16 +3,19 @@ import { defaultFilters } from "./filters.ts";
 import {
   openedTodayCount,
   parsePhoneState,
+  pickTown,
   recordOpened,
   reminderChoices,
   setFamilyFirst,
   setFilters,
   setReminderHours,
   setWeeklyEmail,
+  shownTownSlug,
   toggleSaved,
 } from "./phone-state.logic.ts";
 import { defaultPhoneState, PhoneState } from "./phone-state.ts";
 import { sampleNow } from "./sample-listings.ts";
+import { ukTowns } from "./towns.ts";
 
 describe("PhoneState", () => {
   it("starts with Leeds, no location, default filters, nothing saved, reminders 2 hours before and the weekly email on", () => {
@@ -20,6 +23,7 @@ describe("PhoneState", () => {
     expect(PhoneState.parse(s)).toEqual(s);
     expect(s).toEqual({
       townSlug: "leeds",
+      townPicked: false,
       useLocation: false,
       filters: defaultFilters,
       savedIds: [],
@@ -144,5 +148,40 @@ describe("setWeeklyEmail", () => {
     expect(start.weeklyEmail).toBe(true);
     expect(setWeeklyEmail(off, true).weeklyEmail).toBe(true);
     expect(parsePhoneState(JSON.stringify(off)).weeklyEmail).toBe(false);
+  });
+});
+
+describe("pickTown", () => {
+  it("keeps the town and notes that the person picked it, and the pick reads back", () => {
+    const start = defaultPhoneState();
+    const picked = pickTown(start, "york");
+    expect(picked.townSlug).toBe("york");
+    expect(picked.townPicked).toBe(true);
+    expect(start.townPicked).toBe(false);
+    expect(parsePhoneState(JSON.stringify(picked))).toEqual(picked);
+  });
+
+  it("an older stored copy without townPicked reads as not picked", () => {
+    const { townPicked: _t, ...older } = defaultPhoneState();
+    expect(PhoneState.parse(older).townPicked).toBe(false);
+  });
+});
+
+describe("shownTownSlug", () => {
+  const towns = ukTowns();
+  const nearYork = { lat: 53.96, lng: -1.08 };
+
+  it("is London when no town was picked and the phone's location is not known", () => {
+    expect(shownTownSlug(defaultPhoneState(), null, towns)).toBe("london");
+  });
+
+  it("is the town nearest the phone when no town was picked and location is on", () => {
+    expect(shownTownSlug(defaultPhoneState(), nearYork, towns)).toBe("york");
+  });
+
+  it("is the picked town, whatever the location", () => {
+    const picked = pickTown(defaultPhoneState(), "bristol");
+    expect(shownTownSlug(picked, null, towns)).toBe("bristol");
+    expect(shownTownSlug(picked, nearYork, towns)).toBe("bristol");
   });
 });
