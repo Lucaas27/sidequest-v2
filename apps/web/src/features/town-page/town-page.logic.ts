@@ -149,3 +149,28 @@ export function townPageState(
   if (cardCount > 0) return "full";
   return keepTownPage(sources) ? "empty" : "error";
 }
+
+// Characters that must be written differently inside XML text.
+function xmlText(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// The sitemap Google reads: the front page, then one town page per town, each marked as changed on today's UK date
+// (town pages are rebuilt every day). `origin` is the site's own address, such as https://example.com.
+export function sitemapXml(origin: string, towns: readonly Town[], today: Date): string {
+  const lastmod = toUkDateTime(today).slice(0, 10);
+  const pages = [`${origin}/`, ...towns.map((town) => `${origin}/whats-on/${town.slug}`)];
+  const urls = pages.map((loc) => `  <url><loc>${xmlText(loc)}</loc><lastmod>${lastmod}</lastmod></url>`);
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...urls,
+    "</urlset>",
+    "",
+  ].join("\n");
+}
+
+// robots.txt: every crawler may read the site except the developer screens, and is pointed at the sitemap.
+export function robotsTxt(origin: string): string {
+  return `User-agent: *\nAllow: /\nDisallow: /dev\n\nSitemap: ${origin}/sitemap.xml\n`;
+}

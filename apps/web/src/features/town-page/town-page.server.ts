@@ -6,7 +6,9 @@ import { storeLinks } from "../../store-links";
 import {
   eventsJsonLd,
   keepTownPage,
+  robotsTxt,
   scriptJson,
+  sitemapXml,
   slugFromPath,
   townFromSlug,
   townPageCacheKey,
@@ -95,4 +97,21 @@ export async function handleTownPage(
   const response = htmlResponse(page, 200, "public, max-age=3600");
   await cache.put(key, response.clone());
   return response;
+}
+
+// The sitemap and robots.txt change at most once a day, so browsers and Google may keep them that long.
+const dailyCache = "public, max-age=86400";
+
+// /sitemap.xml: the front page and every town page, on the address the request came to.
+export function handleSitemap(request: Request, now: Date): Response {
+  return new Response(sitemapXml(new URL(request.url).origin, ukTowns(), now), {
+    headers: { "content-type": "application/xml; charset=utf-8", "cache-control": dailyCache },
+  });
+}
+
+// /robots.txt: lets crawlers in, keeps /dev out and names the sitemap on the address the request came to.
+export function handleRobots(request: Request): Response {
+  return new Response(robotsTxt(new URL(request.url).origin), {
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": dailyCache },
+  });
 }
