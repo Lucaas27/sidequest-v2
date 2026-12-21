@@ -9,8 +9,9 @@ import { devPageEnabled } from "./dev-enabled";
 
 export { devPageEnabled };
 
-type State = DevState | "in stores";
-const states: State[] = [...devStates, "in stores"];
+// "no sample data" shows the front page without listings, as it will be once it stops using the sample data.
+type State = DevState | "in stores" | "no sample data";
+const states: State[] = [...devStates, "in stores", "no sample data"];
 
 // Example store pages, so the buttons can be seen as links before the app is in either store.
 const liveLinks = {
@@ -39,7 +40,10 @@ function DevTownPage({ state }: { state: TownDevState }) {
 export default function DevPage({ mode = import.meta.env.MODE }: { mode?: string }) {
   const [state, setState] = useState<State | undefined>(undefined);
   const [townState, setTownState] = useState<TownDevState | undefined>(undefined);
-  const listings = useMemo(() => (state && state !== "in stores" ? listingsForState(state) : undefined), [state]);
+  const listings = useMemo(() => {
+    if (state === "no sample data") return null;
+    return state && state !== "in stores" ? listingsForState(state) : undefined;
+  }, [state]);
   if (!devPageEnabled(mode)) return null;
   return (
     <div data-testid="developer-page">

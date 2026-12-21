@@ -20,7 +20,8 @@ export function LandingScreen({
   links: StoreLinks;
   // The App Store country asked about, as Apple spells it: "gb" is the UK.
   country?: string;
-  listings?: Listing[];
+  // Listings to count and show; the sample data when left out, and none at all with null.
+  listings?: Listing[] | null;
   fetcher?: typeof fetch;
 }) {
   const page = useLanding({ listings, bundleId, links, country, fetcher });
@@ -61,12 +62,24 @@ export function LandingScreen({
             <h2 id="towns-heading">What’s on near you</h2>
             <ul className="towns">
               {page.towns.map((town) => (
-                <li key={town.slug} className="town">
-                  <b>{town.name}</b>
-                  <small>{town.text}</small>
+                <li key={town.slug}>
+                  <a className="town" href={town.href}>
+                    <b>{town.name}</b>
+                    <small>{town.text}</small>
+                  </a>
                 </li>
               ))}
             </ul>
+            <nav className="all-towns" aria-labelledby="all-towns-heading">
+              <h3 id="all-towns-heading">All towns</h3>
+              <ul>
+                {page.allTowns.map((town) => (
+                  <li key={town.slug}>
+                    <a href={town.href}>{town.name}</a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
           </div>
         </section>
         <section aria-labelledby="steps-heading">
