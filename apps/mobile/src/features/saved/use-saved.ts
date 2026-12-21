@@ -1,0 +1,65 @@
+import { origin, sampleListings, sampleNow, sampleTowns, savedGroups } from "@app/shared";
+import { useRouter } from "expo-router";
+import { useMemo, useState } from "react";
+import { usePhoneState } from "../../store/phone-state";
+import { type SavedView, savedView } from "./saved.logic";
+
+// Goal 1 runs on sample data with a fixed "now"; real listings replace these in this one place.
+const listings = sampleListings();
+const now = sampleNow;
+const towns = sampleTowns();
+
+export type SavedStatus = "full" | "empty" | "loading" | "error";
+// States the developer screen can force (?state=...), to check each against design/saved*.html.
+// 'full' shows the five saved listings of design/saved.html whatever is kept on the phone.
+export type SavedDevState = SavedStatus;
+export const mockupSavedIds = [
+  "lds-ghosts-lantern-walk",
+  "lds-cellar-room-jazz",
+  "lds-millennium-ice-rink",
+  "lds-relaxed-panto",
+  "lds-yorkshire-dales-day-trip",
+];
+
+export type Saved = {
+  status: SavedStatus;
+  view: SavedView;
+  openListing: (id: string) => void;
+  openExplore: () => void;
+  openProfile: () => void;
+  retry: () => void;
+};
+
+export function useSaved(devState: SavedDevState | null = null): Saved {
+  const router = useRouter();
+  const { state, ready } = usePhoneState();
+  // 'Try again' clears a forced state; a new forced state from the developer screen shows again.
+  const [dismissed, setDismissed] = useState<SavedDevState | null>(null);
+  const forced = devState !== null && devState !== dismissed ? devState : null;
+
+  const savedIds = forced === "full" ? mockupSavedIds : forced === "empty" ? [] : state.savedIds;
+  const hours = state.reminderHours;
+  // Distances are measured from the chosen town's centre, as on Explore and Details.
+  const town = towns.find((t) => t.slug === state.townSlug);
+  const from = useMemo(() => (town ? { lat: town.lat, lng: town.lng } : origin(null)), [town]);
+  const groups = useMemo(() => savedGroups(listings, savedIds, now, hours), [savedIds, hours]);
+  const view = useMemo(() => savedView(groups, hours, now, from), [groups, hours, from]);
+
+  const status: SavedStatus =
+    forced === "loading" || forced === "error"
+      ? forced
+      : !ready && forced === null
+        ? "loading"
+        : groups.count === 0
+          ? "empty"
+          : "full";
+
+  return {
+    status,
+    view,
+    openListing: (id) => router.push({ pathname: "/listing/[id]", params: { id } }),
+    openExplore: () => router.navigate("/"),
+    openProfile: () => router.navigate("/profile"),
+    retry: () => setDismissed(forced),
+  };
+}

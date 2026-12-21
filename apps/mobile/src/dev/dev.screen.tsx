@@ -12,6 +12,9 @@ const detailsStates = [
   { label: "error", id: "lds-ghosts-lantern-walk", state: "error" },
 ] as const;
 
+// Saved states from design/saved*.html. "Full" shows the mockup's five saved listings, whatever is kept.
+const savedStates = ["full", "empty", "loading", "error"] as const;
+
 // Every state Explore can be opened in: fake listings (empty, few, many), loading and error.
 const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   ...devStates.map((state) => ({
@@ -23,7 +26,7 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   { label: "real data", preview: null },
 ];
 
-// Jump-to-state: opens Explore in each state, and Details in each of its states. Below it, every shared phone piece.
+// Jump-to-state: opens Explore, Details and Saved in each of their states. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   return (
@@ -46,6 +49,11 @@ export function DevScreen() {
           onPress={() => router.push({ pathname: "/listing/[id]", params: state ? { id, state } : { id } })}
         >
           <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Details: {label}</Text>
+        </Pressable>
+      ))}
+      {savedStates.map((state) => (
+        <Pressable key={state} onPress={() => router.push({ pathname: "/saved", params: { state } })}>
+          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Saved: {state}</Text>
         </Pressable>
       ))}
       <Pieces />
