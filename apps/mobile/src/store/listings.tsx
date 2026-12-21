@@ -1,4 +1,5 @@
 import {
+  type LatLng,
   Listing,
   ListingsReply,
   measureFrom,
@@ -36,6 +37,9 @@ export type Listings = {
   // Asks for the listings again.
   refresh: () => void;
   byId: (id: string) => Listing | null;
+  // Asks the server for listings within km of a point, for the map's 'Search this area'. Its listings then open by id;
+  // the town's own list is left alone. It rejects when the ask fails. null with sample data, which has nothing to ask.
+  searchArea: ((point: LatLng, km: number) => Promise<Listing[]>) | null;
   // A copy of each saved listing still on hand, even one the latest reply no longer holds (another town, or gone).
   saved: Listing[];
 };
@@ -72,7 +76,7 @@ function SampleListings({ children }: { children: ReactNode }) {
   // The sample Friday is in Leeds, so a phone that has not picked a town keeps Leeds (the default townSlug).
   const town = townFor(state.townSlug, towns);
   const value = useMemo<Listings>(
-    () => ({ listings, towns, town, now: sampleNow, status: "ready", refresh, byId, saved }),
+    () => ({ listings, towns, town, now: sampleNow, status: "ready", refresh, byId, searchArea: null, saved }),
     [listings, towns, town, refresh, byId, saved],
   );
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
@@ -169,6 +173,17 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
     };
   }, [apiUrl, ready, slug, finding, lat, lng, attempt, show]);
 
+  const searchArea = useCallback(
+    async (point: LatLng, km: number) => {
+      const res = await fetch(listingsUrl(apiUrl, point, km));
+      if (!res.ok) throw new Error(`The server answered ${res.status}`);
+      const { listings } = ListingsReply.parse(await res.json());
+      setSeen((s) => rememberListings(s, listings));
+      return listings;
+    },
+    [apiUrl],
+  );
+
   // Copies of saved listings kept on the phone; null until read, so nothing is written over them before then.
   const [keptSaved, setKeptSaved] = useState<Listing[] | null>(null);
   useEffect(() => {
@@ -199,8 +214,8 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
   const savedById = useMemo(() => new Map((keptSaved ?? none).map((l) => [l.id, l])), [keptSaved]);
   const byId = useCallback((id: string) => seen.get(id) ?? savedById.get(id) ?? null, [seen, savedById]);
   const value = useMemo<Listings>(
-    () => ({ listings: shown ?? none, towns, town, now, status, refresh, byId, saved: saved ?? none }),
-    [shown, towns, town, now, status, refresh, byId, saved],
+    () => ({ listings: shown ?? none, towns, town, now, status, refresh, byId, searchArea, saved: saved ?? none }),
+    [shown, towns, town, now, status, refresh, byId, searchArea, saved],
   );
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
 }

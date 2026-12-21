@@ -1,5 +1,5 @@
 import { sampleListings, sampleNow } from "@app/shared";
-import { baseTiles, countText, mapCard } from "./map.logic";
+import { baseTiles, countText, mapCard, searchKm } from "./map.logic";
 
 const leeds = { lat: 53.7997, lng: -1.5492 };
 const lantern = sampleListings().find((l) => l.id === "lds-ghosts-lantern-walk");
@@ -57,4 +57,13 @@ test("the drawn base is laid in tiles that always cover the map, moving with the
   // Dragging 30 points right moves the tiles 30 points right.
   const moved = baseTiles({ x: 230, y: 350 }, size);
   expect(moved.origins).toContainEqual({ x: 30, y: 0 });
+});
+
+test("an area search reaches the corners of the view: half its diagonal in km, rounded up to 0.1", () => {
+  const view = { center: leeds, width: 390, height: 480, pxPerKm: 200 };
+  // The diagonal is about 618 points, so half of it is about 1.55 km.
+  expect(searchKm(view)).toBe(1.6);
+  // The server takes 1 to 50 km.
+  expect(searchKm({ ...view, width: 100, height: 100 })).toBe(1);
+  expect(searchKm({ ...view, pxPerKm: 1 })).toBe(50);
 });

@@ -11,6 +11,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as Location from "expo-location";
+import { useState } from "react";
 import { Pressable, Text } from "react-native";
 import { ListingsProvider, useListings } from "./listings";
 import { LocationProvider } from "./location";
@@ -33,10 +34,20 @@ function phoneNear(latitude: number, longitude: number) {
 }
 
 function Probe({ id }: { id: string }) {
-  const { listings, towns, town, now, status, refresh, byId, saved } = useListings();
+  const { listings, towns, town, now, status, refresh, byId, searchArea, saved } = useListings();
   const { update } = usePhoneState();
+  const [areaResult, setAreaResult] = useState("not searched");
+  const searchBradford = () =>
+    searchArea?.({ lat: 53.795, lng: -1.752 }, 2.5).then(
+      (found) => setAreaResult(`area: ${found.map((l) => l.title).join(", ")}`),
+      () => setAreaResult("area search failed"),
+    );
   return (
     <>
+      <Text testID="area">{searchArea ? areaResult : "no area search"}</Text>
+      <Pressable accessibilityRole="button" onPress={searchBradford}>
+        <Text>Search Bradford</Text>
+      </Pressable>
       <Text testID="status">{status}</Text>
       <Text testID="town">{town?.name ?? "no town"}</Text>
       <Text testID="counts">{`${listings.length} listings, ${towns.length} towns`}</Text>
@@ -102,6 +113,8 @@ describe("without a server address", () => {
     expect(screen.getByTestId("now")).toHaveTextContent(sampleNow);
     expect(screen.getByTestId("town")).toHaveTextContent("Leeds");
     expect(fetchSpy).not.toHaveBeenCalled();
+    // Sample data has no area search; the map filters what it already has.
+    expect(screen.getByTestId("area")).toHaveTextContent("no area search");
   });
 
   test("finds a listing by its id, and nothing for an unknown id", async () => {
@@ -232,6 +245,45 @@ describe("with a server address", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(String(fetchSpy.mock.calls[1]?.[0])).toContain("lat=53.959");
     expect(screen.getByTestId("found")).toHaveTextContent(leedsJazz?.title ?? "missing");
+  });
+
+  test("searching an area asks for that point and size, and its listings then open by id", async () => {
+    const bradfordGig = {
+      ...sampleListings()[0],
+      id: "skiddle-bradford-1",
+      title: "Bradford gig",
+      lat: 53.795,
+      lng: -1.752,
+    };
+    const fetchSpy = answering((url) => (url.includes("km=2.5") ? replyOf([bradfordGig]) : replyOf()));
+    await show("skiddle-bradford-1");
+    expect(await screen.findByText("ready")).toBeTruthy();
+    expect(screen.getByTestId("found")).toHaveTextContent("not found");
+
+    await fireEvent.press(screen.getByRole("button", { name: "Search Bradford" }));
+    expect(await screen.findByText("area: Bradford gig")).toBeTruthy();
+    expect(String(fetchSpy.mock.calls.at(-1)?.[0])).toBe(
+      "https://api.example.com/listings?lat=53.795&lng=-1.752&km=2.5",
+    );
+    expect(screen.getByTestId("found")).toHaveTextContent("Bradford gig");
+    // The town's own list is left as it was.
+    expect(screen.getByTestId("counts")).toHaveTextContent(
+      `${sampleListings().length} listings, ${ukTowns().length} towns`,
+    );
+  });
+
+  test("a failed area search is passed on, and the town's listings stay", async () => {
+    answering(() => replyOf());
+    await show("lds-cellar-room-jazz");
+    expect(await screen.findByText("ready")).toBeTruthy();
+    jest.spyOn(globalThis, "fetch").mockRestore();
+    offline();
+    await fireEvent.press(screen.getByRole("button", { name: "Search Bradford" }));
+    expect(await screen.findByText("area search failed")).toBeTruthy();
+    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    expect(screen.getByTestId("counts")).toHaveTextContent(
+      `${sampleListings().length} listings, ${ukTowns().length} towns`,
+    );
   });
 
   test("a saved listing is kept on the phone, so it still opens after changing town and reopening the app", async () => {

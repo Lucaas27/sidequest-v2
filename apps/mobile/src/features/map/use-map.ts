@@ -18,13 +18,15 @@ import {
   spreadPins,
 } from "@app/shared";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { setScreenPreview, useScreenPreview } from "../../dev/screen-preview";
 import { useListings } from "../../store/listings";
 import { usePhoneState } from "../../store/phone-state";
-import { countText, type MapCard, mapCard } from "./map.logic";
+import { countText, type MapCard, mapCard, searchKm } from "./map.logic";
 
 export type MapStatus = "loading" | "error" | "empty" | "ready";
+// Where 'Search this area' is: nothing asked, an ask on its way, or the last ask failed (the map keeps its pins).
+export type AreaSearch = "idle" | "searching" | "failed";
 export type MapDirection = "north" | "south" | "east" | "west";
 
 export type MapPin = {
@@ -49,6 +51,7 @@ export type MapScreenView = {
   card: MapCard | null;
   // 'Search this area' shows once the map has moved since the last search.
   canSearch: boolean;
+  search: AreaSearch;
   // The whole map area on screen, which the drawn base covers.
   size: { width: number; height: number };
   // Where the town's centre is on screen, so the drawn base moves with the pins.
@@ -79,7 +82,7 @@ export type MapActions = {
 
 export function useMap(): { view: MapScreenView; actions: MapActions } {
   const { state, ready } = usePhoneState();
-  const { listings: allListings, towns, town, now, status: listingsStatus, refresh } = useListings();
+  const { listings: allListings, towns, town, now, status: listingsStatus, refresh, searchArea } = useListings();
   const preview = useScreenPreview();
   const router = useRouter();
   const { filters } = state;
@@ -100,22 +103,33 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
   const size = { width: layout.width, height: Math.max(1, layout.height - layout.top - layout.bottom) };
   const [center, setCenter] = useState<LatLng>({ lat: from.lat, lng: from.lng });
   const [dragBy, setDragBy] = useState({ dx: 0, dy: 0 });
-  // null: the whole town. Otherwise the view at the last 'Search this area'.
-  const [searched, setSearched] = useState<MapView | null>(null);
+  // null: the whole town. Otherwise the view at the last 'Search this area', with the listings the server gave for it
+  // (null with sample data, where the town's listings are narrowed to the view).
+  const [searched, setSearched] = useState<{ view: MapView; listings: Listing[] | null } | null>(null);
+  const [search, setSearch] = useState<AreaSearch>("idle");
+  // Each ask gets a number, so an answer that comes after a newer ask, a new town or Search a wider area is ignored.
+  const askNumber = useRef(0);
   const [moved, setMoved] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // A new town (or the kept town read from the phone) starts the map again on its centre.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of town resets the map.
   useEffect(() => {
+    askNumber.current += 1;
     setCenter({ lat: from.lat, lng: from.lng });
     setSearched(null);
+    setSearch("idle");
     setMoved(false);
     setSelectedId(null);
   }, [town?.slug]);
 
   const view: MapView = { center, ...size, pxPerKm: mapPxPerKm };
-  const shown = searched ? inView(results, searched) : results;
+  const areaListings = searched?.listings ?? null;
+  const areaResults = useMemo(
+    () => (areaListings ? exploreSections(areaListings, filters, from, now).results : null),
+    [areaListings, filters, from, now],
+  );
+  const shown = searched ? inView(areaResults ?? results, searched.view) : results;
   const selected = shown.find((l) => l.id === selectedId) ?? shown[0] ?? null;
   // During a drag everything on the map follows the finger.
   const live = dragBy.dx || dragBy.dy ? panView(view, dragBy.dx, dragBy.dy) : view;
@@ -153,13 +167,14 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
   const today = dayChips(now).find((c) => c.chip === filters.day);
   const screenView: MapScreenView = {
     status,
-    area: town ? areaName(searched ?? view, town, townListings) : "",
+    area: town ? areaName(searched?.view ?? view, town, areaListings ?? townListings) : "",
     day: { chip: filters.day, label: today?.label ?? filters.day },
     pills: filterSummary(filters),
     count: countText(shown.length),
     pins,
     card: status === "ready" && selected ? mapCard(selected, from, now) : null,
-    canSearch: moved && status !== "loading" && status !== "error",
+    canSearch: (moved || search === "searching") && status !== "loading" && status !== "error",
+    search,
     size: { width: layout.width, height: layout.height },
     anchor: onScreen(project(from.lat, from.lng, live)),
     covered: { top: layout.top, bottom: layout.bottom },
@@ -191,12 +206,37 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     // The first tap on a pin shows its card; a tap on the pin already shown opens it.
     tapPin: (id) => (id === selected?.id ? openListing(id) : setSelectedId(id)),
     openListing,
+    // With sample data the view narrows the town's listings. With the server it asks for what is on screen, even
+    // outside the chosen town, and shows that with the same filters. A failed ask keeps the pins and says so.
     searchThisArea: () => {
-      setSearched(view);
-      setMoved(false);
-      setSelectedId(null);
+      if (search === "searching") return;
+      if (!searchArea) {
+        setSearched({ view, listings: null });
+        setMoved(false);
+        setSelectedId(null);
+        return;
+      }
+      const asked = view;
+      const ask = ++askNumber.current;
+      setSearch("searching");
+      searchArea(asked.center, searchKm(asked)).then(
+        (listings) => {
+          if (ask !== askNumber.current) return;
+          setSearched({ view: asked, listings });
+          setSearch("idle");
+          setMoved(false);
+          setSelectedId(null);
+        },
+        (error: unknown) => {
+          // Expected when the network is slow or gone, so a warning, not an error report.
+          console.warn("Could not search this area.", error);
+          if (ask === askNumber.current) setSearch("failed");
+        },
+      );
     },
     searchWider: () => {
+      askNumber.current += 1;
+      setSearch("idle");
       setCenter({ lat: from.lat, lng: from.lng });
       setSearched(null);
       setMoved(false);

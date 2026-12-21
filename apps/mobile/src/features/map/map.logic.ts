@@ -1,4 +1,13 @@
-import { distanceKm, distanceText, type LatLng, type Listing, labelText, priceText, whenText } from "@app/shared";
+import {
+  distanceKm,
+  distanceText,
+  type LatLng,
+  type Listing,
+  labelText,
+  type MapView,
+  priceText,
+  whenText,
+} from "@app/shared";
 import type { Badge } from "@app/ui/native";
 
 // The words on the Map tab: the count over the card and the card for the chosen pin.
@@ -6,6 +15,13 @@ import type { Badge } from "@app/ui/native";
 // '12 sidequests in this area' or '1 sidequest in this area'.
 export function countText(count: number): string {
   return `${count} ${count === 1 ? "sidequest" : "sidequests"} in this area`;
+}
+
+// How far 'Search this area' asks the server to look: from the view's centre to its corners, so everything on screen is
+// covered. Half the diagonal in km, rounded up to 0.1 and kept to the 1 to 50 km the server takes.
+export function searchKm(view: MapView): number {
+  const halfDiagonalKm = Math.hypot(view.width, view.height) / 2 / view.pxPerKm;
+  return Math.min(50, Math.max(1, Math.ceil(halfDiagonalKm * 10) / 10));
 }
 
 export type MapCard = {
