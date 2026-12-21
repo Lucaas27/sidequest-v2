@@ -1,37 +1,5 @@
-import {
-  distanceKm,
-  distanceText,
-  type Listing,
-  labelText,
-  matchesDay,
-  nearestTown,
-  priceText,
-  sortListings,
-  type Town,
-  whenText,
-} from "@app/shared";
-
-export type StoreLinks = { appStore: string | null; googlePlay: string | null };
-
-// `lead` is the small line above the store name on the button; `text` is the whole thing, read out as one.
-export type DownloadButton = { store: string; lead: string; text: string; href: string | null };
-
-// Only a plain https address is ever linked, so a mistake in the config cannot make a link that runs code.
-const httpsAddress = /^https:\/\/[^\s/]+\S*$/;
-const safe = (href: string | null) => (href && httpsAddress.test(href) ? href : null);
-
-const stores = [
-  { key: "appStore", store: "App Store", live: "Download on the", soon: "Coming soon on the" },
-  { key: "googlePlay", store: "Google Play", live: "Get it on", soon: "Coming soon on" },
-] as const;
-
-export function downloadButtons(links: StoreLinks): DownloadButton[] {
-  return stores.map(({ key, store, live, soon }) => {
-    const href = safe(links[key]);
-    const lead = href ? live : soon;
-    return { store, lead, text: `${lead} ${store}`, href };
-  });
-}
+import { type Listing, matchesDay, nearestTown, sortListings, type Town } from "@app/shared";
+import { type SiteCard, siteCard } from "../../site/site.logic";
 
 export type TownCount = { slug: string; name: string; count: number; text: string };
 
@@ -54,15 +22,7 @@ export function townWeekendCounts(
   });
 }
 
-export type LandingCard = {
-  id: string;
-  title: string;
-  photo: string;
-  when: string | null;
-  price: string;
-  distance: string;
-  labels: { text: string; tone?: "free" }[];
-};
+export type LandingCard = SiteCard;
 
 // The three listings the approved mockup shows, all in Leeds, the town the sample data is set in.
 const featuredIds = ["lds-christmas-night-market", "lds-ghosts-lantern-walk", "lds-relaxed-panto"];
@@ -79,17 +39,7 @@ export function landingCards(listings: readonly Listing[], towns: readonly Town[
     listings.filter((listing) => !featuredIds.includes(listing.id)),
     from,
   );
-  return [...featured, ...rest].slice(0, cardCount).map((listing) => ({
-    id: listing.id,
-    title: listing.title,
-    photo: listing.photo,
-    when: whenText(listing, now),
-    price: priceText(listing),
-    distance: distanceText(distanceKm(from, listing)),
-    labels: listing.labels.map((label) =>
-      label === "free" ? { text: labelText(label), tone: "free" } : { text: labelText(label) },
-    ),
-  }));
+  return [...featured, ...rest].slice(0, cardCount).map((listing) => siteCard(listing, from, now));
 }
 
 /**

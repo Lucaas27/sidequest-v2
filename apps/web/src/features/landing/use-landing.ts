@@ -1,6 +1,7 @@
 import { type Listing, sampleListings, sampleNow, sampleTowns } from "@app/shared";
 import { useMemo } from "react";
-import { landingCards, type StoreLinks, townWeekendCounts } from "./landing.logic";
+import type { StoreLinks } from "../../site/site.logic";
+import { landingCards, townWeekendCounts } from "./landing.logic";
 import { landingCss } from "./landing.styles";
 import { useStoreLink } from "./use-store-link";
 
