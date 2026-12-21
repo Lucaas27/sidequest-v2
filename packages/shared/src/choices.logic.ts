@@ -81,3 +81,19 @@ export function townChoices(towns: readonly Town[], location: LatLng | null, sel
     selected: t.slug === selectedSlug,
   }));
 }
+
+// Where the phone's location stands: off, being found, on, refused by the phone, or not found.
+export type LocationStatus = "off" | "finding" | "on" | "denied" | "failed";
+
+const locationNotes: Record<LocationStatus, string> = {
+  off: "If it’s off, we show London",
+  finding: "Finding where you are…",
+  on: "Nearest towns to you first",
+  denied: "Location isn’t allowed, so we show London. You can allow it in Settings.",
+  failed: "We couldn’t find where you are, so we show London.",
+};
+
+// The line under 'Use my location' in the town sheet.
+export function locationNote(status: LocationStatus): string {
+  return locationNotes[status];
+}

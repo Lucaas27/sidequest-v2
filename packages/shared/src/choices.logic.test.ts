@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseFilter, filterChoices, townChoices } from "./choices.logic.ts";
+import { chooseFilter, filterChoices, locationNote, townChoices } from "./choices.logic.ts";
 import { defaultFilters, type Filters } from "./filters.ts";
 import { centralLondon } from "./place.logic.ts";
 import { sampleTowns } from "./sample-listings.ts";
@@ -62,5 +62,15 @@ describe("townChoices", () => {
     expect(rows.map((r) => r.slug).slice(0, 2)).toEqual(["leeds", "manchester"]);
     expect(rows[0]?.detail).toBe("0.1 km away");
     expect(townChoices(sampleTowns(), centralLondon, "london")[0]?.slug).toBe("london");
+  });
+});
+
+describe("locationNote", () => {
+  it("says what the town list is measured from", () => {
+    expect(locationNote("off")).toBe("If it’s off, we show London");
+    expect(locationNote("finding")).toBe("Finding where you are…");
+    expect(locationNote("on")).toBe("Nearest towns to you first");
+    expect(locationNote("denied")).toBe("Location isn’t allowed, so we show London. You can allow it in Settings.");
+    expect(locationNote("failed")).toBe("We couldn’t find where you are, so we show London.");
   });
 });
