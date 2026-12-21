@@ -25,7 +25,7 @@ export type Details = {
 export function useDetails(id: string, devState: DetailsDevState | null = null): Details {
   const router = useRouter();
   const { state, update } = usePhoneState();
-  const { towns, now, byId, status: listingsStatus, refresh } = useListings();
+  const { town, now, byId, status: listingsStatus, refresh } = useListings();
   const listing = useMemo(() => byId(id), [byId, id]);
   // "Try again" clears a forced state; a new forced state from the developer screen shows again.
   const [dismissed, setDismissed] = useState<DetailsDevState | null>(null);
@@ -38,7 +38,6 @@ export function useDetails(id: string, devState: DetailsDevState | null = null):
 
   // Location is not read yet, so distances are measured from the chosen town's centre, as on Explore.
   // Central London (origin with no location) is only a fallback for a town that is not known.
-  const town = towns.find((t) => t.slug === state.townSlug);
   const from = useMemo(() => (town ? { lat: town.lat, lng: town.lng } : origin(null)), [town]);
   const view = useMemo(() => (shown ? detailsView(shown, now, from) : null), [shown, now, from]);
 

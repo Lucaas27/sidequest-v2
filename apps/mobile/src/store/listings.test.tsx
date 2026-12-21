@@ -1,24 +1,50 @@
-import { type ListingsReply, sampleListings, sampleNow, sampleTowns, toUkDateTime, ukTowns } from "@app/shared";
+import {
+  type ListingsReply,
+  pickTown,
+  sampleListings,
+  sampleNow,
+  sampleTowns,
+  toUkDateTime,
+  ukTowns,
+} from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import * as Location from "expo-location";
 import { Pressable, Text } from "react-native";
 import { ListingsProvider, useListings } from "./listings";
 import { LocationProvider } from "./location";
-import { PhoneStateProvider, usePhoneState } from "./phone-state";
+import { PHONE_STATE_KEY, PhoneStateProvider, usePhoneState } from "./phone-state";
+
+// expo-location talks to the phone's GPS, which a test does not have, so its two calls are stood in for here.
+jest.mock("expo-location", () => ({
+  ...jest.requireActual("expo-location"),
+  requestForegroundPermissionsAsync: jest.fn(),
+  getCurrentPositionAsync: jest.fn(),
+}));
+
+function phoneNear(latitude: number, longitude: number) {
+  jest
+    .mocked(Location.requestForegroundPermissionsAsync)
+    .mockResolvedValue({ granted: true, status: "granted" } as Location.LocationPermissionResponse);
+  jest
+    .mocked(Location.getCurrentPositionAsync)
+    .mockResolvedValue({ coords: { latitude, longitude }, timestamp: 0 } as Location.LocationObject);
+}
 
 function Probe({ id }: { id: string }) {
-  const { listings, towns, now, status, refresh, byId } = useListings();
+  const { listings, towns, town, now, status, refresh, byId } = useListings();
   const { update } = usePhoneState();
   return (
     <>
       <Text testID="status">{status}</Text>
+      <Text testID="town">{town?.name ?? "no town"}</Text>
       <Text testID="counts">{`${listings.length} listings, ${towns.length} towns`}</Text>
       <Text testID="now">{now}</Text>
       <Text testID="found">{byId(id)?.title ?? "not found"}</Text>
       <Pressable accessibilityRole="button" onPress={refresh}>
         <Text>Refresh</Text>
       </Pressable>
-      <Pressable accessibilityRole="button" onPress={() => update((s) => ({ ...s, townSlug: "york" }))}>
+      <Pressable accessibilityRole="button" onPress={() => update((s) => pickTown(s, "york"))}>
         <Text>Pick York</Text>
       </Pressable>
     </>
@@ -69,6 +95,7 @@ describe("without a server address", () => {
       `${sampleListings().length} listings, ${sampleTowns().length} towns`,
     );
     expect(screen.getByTestId("now")).toHaveTextContent(sampleNow);
+    expect(screen.getByTestId("town")).toHaveTextContent("Leeds");
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -95,7 +122,7 @@ describe("with a server address", () => {
     delete process.env.EXPO_PUBLIC_API_URL;
   });
 
-  test("asks the server for 25 km around the chosen town and shows its listings with today's date", async () => {
+  test("a new phone with location off asks for 25 km around London and shows its listings with today's date", async () => {
     let answer: (() => void) | null = null;
     const fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(
       () =>
@@ -113,10 +140,11 @@ describe("with a server address", () => {
       `${sampleListings().length} listings, ${ukTowns().length} towns`,
     );
     expect(fetchSpy).toHaveBeenCalledTimes(1);
-    const leeds = ukTowns().find((t) => t.slug === "leeds");
+    const london = ukTowns().find((t) => t.slug === "london");
     expect(String(fetchSpy.mock.calls[0]?.[0])).toBe(
-      `https://api.example.com/listings?lat=${leeds?.lat}&lng=${leeds?.lng}&km=25`,
+      `https://api.example.com/listings?lat=${london?.lat}&lng=${london?.lng}&km=25`,
     );
+    expect(screen.getByTestId("town")).toHaveTextContent("London");
     // The real clock, not the sample Friday.
     expect(screen.getByTestId("now").props.children.slice(0, 10)).toBe(toUkDateTime(new Date()).slice(0, 10));
     expect(screen.getByTestId("found")).toHaveTextContent("Late jazz at the Cellar Room");
@@ -150,6 +178,36 @@ describe("with a server address", () => {
     answering(() => replyOf());
     await fireEvent.press(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByText("ready")).toBeTruthy();
+  });
+
+  test("with location on and no town picked, asks around the phone and shows its nearest town", async () => {
+    phoneNear(53.96, -1.07);
+    await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify({ useLocation: true }));
+    const fetchSpy = answering(() => replyOf());
+    await show("lds-cellar-room-jazz");
+    expect(await screen.findByText("ready")).toBeTruthy();
+    expect(screen.getByTestId("town")).toHaveTextContent("York");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toBe("https://api.example.com/listings?lat=53.96&lng=-1.07&km=25");
+  });
+
+  test("a picked town stays picked after reopening the app, even with location on", async () => {
+    answering(() => replyOf());
+    const first = await show("lds-cellar-room-jazz");
+    expect(await screen.findByText("London")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Pick York" }));
+    expect(await screen.findByText("York")).toBeTruthy();
+    await first.unmount();
+
+    phoneNear(51.5, -0.12);
+    const kept = JSON.parse((await AsyncStorage.getItem(PHONE_STATE_KEY)) ?? "{}");
+    await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify({ ...kept, useLocation: true }));
+    jest.mocked(globalThis.fetch).mockClear();
+    await show("lds-cellar-room-jazz");
+    expect(await screen.findByText("ready")).toBeTruthy();
+    expect(screen.getByTestId("town")).toHaveTextContent("York");
+    const york = ukTowns().find((t) => t.slug === "york");
+    expect(String(jest.mocked(globalThis.fetch).mock.calls.at(-1)?.[0])).toContain(`lat=${york?.lat}`);
   });
 
   test("a reply that is not the listings shape is an error, not a crash", async () => {

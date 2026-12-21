@@ -17,6 +17,7 @@ import {
   measureFrom,
   nearestTown,
   openedTodayCount,
+  pickTown,
   setFilters,
   type TownChoice,
   toggleSaved,
@@ -102,7 +103,7 @@ export type ExploreActions = {
 
 export function useExplore(): { view: ExploreView; actions: ExploreActions } {
   const { state, ready, update } = usePhoneState();
-  const { listings: allListings, towns, now, status: listingsStatus, refresh } = useListings();
+  const { listings: allListings, towns, town, now, status: listingsStatus, refresh } = useListings();
   const preview = useScreenPreview();
   const router = useRouter();
   const location = useMyLocation();
@@ -110,7 +111,6 @@ export function useExplore(): { view: ExploreView; actions: ExploreActions } {
   const [sheet, setSheet] = useState<OpenSheet>({ kind: "none" });
   const { filters, savedIds } = state;
 
-  const town = towns.find((t) => t.slug === state.townSlug) ?? towns.find((t) => t.slug === "leeds") ?? towns[0];
   const listings: Listing[] = useMemo(() => {
     if (preview?.kind === "listings") return preview.listings;
     // Listings have no town: each belongs to the town whose centre is nearest.
@@ -176,7 +176,7 @@ export function useExplore(): { view: ExploreView; actions: ExploreActions } {
     },
     openTowns: () => setSheet({ kind: "town" }),
     pickTown: (slug) => {
-      update((s) => ({ ...s, townSlug: slug }));
+      update((s) => pickTown(s, slug));
       setSheet({ kind: "none" });
     },
     setUseLocation: location.setUseLocation,

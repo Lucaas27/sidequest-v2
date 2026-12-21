@@ -35,7 +35,8 @@ test("shows the panel, the sections and the money note as in the mockup", async 
   for (const h of ["Your town", "What you like", "Staying in touch", "About"]) {
     expect(screen.getByRole("header", { name: h })).toBeTruthy();
   }
-  expect(screen.getByRole("button", { name: "Town, Leeds" })).toBeTruthy();
+  // A new phone with location off and a server address starts in London.
+  expect(screen.getByRole("button", { name: "Town, London" })).toBeTruthy();
   expect(screen.getByText("If it’s off, we show London")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Budget, Any budget" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Distance, Any distance" })).toBeTruthy();
@@ -49,13 +50,14 @@ test("shows the panel, the sections and the money note as in the mockup", async 
 
 test("changing the town on Profile changes it on Explore", async () => {
   await openProfile();
-  await fireEvent.press(screen.getByRole("button", { name: "Town, Leeds" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Town, London" }));
   const sheet = within(screen.getByTestId("sheet"));
   expect(sheet.getByRole("header", { name: "Choose a town" })).toBeTruthy();
   await fireEvent.press(sheet.getByRole("button", { name: "Manchester" }));
   expect(screen.queryByTestId("sheet")).toBeNull();
   expect(screen.getByRole("button", { name: "Town, Manchester" })).toBeTruthy();
   expect((await stored()).townSlug).toBe("manchester");
+  expect((await stored()).townPicked).toBe(true);
 
   await act(() => router.navigate("/"));
   expect(await screen.findByLabelText("Change town, now Manchester")).toBeTruthy();
@@ -82,7 +84,7 @@ test("the weekly email stays off after the app starts again", async () => {
 });
 
 test("the weekly email line does not change with the town", async () => {
-  await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify({ townSlug: "manchester" }));
+  await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify({ townSlug: "manchester", townPicked: true }));
   await openProfile();
   expect(screen.getByRole("button", { name: "Town, Manchester" })).toBeTruthy();
   expect(screen.getByText("Picks for your town every Thursday.")).toBeTruthy();
