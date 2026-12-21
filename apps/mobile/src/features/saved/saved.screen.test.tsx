@@ -1,7 +1,7 @@
-import { defaultPhoneState } from "@app/shared";
+import { defaultPhoneState, type Listing, sampleListings } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
 
 // The real app/ folder and root layout, so Saved reads the kept saved list exactly as on the phone.
@@ -112,4 +112,43 @@ test("the developer states show loading, error and empty, and Try again clears t
 test("the developer full state shows the mockup's saved list with nothing kept", async () => {
   await open("?state=full");
   expect(await screen.findByText("5 saved · we’ll remind you before each one starts")).toBeTruthy();
+});
+
+test("with a server, a saved listing stays in Saved and opens after changing town, and unsaving removes it", async () => {
+  process.env.EXPO_PUBLIC_API_URL = "https://api.example.com";
+  jest.spyOn(console, "warn").mockImplementation(() => {});
+  // The real clock is used with a server, so the jazz night has no date yet and never counts as over.
+  const jazz = sampleListings().find((l) => l.id === "lds-cellar-room-jazz") as Listing;
+  const undated: Listing = { ...jazz, start: null, end: null, dateConfirmed: false, recurring: null };
+  const reply = (listings: Listing[]) => ({
+    listings,
+    fetchedAt: "2026-12-21T12:00:00+00:00",
+    sources: { skiddle: "ok", viator: "ok" },
+  });
+  // A phone with no town picked starts in London, whose reply holds the jazz night; Manchester's reply does not.
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const body = String(input).includes("lat=53.48") ? reply([]) : reply([undated]);
+    return { ok: true, status: 200, json: async () => body } as Response;
+  });
+  try {
+    await renderRouter(appDir, { initialUrl: "/listing/lds-cellar-room-jazz" });
+    await fireEvent.press(await screen.findByRole("button", { name: "Save" }));
+
+    await act(() => router.navigate("/profile"));
+    await fireEvent.press(await screen.findByRole("button", { name: "Town, London" }));
+    await fireEvent.press(within(screen.getByTestId("sheet")).getByRole("button", { name: "Manchester" }));
+    await act(() => router.navigate("/saved"));
+    expect(await screen.findByText("Late jazz at the Cellar Room")).toBeTruthy();
+    expect(screen.getByText("1 saved · we’ll remind you before each one starts")).toBeTruthy();
+
+    await fireEvent.press(screen.getByText("Late jazz at the Cellar Room"));
+    expect(screen).toHavePathname("/listing/lds-cellar-room-jazz");
+    expect(await screen.findByRole("header", { name: "Late jazz at the Cellar Room" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Saved" }));
+
+    await act(() => router.navigate("/saved"));
+    expect(await screen.findByText("Nothing saved yet")).toBeTruthy();
+  } finally {
+    delete process.env.EXPO_PUBLIC_API_URL;
+  }
 });

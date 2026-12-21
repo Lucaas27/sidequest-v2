@@ -11,6 +11,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { fetchSkiddle } from "./skiddle.ts";
 import { fetchViator } from "./viator.ts";
+import { addForecasts } from "./weather.ts";
 
 // GET /listings?lat&lng&km: real Skiddle events and Viator experiences near a point. Provider keys stay on the server.
 
@@ -66,14 +67,19 @@ export function listingsRoute(options: ListingsRouteOptions) {
         fetchViator(query, { key: k, baseUrl: viator?.baseUrl ?? "", fetch: options.fetch, now }),
       ),
     ]);
+    // After the providers: a weather failure only leaves listings without a forecast.
+    const weather = await addForecasts([...skiddle.listings, ...tours.listings], { fetch: options.fetch, now });
     const reply = ListingsReply.parse({
-      listings: sortListings([...skiddle.listings, ...tours.listings], query),
+      listings: sortListings(weather.listings, query),
       fetchedAt: toUkDateTime(now),
       sources: { skiddle: skiddle.state, viator: tours.state },
     });
 
     const res = Response.json(reply, { headers: { "cache-control": `public, max-age=${keepSeconds}` } });
-    if (skiddle.state !== "failed" && tours.state !== "failed") await options.cache.put(key, res.clone());
+    // A failed source or forecast is not kept, so the next call tries again.
+    if (skiddle.state !== "failed" && tours.state !== "failed" && !weather.failed) {
+      await options.cache.put(key, res.clone());
+    }
     return res;
   });
 }
