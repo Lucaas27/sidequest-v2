@@ -1,6 +1,6 @@
 import { type ListingsReply, sampleListings, sampleNow, ukTowns } from "@app/shared";
 import { expect, test } from "vitest";
-import { townPageListings } from "./town-page.logic";
+import { townPageListings, weekendListings } from "./town-page.logic";
 import { handleTownPage, type PageCache, type ServiceBinding } from "./town-page.server";
 
 const leeds = ukTowns().find((town) => town.slug === "leeds");
@@ -64,10 +64,78 @@ test("serves the Leeds page with this weekend's listings as a whole HTML documen
   expect(doc.querySelectorAll("article")).toHaveLength(cards.length);
   expect(doc.querySelector("article")?.textContent).toContain(cards[0]?.title);
 
+  expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://site.test/whats-on/leeds");
+  const meta = (property: string) => doc.querySelector(`meta[property="${property}"]`)?.getAttribute("content");
+  expect(meta("og:title")).toBe("What's on in Leeds this weekend");
+  expect(meta("og:description")).toBe(doc.querySelector('meta[name="description"]')?.getAttribute("content"));
+  expect(meta("og:url")).toBe("https://site.test/whats-on/leeds");
+  expect(meta("og:type")).toBe("website");
+  expect(meta("og:image")).toBe(cards[0]?.photo);
+  expect(doc.querySelector('meta[name="twitter:card"]')?.getAttribute("content")).toBe("summary_large_image");
+
+  const scripts = doc.querySelectorAll('script[type="application/ld+json"]');
+  expect(scripts).toHaveLength(1);
+  const data = JSON.parse(scripts[0]?.textContent ?? "");
+  expect(data["@type"]).toBe("ItemList");
+  expect(data.url).toBe("https://site.test/whats-on/leeds");
+  const dated = weekendListings(sampleListings(), leeds, sampleNow).filter((listing) => listing.start !== null);
+  expect(data.itemListElement.map((entry: { item: { name: string } }) => entry.item.name)).toEqual(
+    dated.map((listing) => listing.title),
+  );
+  expect(data.itemListElement[0].item).toMatchObject({
+    "@type": "Event",
+    startDate: dated[0]?.start,
+    location: { "@type": "Place", address: { addressLocality: "Leeds" } },
+    offers: { priceCurrency: "GBP", url: dated[0]?.bookUrl },
+  });
+
   expect(asks).toHaveLength(1);
   const asked = new URL(asks[0] ?? "");
   expect(asked.origin + asked.pathname).toBe("https://api/listings");
   expect(Object.fromEntries(asked.searchParams)).toEqual({ lat: `${leeds.lat}`, lng: `${leeds.lng}`, km: "25" });
+});
+
+test("uses the address without a trailing slash as the canonical one", async () => {
+  const { api } = standInApi();
+  const { cache } = memoryCache();
+  const response = await handleTownPage(page("/whats-on/leeds/?ref=x"), { api, cache, now: new Date(sampleNow) });
+  const doc = await read(response);
+  expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://site.test/whats-on/leeds");
+});
+
+test("a listing title with markup in it cannot break out of the event details", async () => {
+  const [first, ...rest] = weekendListings(sampleListings(), leeds, sampleNow);
+  if (!first) throw new Error("expected a Leeds listing this weekend");
+  const title = '</script><script>document.title="taken"</script><!--';
+  const listings = sampleListings().map((listing) => (listing.id === first.id ? { ...listing, title } : listing));
+  const { api } = standInApi(() => Response.json({ ...okReply, listings }));
+  const { cache } = memoryCache();
+  const response = await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date(sampleNow) });
+  const html = await response.clone().text();
+  expect(html).not.toContain("</script><script>");
+  expect(html).toContain("\\u003c/script>\\u003cscript>");
+
+  const doc = await read(response);
+  expect(doc.title).toBe("What's on in Leeds this weekend");
+  expect(doc.querySelectorAll("script")).toHaveLength(1);
+  const data = JSON.parse(doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "");
+  expect(data.itemListElement[0].item.name).toBe(title);
+  expect(doc.querySelector("article")?.textContent).toContain(title);
+  expect(doc.querySelectorAll("article")).toHaveLength(rest.length + 1);
+});
+
+test("leaves out event details and a photo when nothing is listed, but keeps the title and address", async () => {
+  const { api } = standInApi(() =>
+    Response.json({ ...okReply, listings: [], sources: { skiddle: "ok", viator: "off" } }),
+  );
+  const { cache } = memoryCache();
+  const doc = await read(await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date(sampleNow) }));
+  expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://site.test/whats-on/leeds");
+  expect(doc.querySelector('meta[property="og:title"]')?.getAttribute("content")).toBe(
+    "What's on in Leeds this weekend",
+  );
+  expect(doc.querySelector('meta[property="og:image"]')).toBeNull();
+  expect(doc.querySelector('script[type="application/ld+json"]')).toBeNull();
 });
 
 test("says nothing is listed when the weekend has no listings, and keeps that page", async () => {
