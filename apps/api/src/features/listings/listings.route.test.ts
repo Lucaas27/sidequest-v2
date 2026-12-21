@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { ListingsReply } from "@app/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../index.ts";
+import forecast from "./fixtures/open-meteo-forecast.json";
 import viatorDetails from "./fixtures/viator-leeds-details.json";
 import viatorLocations from "./fixtures/viator-leeds-locations.json";
 import viatorSchedules from "./fixtures/viator-leeds-schedules.json";
@@ -21,15 +22,21 @@ function standInFetch(reply: () => Response = () => Response.json(recorded)) {
 
 type Call = { url: URL; method: string; body: unknown; headers: Headers };
 
-// A stand-in for Skiddle and Viator together. Each answers with its recorded Leeds replies unless a test
-// hands in its own answer. Viator's recorded replies come from its test service.
-function providersFetch(answers: { skiddle?: () => Response; viator?: (url: URL) => Response | undefined } = {}) {
+// A reply from Open-Meteo with no hours, so tests that are not about weather see no forecasts.
+const noHours = { latitude: 0, longitude: 0, hourly: { time: [], temperature_2m: [], weather_code: [] } };
+
+// A stand-in for Skiddle, Viator and Open-Meteo together. Each answers with its recorded Leeds replies (Open-Meteo
+// with no hours) unless a test hands in its own answer. Viator's recorded replies come from its test service.
+function providersFetch(
+  answers: { skiddle?: () => Response; viator?: (url: URL) => Response | undefined; weather?: () => Response } = {},
+) {
   const calls: Call[] = [];
   const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
     calls.push({ url, method: init?.method ?? "GET", body, headers: new Headers(init?.headers) });
     if (url.hostname === "www.skiddle.com") return answers.skiddle?.() ?? Response.json(recorded);
+    if (url.hostname === "api.open-meteo.com") return answers.weather?.() ?? Response.json(noHours);
     const own = answers.viator?.(url);
     if (own) return own;
     if (url.pathname.endsWith("/products/search")) return Response.json(viatorSearch);
@@ -186,6 +193,81 @@ describe("GET /listings", () => {
       });
     }
     expect(calls).toHaveLength(0);
+  });
+});
+
+// The recorded Skiddle reply with its festival moved to tomorrow 14:00, beside the indoor kids' show at the same hour.
+const withFestivalTomorrow = {
+  ...recorded,
+  results: recorded.results.map((e) =>
+    e.id === "42264908" ? { ...e, date: "2026-12-22", startdate: "2026-12-22T14:00:00+00:00", enddate: null } : e,
+  ),
+};
+
+// Answers Skiddle with the reply above and Open-Meteo with the recorded forecast, or with weather() when given.
+function skiddleAndWeather(weather: () => Response = () => Response.json(forecast)) {
+  return providersFetch({ skiddle: () => Response.json(withFestivalTomorrow), weather });
+}
+
+describe("GET /listings weather", () => {
+  it("gives an outdoor listing tomorrow a forecast at its start hour, and an indoor one none", async () => {
+    const { fetch, calls } = skiddleAndWeather();
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leeds)).json());
+    const festival = reply.listings.find((l) => l.id === "skiddle-42264908");
+    const kidsShow = reply.listings.find((l) => l.id === "skiddle-43009062");
+    expect(festival?.outdoor).toBe(true);
+    expect(festival?.forecast).toEqual({ tempC: 6.9, summary: "Mostly clear" });
+    expect(kidsShow?.outdoor).toBe(false);
+    expect(kidsShow?.start).toBe("2026-12-22T14:00:00+00:00");
+    expect(kidsShow?.forecast).toBeUndefined();
+    // Outdoor listings further than 7 days away get no forecast either.
+    expect(reply.listings.find((l) => l.id === "skiddle-43238530")?.forecast).toBeUndefined();
+
+    const asked = calls.filter((c) => c.url.hostname === "api.open-meteo.com").map((c) => c.url);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.pathname).toBe("/v1/forecast");
+    expect(asked[0]?.searchParams.get("latitude")).toBe("53.5");
+    expect(asked[0]?.searchParams.get("longitude")).toBe("-2.2");
+    expect(asked[0]?.searchParams.get("timezone")).toBe("Europe/London");
+    expect(asked[0]?.searchParams.get("hourly")).toBe("temperature_2m,weather_code");
+  });
+
+  it("still gives the listings, without forecasts, when the weather service fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error");
+    for (const weather of [
+      () => new Response("busy", { status: 503 }),
+      () => Response.json({ error: true, reason: "nope" }),
+      () => {
+        throw new TypeError("network down");
+      },
+    ]) {
+      const { fetch } = skiddleAndWeather(weather);
+      const route = listingsRoute({ key: "test-key", affiliateTag: "", fetch, cache: await freshCache(), now });
+      const res = await route.request(leeds);
+      expect(res.status).toBe(200);
+      const reply = ListingsReply.parse(await res.json());
+      expect(reply.sources.skiddle).toBe("ok");
+      expect(reply.listings).toHaveLength(6);
+      expect(reply.listings.every((l) => l.forecast === undefined)).toBe(true);
+    }
+    expect(warn).toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("does not keep a reply whose forecast failed, so the next call asks again", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let fail = true;
+    const { fetch, calls } = skiddleAndWeather(() =>
+      fail ? new Response("busy", { status: 503 }) : Response.json(forecast),
+    );
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", fetch, cache: await freshCache(), now });
+    await route.request(leeds);
+    fail = false;
+    const reply = ListingsReply.parse(await (await route.request(leeds)).json());
+    expect(reply.listings.find((l) => l.id === "skiddle-42264908")?.forecast).toBeDefined();
+    expect(calls.filter((c) => c.url.hostname === "api.open-meteo.com")).toHaveLength(2);
   });
 });
 
@@ -377,6 +459,24 @@ describe("GET /listings with Viator", () => {
     const reply = ListingsReply.parse(await (await route.request("/listings?lat=53.7676&lng=-0.3274&km=10")).json());
     expect(reply.sources.viator).toBe("ok");
     expect(viatorCalls()).toHaveLength(0);
+  });
+});
+
+describe("GET /listings weather with Viator", () => {
+  it("asks Open-Meteo only for the outdoor Skiddle event, since Viator experiences have no confirmed date", async () => {
+    const { fetch, calls } = providersFetch({
+      skiddle: () => Response.json(withFestivalTomorrow),
+      weather: () => Response.json(forecast),
+    });
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    expect(reply.sources).toEqual({ skiddle: "ok", viator: "ok" });
+    expect(reply.listings.find((l) => l.id === "skiddle-42264908")?.forecast).toEqual({
+      tempC: 6.9,
+      summary: "Mostly clear",
+    });
+    expect(reply.listings.find((l) => l.id === "viator-450425P4")?.forecast).toBeUndefined();
+    expect(calls.filter((c) => c.url.hostname === "api.open-meteo.com")).toHaveLength(1);
   });
 });
 
