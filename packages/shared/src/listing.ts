@@ -16,7 +16,7 @@ export type ListingSource = z.infer<typeof ListingSource>;
 export const ListingLabel = z.enum(["free", "family", "accessible", "adultsOnly"]);
 export type ListingLabel = z.infer<typeof ListingLabel>;
 
-export const Mood = z.enum(["chilled", "lively", "outdoorsy", "somethingNew", "familyFun", "cultured"]);
+export const Mood = z.enum(["chilled", "lively", "outdoorsy", "somethingNew", "familyFun", "cultured", "foodDrink"]);
 export type Mood = z.infer<typeof Mood>;
 
 export const Weekday = z.enum(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);

@@ -18,7 +18,15 @@ describe("filterChoices", () => {
     const labels = (key: string) => groups.find((g) => g.key === key)?.options.map((o) => o.label);
     expect(labels("time")).toEqual(["Any time", "A couple of hours", "An evening", "A whole day"]);
     expect(labels("budget")).toEqual(["Any budget", "Free", "Under £10", "Under £20", "Under £50"]);
-    expect(labels("mood")).toEqual(["Chilled", "Lively", "Outdoorsy", "Something new", "Family fun", "Cultured"]);
+    expect(labels("mood")).toEqual([
+      "Chilled",
+      "Lively",
+      "Outdoorsy",
+      "Something new",
+      "Family fun",
+      "Cultured",
+      "Food & drink",
+    ]);
     expect(labels("distance")).toEqual(["Any distance", "Within 2 km", "Within 5 km", "Within 10 km", "Within 25 km"]);
     const selected = groups.flatMap((g) => g.options.filter((o) => o.selected).map((o) => o.label));
     expect(selected).toEqual(["Any time", "Under £20", "Chilled", "Within 10 km"]);

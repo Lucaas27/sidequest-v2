@@ -18,6 +18,7 @@ import {
   Sunset,
   Tag,
   User,
+  Utensils,
   Wallet,
   WifiOff,
   X,
@@ -42,6 +43,7 @@ const icons: Record<QuizIcon, LucideIcon> = {
   coins: Coins,
   wallet: Wallet,
   banknote: Banknote,
+  utensils: Utensils,
 };
 
 const devStates: readonly string[] = ["empty", "loading", "error"];

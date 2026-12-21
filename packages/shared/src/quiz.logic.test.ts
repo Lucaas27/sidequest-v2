@@ -29,7 +29,7 @@ describe("quizQuestions", () => {
     expect(qs.map((q) => q.multi)).toEqual([false, true, false]);
   });
 
-  it("draws question 2 as in design/quiz.html: six moods with their sublines", () => {
+  it("draws question 2 as in design/quiz.html: seven moods with their sublines, ending with Food & drink", () => {
     const mood = quizQuestions()[1];
     expect(mood?.title).toBe("What’s the mood?");
     expect(mood?.hint).toBe("Pick one or two.");
@@ -40,6 +40,7 @@ describe("quizQuestions", () => {
       ["somethingNew", "Something new", "A class, a tour, a first time"],
       ["familyFun", "Family fun", "Sidequests the kids will love too"],
       ["cultured", "Cultured", "Theatre, galleries, talks"],
+      ["foodDrink", "Food & drink", "Street food, tastings, a good meal"],
     ]);
     expect(mood?.options.map((o) => o.value)).toEqual(Mood.options);
   });
@@ -111,6 +112,10 @@ describe("filtersFromAnswers", () => {
 });
 
 describe("matchCount", () => {
+  it("finds Food & drink matches in Leeds at any time and any budget", () => {
+    expect(matchCount(listings, a({ moods: ["foodDrink"] }), defaultFilters, leeds, now)).toBeGreaterThan(0);
+  });
+
   it("counts what Explore would show with those answers", () => {
     const current = f({});
     const ans = a({ time: "evening", moods: ["chilled", "outdoorsy"] });
