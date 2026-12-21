@@ -1,13 +1,16 @@
+import { ukTowns } from "@app/shared";
+import { tileTowns } from "./features/landing/landing.logic";
 import {
   handleRobots,
   handleSitemap,
+  handleTownCounts,
   handleTownPage,
   type PageCache,
   type ServiceBinding,
 } from "./features/town-page/town-page.server";
 
-// The website's Worker. Town pages (/whats-on/<town>), /sitemap.xml and /robots.txt are built here on the server;
-// every other address is a file from the static build (the front page, /dev and the assets), served exactly as before.
+// The website's Worker. Town pages (/whats-on/<town>), /sitemap.xml, /robots.txt and /town-counts.json (the front
+// page's weekend counts) are built here on the server; every other address is a file from the static build (the front page, /dev and the assets), served exactly as before.
 
 export type Env = {
   // The API Worker, through a service binding (see wrangler.jsonc).
@@ -20,6 +23,9 @@ export function route(request: Request, env: Env, cache: PageCache, now: Date): 
   const { pathname } = new URL(request.url);
   if (pathname === "/sitemap.xml") return Promise.resolve(handleSitemap(request, now));
   if (pathname === "/robots.txt") return Promise.resolve(handleRobots(request));
+  if (pathname === "/town-counts.json") {
+    return handleTownCounts(request, { api: env.API, cache, now, towns: tileTowns(ukTowns()) });
+  }
   if (pathname.startsWith("/whats-on/")) {
     return handleTownPage(request, { api: env.API, cache, now });
   }

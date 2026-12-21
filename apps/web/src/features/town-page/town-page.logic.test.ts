@@ -9,6 +9,8 @@ import {
   scriptJson,
   sitemapXml,
   slugFromPath,
+  townCountCacheKey,
+  townCountsCacheKey,
   townFromSlug,
   townPageCacheKey,
   townPageListings,
@@ -93,8 +95,12 @@ test("finds the slug in a town page address and nothing in any other address", (
 });
 
 test("keeps one page per town per UK calendar day", () => {
-  expect(townPageCacheKey("leeds", new Date("2026-12-18T23:59:00Z"))).toBe("https://town-pages/v2/leeds/2026-12-18");
-  expect(townPageCacheKey("leeds", new Date("2026-07-01T23:05:00Z"))).toBe("https://town-pages/v2/leeds/2026-07-02");
+  expect(townPageCacheKey("leeds", new Date("2026-12-18T23:59:00Z"))).toBe("https://town-pages/v3/leeds/2026-12-18");
+  expect(townPageCacheKey("leeds", new Date("2026-07-01T23:05:00Z"))).toBe("https://town-pages/v3/leeds/2026-07-02");
+  expect(townCountCacheKey("leeds", new Date("2026-07-01T23:05:00Z"))).toBe(
+    "https://town-pages/v1/count/leeds/2026-07-02",
+  );
+  expect(townCountsCacheKey(new Date("2026-12-18T23:59:00Z"))).toBe("https://town-pages/v1/counts/2026-12-18");
 });
 
 test("keeps a page only when no source failed, and shows an error only when nothing could be shown", () => {

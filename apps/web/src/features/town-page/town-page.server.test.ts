@@ -1,7 +1,7 @@
 import { type ListingsReply, sampleListings, sampleNow, ukTowns } from "@app/shared";
 import { expect, test } from "vitest";
 import { townPageListings, weekendListings } from "./town-page.logic";
-import { handleTownPage, type PageCache, type ServiceBinding } from "./town-page.server";
+import { handleTownCounts, handleTownPage, type PageCache, type ServiceBinding } from "./town-page.server";
 
 const leeds = ukTowns().find((town) => town.slug === "leeds");
 if (!leeds) throw new Error("Leeds is missing from ukTowns");
@@ -35,6 +35,9 @@ function memoryCache() {
   };
   return { cache, kept };
 }
+
+// The kept town pages, without the counts kept beside them.
+const pageKeys = (kept: Map<string, Response>) => [...kept.keys()].filter((key) => !key.includes("/count/"));
 
 const page = (path: string) => new Request(`https://site.test${path}`);
 const read = async (response: Response) => new DOMParser().parseFromString(await response.text(), "text/html");
@@ -146,7 +149,10 @@ test("says nothing is listed when the weekend has no listings, and keeps that pa
   const response = await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date(sampleNow) });
   expect(response.status).toBe(200);
   expect((await read(response)).body.textContent).toContain("Nothing listed for this weekend yet.");
-  expect(kept.size).toBe(1);
+  expect([...kept.keys()]).toEqual([
+    "https://town-pages/v3/leeds/2026-12-18",
+    "https://town-pages/v1/count/leeds/2026-12-18",
+  ]);
 });
 
 test("answers an unknown town with a short not-found page and never asks the API", async () => {
@@ -205,7 +211,7 @@ test("serves a second visit on the same UK day from the cache without asking the
   const first = await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date("2026-12-18T09:00:00Z") });
   const second = await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date("2026-12-18T23:30:00Z") });
   expect(asks).toHaveLength(1);
-  expect([...kept.keys()]).toEqual(["https://town-pages/v2/leeds/2026-12-18"]);
+  expect(pageKeys(kept)).toEqual(["https://town-pages/v3/leeds/2026-12-18"]);
   expect(second.status).toBe(200);
   expect(await second.text()).toBe(await first.text());
 });
@@ -219,11 +225,11 @@ test("builds the page again on a new UK day", async () => {
   await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date("2026-06-19T22:30:00Z") });
   await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date("2026-06-19T23:30:00Z") });
   expect(asks).toHaveLength(4);
-  expect([...kept.keys()]).toEqual([
-    "https://town-pages/v2/leeds/2026-12-18",
-    "https://town-pages/v2/leeds/2026-12-19",
-    "https://town-pages/v2/leeds/2026-06-19",
-    "https://town-pages/v2/leeds/2026-06-20",
+  expect(pageKeys(kept)).toEqual([
+    "https://town-pages/v3/leeds/2026-12-18",
+    "https://town-pages/v3/leeds/2026-12-19",
+    "https://town-pages/v3/leeds/2026-06-19",
+    "https://town-pages/v3/leeds/2026-06-20",
   ]);
 });
 
@@ -234,6 +240,129 @@ test("keeps each town's page apart", async () => {
   await handleTownPage(page("/whats-on/leeds"), { api, cache, now });
   const york = await handleTownPage(page("/whats-on/york"), { api, cache, now });
   expect(asks).toHaveLength(2);
-  expect(kept.size).toBe(2);
+  expect(pageKeys(kept)).toHaveLength(2);
   expect((await read(york)).title).toBe("What's on in York this weekend");
+});
+
+test("keeps the weekend count beside a kept page, under the town and UK day", async () => {
+  const { api } = standInApi();
+  const { cache, kept } = memoryCache();
+  await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date(sampleNow) });
+  const count = kept.get("https://town-pages/v1/count/leeds/2026-12-18");
+  if (!count) throw new Error("no count kept");
+  expect(await count.json()).toEqual({
+    count: townPageListings(sampleListings(), leeds, sampleNow).length,
+    date: "2026-12-18",
+  });
+});
+
+test("keeps no count when a source failed or the ask failed", async () => {
+  for (const answer of [
+    () => Response.json({ ...okReply, sources: { skiddle: "ok", viator: "failed" } }),
+    () => new Response("boom", { status: 500 }),
+  ]) {
+    const { api } = standInApi(answer);
+    const { cache, kept } = memoryCache();
+    await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date(sampleNow) });
+    expect([...kept.keys()].filter((key) => key.includes("/count/"))).toEqual([]);
+  }
+});
+
+const tileTowns = ["london", "leeds", "york"].flatMap((slug) => ukTowns().filter((town) => town.slug === slug));
+const countOf = (slug: string) => {
+  const town = ukTowns().find((t) => t.slug === slug);
+  if (!town) throw new Error(`no ${slug}`);
+  return townPageListings(sampleListings(), town, sampleNow).length;
+};
+
+test("answers the weekend count of each tile town, building the pages it does not have yet", async () => {
+  const { api, asks } = standInApi();
+  const { cache, kept } = memoryCache();
+  const now = new Date(sampleNow);
+  const response = await handleTownCounts(page("/town-counts.json"), { api, cache, now, towns: tileTowns });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toBe("application/json; charset=utf-8");
+  expect(response.headers.get("cache-control")).toBe("public, max-age=3600");
+  const body = await response.json();
+  expect(body).toEqual({ counts: { london: countOf("london"), leeds: countOf("leeds"), york: countOf("york") } });
+  expect(body.counts.leeds).toBeGreaterThan(0);
+  expect(asks).toHaveLength(3);
+  // The pages were built the same way as a visit, so a visit now comes from the cache.
+  expect(kept.has("https://town-pages/v3/leeds/2026-12-18")).toBe(true);
+  await handleTownPage(page("/whats-on/leeds"), { api, cache, now });
+  expect(asks).toHaveLength(3);
+  expect(kept.has("https://town-pages/v1/counts/2026-12-18")).toBe(true);
+});
+
+test("reads counts already kept for today without asking the API", async () => {
+  const { api, asks } = standInApi();
+  const { cache } = memoryCache();
+  const now = new Date(sampleNow);
+  await cache.put("https://town-pages/v1/count/london/2026-12-18", Response.json({ count: 7, date: "2026-12-18" }));
+  await handleTownPage(page("/whats-on/leeds"), { api, cache, now });
+  expect(asks).toHaveLength(1);
+  const response = await handleTownCounts(page("/town-counts.json"), { api, cache, now, towns: tileTowns });
+  expect((await response.json()).counts).toEqual({ london: 7, leeds: countOf("leeds"), york: countOf("york") });
+  expect(asks).toHaveLength(2);
+});
+
+test("serves the whole answer from the cache for the rest of the UK day", async () => {
+  const { api, asks } = standInApi();
+  const { cache } = memoryCache();
+  const first = await handleTownCounts(page("/town-counts.json"), {
+    api,
+    cache,
+    now: new Date("2026-12-18T09:00:00Z"),
+    towns: tileTowns,
+  });
+  const firstBody = await first.json();
+  const later = await handleTownCounts(page("/town-counts.json"), {
+    api: { fetch: () => Promise.reject(new Error("should not ask")) },
+    cache: {
+      match: (key) => (key.includes("/v1/counts/") ? cache.match(key) : Promise.resolve(undefined)),
+      put: cache.put,
+    },
+    now: new Date("2026-12-18T23:30:00Z"),
+    towns: tileTowns,
+  });
+  expect(await later.json()).toEqual(firstBody);
+  expect(asks).toHaveLength(3);
+  const nextDay = await handleTownCounts(page("/town-counts.json"), {
+    api,
+    cache,
+    now: new Date("2026-12-19T00:30:00Z"),
+    towns: tileTowns,
+  });
+  expect(nextDay.status).toBe(200);
+  expect(asks).toHaveLength(6);
+});
+
+test("leaves out a town whose ask failed, and keeps that answer out of the cache", async () => {
+  const { api, asks } = standInApi(() => {
+    const failing = asks.at(-1)?.includes(`lat=${leeds.lat}`);
+    return failing ? new Response("boom", { status: 500 }) : Response.json(okReply);
+  });
+  const { cache, kept } = memoryCache();
+  const response = await handleTownCounts(page("/town-counts.json"), {
+    api,
+    cache,
+    now: new Date(sampleNow),
+    towns: tileTowns,
+  });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.json()).toEqual({ counts: { london: countOf("london"), york: countOf("york") } });
+  expect([...kept.keys()].some((key) => key.includes("/v1/counts/"))).toBe(false);
+});
+
+test("leaves out a town whose listings source failed", async () => {
+  const { api } = standInApi(() => Response.json({ ...okReply, sources: { skiddle: "failed", viator: "ok" } }));
+  const { cache } = memoryCache();
+  const response = await handleTownCounts(page("/town-counts.json"), {
+    api,
+    cache,
+    now: new Date(sampleNow),
+    towns: tileTowns,
+  });
+  expect(await response.json()).toEqual({ counts: {} });
 });
