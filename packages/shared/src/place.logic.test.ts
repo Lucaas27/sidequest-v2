@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centralLondon, distanceKm, nearestTown, origin, townsNearestFirst } from "./place.logic.ts";
+import { centralLondon, distanceKm, measureFrom, nearestTown, origin, townsNearestFirst } from "./place.logic.ts";
 import { sampleTowns } from "./sample-listings.ts";
 
 const leeds = { lat: 53.7997, lng: -1.5492 };
@@ -75,5 +75,18 @@ describe("nearestTown", () => {
 
   it("gives null when there are no towns", () => {
     expect(nearestTown(leeds, [])).toBeNull();
+  });
+});
+
+describe("measureFrom", () => {
+  it("is the phone only when it is in the chosen town, otherwise the town centre", () => {
+    const towns = sampleTowns();
+    const leedsTown = towns.find((t) => t.slug === "leeds");
+    const london = towns.find((t) => t.slug === "london");
+    if (!leedsTown || !london) throw new Error("sample towns changed");
+    const inLeeds = { lat: 53.81, lng: -1.56 };
+    expect(measureFrom(leedsTown, inLeeds, towns)).toEqual(inLeeds);
+    expect(measureFrom(london, inLeeds, towns)).toEqual({ lat: london.lat, lng: london.lng });
+    expect(measureFrom(leedsTown, null, towns)).toEqual({ lat: leedsTown.lat, lng: leedsTown.lng });
   });
 });
