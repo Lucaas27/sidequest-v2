@@ -68,6 +68,17 @@ export function chooseFilter(filters: Filters, key: FilterKey, value: string): F
   return { ...filters, moods };
 }
 
+// Clearing filters resets time, budget, moods and distance. The day chip and 'family picks first' (a Profile
+// choice) are kept. Every clear button uses this one rule.
+export function clearFilters(filters: Filters): Filters {
+  return { ...filters, time: "any", budget: "any", moods: [], maxKm: "any" };
+}
+
+// True when any filter that clearFilters resets is on; a clear button shows only then.
+export function hasFiltersOn(filters: Filters): boolean {
+  return filters.time !== "any" || filters.budget !== "any" || filters.moods.length > 0 || filters.maxKm !== "any";
+}
+
 export type TownChoice = { slug: string; name: string; detail: string | null; selected: boolean };
 
 // The towns in the town sheet, nearest first. With location off they are ordered from central London and show
