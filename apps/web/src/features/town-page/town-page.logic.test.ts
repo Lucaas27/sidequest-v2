@@ -3,13 +3,16 @@ import { fakeListings } from "@app/shared/dev";
 import { expect, test } from "vitest";
 import { siteCard } from "../../site/site.logic";
 import {
+  eventsJsonLd,
   keepTownPage,
+  scriptJson,
   slugFromPath,
   townFromSlug,
   townPageCacheKey,
   townPageListings,
   townPageState,
   townPageText,
+  weekendListings,
 } from "./town-page.logic";
 
 const towns = ukTowns();
@@ -88,8 +91,8 @@ test("finds the slug in a town page address and nothing in any other address", (
 });
 
 test("keeps one page per town per UK calendar day", () => {
-  expect(townPageCacheKey("leeds", new Date("2026-12-18T23:59:00Z"))).toBe("https://town-pages/v1/leeds/2026-12-18");
-  expect(townPageCacheKey("leeds", new Date("2026-07-01T23:05:00Z"))).toBe("https://town-pages/v1/leeds/2026-07-02");
+  expect(townPageCacheKey("leeds", new Date("2026-12-18T23:59:00Z"))).toBe("https://town-pages/v2/leeds/2026-12-18");
+  expect(townPageCacheKey("leeds", new Date("2026-07-01T23:05:00Z"))).toBe("https://town-pages/v2/leeds/2026-07-02");
 });
 
 test("keeps a page only when no source failed, and shows an error only when nothing could be shown", () => {
@@ -100,4 +103,64 @@ test("keeps a page only when no source failed, and shows an error only when noth
   expect(townPageState({ skiddle: "failed", viator: "ok" }, 3)).toBe("full");
   expect(townPageState({ skiddle: "ok", viator: "off" }, 0)).toBe("empty");
   expect(townPageState({ skiddle: "failed", viator: "ok" }, 0)).toBe("error");
+});
+
+test("gives the weekend's listings in the same order as the cards", () => {
+  const listings = weekendListings(sampleListings(), leeds, sampleNow);
+  expect(listings.map((listing) => listing.id)).toEqual(
+    townPageListings(sampleListings(), leeds, sampleNow).map((card) => card.id),
+  );
+});
+
+test("describes listings with a confirmed start as schema.org events in a list", () => {
+  const pageUrl = "https://site.test/whats-on/leeds";
+  const listings = weekendListings(sampleListings(), leeds, sampleNow);
+  const first = listings[0];
+  if (!first?.start) throw new Error("expected a dated listing first");
+  const undated = { ...first, id: "undated", start: null, end: null, dateConfirmed: false, recurring: null };
+  const noEnd = { ...first, id: "no-end", end: null };
+
+  const data = eventsJsonLd([first, undated, noEnd], leeds, pageUrl);
+  expect(data).toEqual({
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "What's on in Leeds this weekend",
+    url: pageUrl,
+    numberOfItems: 2,
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        item: {
+          "@type": "Event",
+          name: first.title,
+          description: first.description,
+          startDate: first.start,
+          ...(first.end ? { endDate: first.end } : {}),
+          eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
+          location: {
+            "@type": "Place",
+            name: first.venue,
+            address: { "@type": "PostalAddress", addressLocality: "Leeds", addressCountry: "GB" },
+          },
+          image: [first.photo],
+          offers: { "@type": "Offer", price: first.priceGBP, priceCurrency: "GBP", url: first.bookUrl },
+        },
+      },
+      expect.objectContaining({ position: 2, item: expect.not.objectContaining({ endDate: expect.anything() }) }),
+    ],
+  });
+});
+
+test("lists no events when no listing has a confirmed start", () => {
+  expect(eventsJsonLd([], leeds, "https://site.test/whats-on/leeds")).toMatchObject({
+    numberOfItems: 0,
+    itemListElement: [],
+  });
+});
+
+test("writes JSON for a script tag that no text can close early", () => {
+  const text = scriptJson({ name: "</script><script>alert(1)</script> & <!-- " });
+  expect(text).not.toContain("<");
+  expect(JSON.parse(text)).toEqual({ name: "</script><script>alert(1)</script> & <!-- " });
 });

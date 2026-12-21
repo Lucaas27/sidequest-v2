@@ -137,7 +137,7 @@ test("serves a second visit on the same UK day from the cache without asking the
   const first = await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date("2026-12-18T09:00:00Z") });
   const second = await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date("2026-12-18T23:30:00Z") });
   expect(asks).toHaveLength(1);
-  expect([...kept.keys()]).toEqual(["https://town-pages/v1/leeds/2026-12-18"]);
+  expect([...kept.keys()]).toEqual(["https://town-pages/v2/leeds/2026-12-18"]);
   expect(second.status).toBe(200);
   expect(await second.text()).toBe(await first.text());
 });
@@ -152,10 +152,10 @@ test("builds the page again on a new UK day", async () => {
   await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date("2026-06-19T23:30:00Z") });
   expect(asks).toHaveLength(4);
   expect([...kept.keys()]).toEqual([
-    "https://town-pages/v1/leeds/2026-12-18",
-    "https://town-pages/v1/leeds/2026-12-19",
-    "https://town-pages/v1/leeds/2026-06-19",
-    "https://town-pages/v1/leeds/2026-06-20",
+    "https://town-pages/v2/leeds/2026-12-18",
+    "https://town-pages/v2/leeds/2026-12-19",
+    "https://town-pages/v2/leeds/2026-06-19",
+    "https://town-pages/v2/leeds/2026-06-20",
   ]);
 });
 
