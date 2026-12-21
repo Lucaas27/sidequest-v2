@@ -1,3 +1,4 @@
+export * from "./choices.logic.ts";
 export * from "./days.logic.ts";
 export * from "./filter.logic.ts";
 export * from "./filters.ts";
@@ -5,6 +6,7 @@ export * from "./format.logic.ts";
 export * from "./free-limit.logic.ts";
 export * from "./home.ts";
 export * from "./listing.ts";
+export * from "./map.logic.ts";
 export * from "./order.logic.ts";
 export * from "./phone-state.logic.ts";
 export * from "./phone-state.ts";

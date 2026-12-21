@@ -26,7 +26,10 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   { label: "real data", preview: null },
 ];
 
-// Jump-to-state: opens Explore, Details and Saved in each of their states. Below it, every shared phone piece.
+// The Map tab opens in the same states (design/map-*.html): fake listings, loading and error.
+const mapPreviews = explorePreviews;
+
+// Jump-to-state: opens Explore and Map in each state, and Details and Saved in each of their states. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   return (
@@ -41,6 +44,17 @@ export function DevScreen() {
           }}
         >
           <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Explore: {label}</Text>
+        </Pressable>
+      ))}
+      {mapPreviews.map(({ label, preview }) => (
+        <Pressable
+          key={label}
+          onPress={() => {
+            setScreenPreview(preview);
+            router.push("/map");
+          }}
+        >
+          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Map: {label}</Text>
         </Pressable>
       ))}
       {detailsStates.map(({ label, id, state }) => (
