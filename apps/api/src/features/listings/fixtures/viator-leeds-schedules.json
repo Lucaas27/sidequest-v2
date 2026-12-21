@@ -1,0 +1,450 @@
+[
+  {
+    "productCode": "450425P4",
+    "bookableItems": [
+      {
+        "productOptionCode": "TG1",
+        "seasons": [
+          {
+            "startDate": "2026-11-01",
+            "endDate": "2027-01-31",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY"
+                ],
+                "unavailableDates": [
+                  {
+                    "date": "2026-12-25",
+                    "reason": "SOLD_OUT"
+                  }
+                ]
+              },
+              {
+                "daysOfWeek": [
+                  "SATURDAY",
+                  "SUNDAY"
+                ],
+                "unavailableDates": [
+                  {
+                    "date": "2026-12-25",
+                    "reason": "SOLD_OUT"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-02-01",
+            "endDate": "2027-03-25",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY"
+                ]
+              },
+              {
+                "daysOfWeek": [
+                  "SATURDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-03-26",
+            "endDate": "2027-04-11",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY",
+                  "SATURDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-04-12",
+            "endDate": "2027-05-30",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY"
+                ]
+              },
+              {
+                "daysOfWeek": [
+                  "SATURDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-05-31",
+            "endDate": "2027-06-06",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY",
+                  "SATURDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-06-07",
+            "endDate": "2027-07-26",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY"
+                ]
+              },
+              {
+                "daysOfWeek": [
+                  "SATURDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-07-27",
+            "endDate": "2027-09-01",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY",
+                  "SATURDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-09-02",
+            "endDate": "2027-09-30",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY"
+                ]
+              },
+              {
+                "daysOfWeek": [
+                  "SATURDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-10-01",
+            "endDate": "2027-10-24",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY"
+                ]
+              },
+              {
+                "daysOfWeek": [
+                  "SATURDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-10-25",
+            "endDate": "2027-10-31",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY",
+                  "SATURDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-11-01",
+            "endDate": "2028-01-31",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY"
+                ],
+                "unavailableDates": [
+                  {
+                    "date": "2027-12-25",
+                    "reason": "SOLD_OUT"
+                  }
+                ]
+              },
+              {
+                "daysOfWeek": [
+                  "SATURDAY",
+                  "SUNDAY"
+                ],
+                "unavailableDates": [
+                  {
+                    "date": "2027-12-25",
+                    "reason": "SOLD_OUT"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "currency": "GBP",
+    "summary": {
+      "fromPrice": 13.6
+    }
+  },
+  {
+    "productCode": "172733P1",
+    "bookableItems": [
+      {
+        "productOptionCode": "TG1",
+        "seasons": [
+          {
+            "startDate": "2019-09-07",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "SATURDAY"
+                ],
+                "timedEntries": [
+                  {
+                    "startTime": "11:00"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "currency": "GBP",
+    "summary": {
+      "fromPrice": 12.5
+    }
+  },
+  {
+    "productCode": "460391P3",
+    "bookableItems": [
+      {
+        "productOptionCode": "TG1",
+        "seasons": [
+          {
+            "startDate": "2025-08-16",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "FRIDAY",
+                  "SATURDAY"
+                ],
+                "timedEntries": [
+                  {
+                    "startTime": "18:30",
+                    "unavailableDates": [
+                      {
+                        "date": "2026-12-25",
+                        "reason": "SOLD_OUT"
+                      },
+                      {
+                        "date": "2026-12-26",
+                        "reason": "SOLD_OUT"
+                      }
+                    ]
+                  },
+                  {
+                    "startTime": "20:00",
+                    "unavailableDates": [
+                      {
+                        "date": "2026-12-26",
+                        "reason": "SOLD_OUT"
+                      },
+                      {
+                        "date": "2026-12-25",
+                        "reason": "SOLD_OUT"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "currency": "GBP",
+    "summary": {
+      "fromPrice": 15.75
+    }
+  },
+  {
+    "productCode": "3891P93",
+    "bookableItems": [
+      {
+        "productOptionCode": "TG1",
+        "seasons": [
+          {
+            "startDate": "2026-01-02",
+            "endDate": "2026-12-24",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY",
+                  "SATURDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2026-12-25",
+            "endDate": "2026-12-26",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "FRIDAY",
+                  "SATURDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2026-12-27",
+            "endDate": "2026-12-31",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-01-01",
+            "endDate": "2027-01-01",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "FRIDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-01-02",
+            "endDate": "2027-12-24",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY",
+                  "SATURDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-12-25",
+            "endDate": "2027-12-26",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "SATURDAY",
+                  "SUNDAY"
+                ]
+              }
+            ]
+          },
+          {
+            "startDate": "2027-12-27",
+            "endDate": "2027-12-31",
+            "pricingRecords": [
+              {
+                "daysOfWeek": [
+                  "MONDAY",
+                  "TUESDAY",
+                  "WEDNESDAY",
+                  "THURSDAY",
+                  "FRIDAY"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "currency": "GBP",
+    "summary": {
+      "fromPrice": 38.36
+    }
+  }
+]

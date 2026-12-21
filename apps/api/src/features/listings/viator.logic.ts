@@ -4,11 +4,17 @@ import {
   type ListingLabel,
   type Mood,
   nearestTown,
+  type Recurring,
   type Town,
+  toUkDateTime,
   type UkDateTime,
+  ukDateTimeFromWallClock,
   ukTowns,
   type ViatorLocation,
   type ViatorProduct,
+  type ViatorSchedule,
+  type ViatorWeekday,
+  type Weekday,
 } from "@app/shared";
 
 // Viator destination id for each town in ukTowns (ids from GET /destinations, checked 2026-12-21).
@@ -146,13 +152,81 @@ function placeText(location: ViatorLocation & { name: string }): string {
   return street && street !== location.name ? `${location.name}, ${street}` : location.name;
 }
 
+const day = 86_400_000;
+// Only a start within this many days of now is shown; anything later stays under 'Dates not confirmed'.
+const daysAhead = 14;
+
+// Viator's weekdays in the order Date.getUTCDay() counts them (Sunday first), with Sidequest's names.
+const weekdayNames: [ViatorWeekday, Weekday][] = [
+  ["SUNDAY", "sun"],
+  ["MONDAY", "mon"],
+  ["TUESDAY", "tue"],
+  ["WEDNESDAY", "wed"],
+  ["THURSDAY", "thu"],
+  ["FRIDAY", "fri"],
+  ["SATURDAY", "sat"],
+];
+
+// The calendar date 'YYYY-MM-DD' that is `days` after another one, and its weekday.
+function dateAfter(date: string, days: number): { date: string; weekday: (typeof weekdayNames)[number] } {
+  const d = new Date(Date.parse(`${date}T00:00:00Z`) + days * day);
+  return { date: d.toISOString().slice(0, 10), weekday: weekdayNames[d.getUTCDay()] ?? ["SUNDAY", "sun"] };
+}
+
+export type NextStart = { start: UkDateTime; recurring: Recurring | null };
+
+// The first time a product starts after now and within 14 days, in UK time, or null when there is none.
+// Dates Viator marks unavailable (sold out) are skipped. Products that are open all day rather than starting at
+// set times have no start. recurring is set when every start in those 14 days falls on one weekday.
+export function nextStart(schedule: ViatorSchedule, now: UkDateTime | Date): NextStart | null {
+  const nowMs = typeof now === "string" ? Date.parse(now) : now.getTime();
+  const latest = nowMs + daysAhead * day;
+  const today = toUkDateTime(new Date(nowMs)).slice(0, 10);
+
+  let best: { start: UkDateTime; ms: number; time: string } | null = null;
+  const runsOn = new Set<Weekday>();
+  for (let i = 0; i <= daysAhead; i += 1) {
+    const { date, weekday } = dateAfter(today, i);
+    for (const item of schedule.bookableItems) {
+      for (const season of item.seasons) {
+        if (date < season.startDate || (season.endDate !== undefined && date > season.endDate)) continue;
+        for (const record of season.pricingRecords) {
+          if (!record.daysOfWeek.includes(weekday[0])) continue;
+          for (const entry of record.timedEntries) {
+            const start = ukDateTimeFromWallClock(`${date}T${entry.startTime}`);
+            if (start === null) continue;
+            const ms = Date.parse(start);
+            if (ms <= nowMs || ms > latest) continue;
+            runsOn.add(weekday[1]);
+            const unavailable = [...record.unavailableDates, ...entry.unavailableDates].some((u) => u.date === date);
+            if (!unavailable && (best === null || ms < best.ms)) best = { start, ms, time: entry.startTime };
+          }
+        }
+      }
+    }
+  }
+  if (best === null) return null;
+  const [only] = runsOn;
+  const recurring: Recurring | null =
+    runsOn.size === 1 && only !== undefined ? { every: "week", day: only, time: best.time } : null;
+  return { start: best.start, recurring };
+}
+
+// When a product with a fixed length ends, or null when its length varies or is not given.
+function endAfter(product: ViatorProduct, start: UkDateTime): UkDateTime | null {
+  const minutes = product.duration?.fixedDurationInMinutes;
+  return minutes === undefined ? null : toUkDateTime(new Date(Date.parse(start) + minutes * 60_000));
+}
+
 // One Viator experience as a Sidequest listing, or null when it cannot be shown:
 // no start location with coordinates, no https photo, no price in pounds, or anything else Listing refuses.
-// Viator experiences have no single date here, so start is null and the listing shows under 'Dates not confirmed'.
+// With a schedule that has a start in the next 14 days (see nextStart) the listing gets that start, an end from
+// its fixed length and a weekly repeat when it runs on one weekday. Without one, start is null and the listing
+// shows under 'Dates not confirmed'.
 export function viatorToListing(
   product: ViatorProduct,
   location: ViatorLocation | undefined,
-  { now }: { now: UkDateTime },
+  { now, schedule }: { now: UkDateTime; schedule?: ViatorSchedule | undefined },
 ): Listing | null {
   if (!location?.center || !location.name?.trim()) return null;
   const photo = largestPhoto(product);
@@ -168,15 +242,17 @@ export function viatorToListing(
     if (hasAny(tags, wanted)) labels.push(label);
   }
 
+  const next = schedule?.productCode === product.productCode ? nextStart(schedule, now) : null;
+
   const result = Listing.safeParse({
     id: `viator-${product.productCode}`,
     source: "viator",
     title: product.title.trim(),
     photo,
-    start: null,
-    end: null,
-    dateConfirmed: false,
-    recurring: null,
+    start: next?.start ?? null,
+    end: next ? endAfter(product, next.start) : null,
+    dateConfirmed: next !== null,
+    recurring: next?.recurring ?? null,
     priceGBP: price,
     priceFrom: true,
     priceNote: product.pricingInfo?.type === "PER_PERSON" ? "per adult" : null,
