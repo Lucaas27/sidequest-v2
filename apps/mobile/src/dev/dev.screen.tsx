@@ -1,6 +1,7 @@
 import { devStates, listingsForState } from "@app/shared/dev";
+import { useTheme } from "@app/ui/native";
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, Text } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { Pieces } from "./pieces";
 import { type ScreenPreview, setScreenPreview } from "./screen-preview";
 
@@ -40,9 +41,16 @@ const mapPreviews = explorePreviews;
 // Jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
+  const theme = useTheme();
+  // Light or dark follows the phone, so every screen's states can be checked in both from here.
+  const row = [styles.row, { color: theme.text }];
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 16 }}>
-      <Text style={{ fontSize: 20, fontWeight: "700", paddingHorizontal: 16 }}>Developer</Text>
+    <ScrollView
+      testID="dev-screen"
+      style={{ flex: 1, backgroundColor: theme.background }}
+      contentContainerStyle={{ paddingTop: 16 }}
+    >
+      <Text style={[styles.title, { color: theme.text }]}>Developer</Text>
       {explorePreviews.map(({ label, preview }) => (
         <Pressable
           key={label}
@@ -51,7 +59,7 @@ export function DevScreen() {
             router.push("/");
           }}
         >
-          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Explore: {label}</Text>
+          <Text style={row}>Explore: {label}</Text>
         </Pressable>
       ))}
       {mapPreviews.map(({ label, preview }) => (
@@ -62,7 +70,7 @@ export function DevScreen() {
             router.push("/map");
           }}
         >
-          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Map: {label}</Text>
+          <Text style={row}>Map: {label}</Text>
         </Pressable>
       ))}
       {detailsStates.map(({ label, id, state }) => (
@@ -70,7 +78,7 @@ export function DevScreen() {
           key={label}
           onPress={() => router.push({ pathname: "/listing/[id]", params: state ? { id, state } : { id } })}
         >
-          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Details: {label}</Text>
+          <Text style={row}>Details: {label}</Text>
         </Pressable>
       ))}
       {quizStates.map(({ label, state }) => (
@@ -78,15 +86,20 @@ export function DevScreen() {
           key={label}
           onPress={() => router.push({ pathname: "/quiz", params: state ? { step: "1", state } : { step: "1" } })}
         >
-          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Quiz: {label}</Text>
+          <Text style={row}>Quiz: {label}</Text>
         </Pressable>
       ))}
       {savedStates.map((state) => (
         <Pressable key={state} onPress={() => router.push({ pathname: "/saved", params: { state } })}>
-          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Saved: {state}</Text>
+          <Text style={row}>Saved: {state}</Text>
         </Pressable>
       ))}
       <Pieces />
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  title: { fontSize: 20, fontWeight: "700", paddingHorizontal: 16 },
+  row: { paddingVertical: 12, paddingHorizontal: 16 },
+});

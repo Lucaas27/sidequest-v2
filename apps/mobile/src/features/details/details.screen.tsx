@@ -66,16 +66,19 @@ function RoundButton({
   onPress,
   on = false,
   bordered = false,
+  testID,
 }: {
   icon: LucideIcon;
   label: string;
   onPress: () => void;
   on?: boolean;
   bordered?: boolean;
+  testID?: string;
 }) {
   const theme = useTheme();
   return (
     <Pressable
+      testID={testID}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -108,6 +111,7 @@ function Full({ details, view }: { details: Details; view: DetailsView }) {
           <View style={styles.heroBar}>
             <RoundButton icon={ChevronLeft} label="Back" onPress={details.back} />
             <RoundButton
+              testID="details-save"
               icon={Heart}
               label={details.saved ? "Saved" : "Save"}
               on={details.saved}

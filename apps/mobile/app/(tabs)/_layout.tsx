@@ -28,7 +28,11 @@ export default function TabsLayout() {
         <Tabs.Screen
           key={name}
           name={name}
-          options={{ title, tabBarIcon: ({ color }) => <Icon icon={icon} size={24} color={String(color)} /> }}
+          options={{
+            title,
+            tabBarButtonTestID: `tab-${name}`,
+            tabBarIcon: ({ color }) => <Icon icon={icon} size={24} color={String(color)} />,
+          }}
         />
       ))}
     </Tabs>

@@ -1,0 +1,55 @@
+# The main path, as a person goes through it: the quiz, open the first match, save it, find it on Saved,
+# move the map, then Profile. Works on the sample data (Leeds, Friday 18 December, 18:00) with no internet calls.
+# The same path runs in Jest: src/navigation/walkthrough.test.tsx.
+appId: "app.lucaas27.sidequestv2.staging"
+---
+- launchApp:
+    clearState: true
+- assertVisible: "What’s on tonight"
+
+# The quiz: three questions. Option cards are named "<title>, <subline>".
+- tapOn: "Help me choose"
+- assertVisible: "Question 1 of 3"
+- tapOn: "An evening, .*"
+- tapOn: "Next"
+- assertVisible: "Question 2 of 3"
+- tapOn: "Chilled, .*"
+- tapOn: "Next"
+- assertVisible: "Question 3 of 3"
+- tapOn: "Any budget, .*"
+- tapOn: "Show matches"
+
+# Explore with the two matches; the first one opens Details.
+- assertVisible: "Friday 18 December · 2 sidequests near you"
+- scrollUntilVisible:
+    element: "Late opening: winter print fair"
+    direction: DOWN
+- tapOn:
+    text: "Late opening: winter print fair"
+    index: 0
+- assertVisible:
+    id: "details-save"
+- tapOn:
+    id: "details-save"
+- tapOn: "Back"
+
+# Saved shows it.
+- tapOn:
+    id: "tab-saved"
+- assertVisible: "1 saved · we’ll remind you before each one starts"
+- assertVisible: "Late opening: winter print fair"
+
+# Map: after a swipe, Search this area appears.
+- tapOn:
+    id: "tab-map"
+- assertNotVisible: "Search this area"
+- swipe:
+    from:
+      id: "map"
+    direction: LEFT
+- assertVisible: "Search this area"
+
+# Profile.
+- tapOn:
+    id: "tab-profile"
+- assertVisible: "Make Sidequest yours"
