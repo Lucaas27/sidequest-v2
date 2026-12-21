@@ -112,11 +112,6 @@ function Top({ view, actions }: { view: QuizView; actions: QuizActions }) {
 }
 
 function Question({ view, actions }: { view: QuizView; actions: QuizActions }) {
-  const rows: QuizOption[][] = [];
-  view.question.options.forEach((o, i) => {
-    if (i % 2 === 0) rows.push([o]);
-    else rows[rows.length - 1]?.push(o);
-  });
   return (
     <>
       <Heading>{view.question.title}</Heading>
@@ -136,17 +131,9 @@ function Question({ view, actions }: { view: QuizView; actions: QuizActions }) {
         ))}
       </View>
       <View style={styles.options}>
-        {rows.map((row) => (
-          <View key={row[0]?.value} style={styles.row}>
-            {row.map((o) => (
-              <OptionCard
-                key={o.value}
-                option={o}
-                selected={view.selected.includes(o.value)}
-                onPress={() => actions.choose(o.value)}
-              />
-            ))}
-            {row.length === 1 ? <View style={styles.cell} /> : null}
+        {view.question.options.map((o) => (
+          <View key={o.value} style={styles.cell}>
+            <OptionCard option={o} selected={view.selected.includes(o.value)} onPress={() => actions.choose(o.value)} />
           </View>
         ))}
       </View>
@@ -165,7 +152,6 @@ function OptionCard({ option, selected, onPress }: { option: QuizOption; selecte
       accessibilityLabel={`${option.title}, ${option.subline}`}
       accessibilityState={{ selected }}
       style={[
-        styles.cell,
         styles.option,
         selected
           ? { backgroundColor: theme.chipOn, borderColor: theme.chipOn }
@@ -249,10 +235,9 @@ function Loading() {
       <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.loading}>
         <View style={[styles.skHeading, sk]} />
         <View style={styles.options}>
-          {[0, 1, 2].map((row) => (
-            <View key={row} style={styles.row}>
-              <View style={[styles.cell, styles.skOption, sk]} />
-              <View style={[styles.cell, styles.skOption, sk]} />
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <View key={i} style={styles.cell}>
+              <View style={[styles.skOption, sk]} />
             </View>
           ))}
         </View>
@@ -312,10 +297,11 @@ const styles = StyleSheet.create({
   hint: { marginTop: space[2] },
   picked: { flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[4], marginBottom: space[5] },
   noPicked: { height: space[5] },
-  options: { gap: space[3] },
-  row: { flexDirection: "row", gap: space[3] },
-  cell: { flex: 1 },
+  // Two columns: each cell is half wide with half the gap on each side, so a lone last card stays half wide.
+  options: { flexDirection: "row", flexWrap: "wrap", rowGap: space[3], marginHorizontal: -space[3] / 2 },
+  cell: { width: "50%", paddingHorizontal: space[3] / 2 },
   option: {
+    flexGrow: 1,
     gap: space[2],
     minHeight: 112,
     padding: space[4],

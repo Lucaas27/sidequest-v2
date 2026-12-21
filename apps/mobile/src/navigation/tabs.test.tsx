@@ -53,5 +53,5 @@ test("Details and the quiz have their own routes", async () => {
   await renderRouter(appDir, { initialUrl: "/listing/lds-ghosts-lantern-walk" });
   expect(await screen.findByRole("header", { name: "Ghosts of Old Leeds lantern walk" })).toBeTruthy();
   await renderRouter(appDir, { initialUrl: "/quiz" });
-  expect(screen.getByRole("header", { name: "Help me choose" })).toBeTruthy();
+  expect(await screen.findByRole("header", { name: "How much time have you got?" })).toBeTruthy();
 });
