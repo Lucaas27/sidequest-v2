@@ -1,9 +1,52 @@
 import { devStates, listingsForState } from "@app/shared/dev";
 import { useTheme } from "@app/ui/native";
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import * as Updates from "expo-updates";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Pieces } from "./pieces";
+import { getLatestUpdate, runningLines } from "./running-update";
 import { type ScreenPreview, setScreenPreview } from "./screen-preview";
+
+const formatDate = (date: Date) =>
+  date.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+// Which update the phone is running, and a button that gets the newest one and restarts on it.
+function Running({ color }: { color: string }) {
+  const [status, setStatus] = useState<string | null>(null);
+  const lines = runningLines(
+    {
+      enabled: Updates.isEnabled,
+      isEmbeddedLaunch: Updates.isEmbeddedLaunch,
+      updateId: Updates.updateId,
+      createdAt: Updates.createdAt,
+      channel: Updates.channel,
+      runtimeVersion: Updates.runtimeVersion,
+    },
+    formatDate,
+  );
+  return (
+    <View style={styles.running}>
+      {lines.map((line) => (
+        <Text key={line} style={{ color, paddingVertical: 2 }}>
+          {line}
+        </Text>
+      ))}
+      {Updates.isEnabled ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={async () => {
+            setStatus("Checking…");
+            setStatus(await getLatestUpdate(Updates));
+          }}
+        >
+          <Text style={{ color, paddingVertical: 12, fontWeight: "600" }}>Get latest update</Text>
+        </Pressable>
+      ) : null}
+      {status ? <Text style={{ color }}>{status}</Text> : null}
+    </View>
+  );
+}
 
 // Details states from design/details-*.html. "Full" is the lantern walk, "Empty" an id that no longer exists.
 const detailsStates = [
@@ -38,7 +81,7 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
 // The Map tab opens in the same states (design/map-*.html): fake listings, loading and error.
 const mapPreviews = explorePreviews;
 
-// Jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states. Below it, every shared phone piece.
+// Which update is running, then jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   const theme = useTheme();
@@ -51,6 +94,7 @@ export function DevScreen() {
       contentContainerStyle={{ paddingTop: 16 }}
     >
       <Text style={[styles.title, { color: theme.text }]}>Developer</Text>
+      <Running color={theme.text} />
       {explorePreviews.map(({ label, preview }) => (
         <Pressable
           key={label}
@@ -102,4 +146,5 @@ export function DevScreen() {
 const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: "700", paddingHorizontal: 16 },
   row: { paddingVertical: 12, paddingHorizontal: 16 },
+  running: { paddingVertical: 8, paddingHorizontal: 16 },
 });
