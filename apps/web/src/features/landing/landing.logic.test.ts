@@ -1,6 +1,64 @@
-import { sampleListings, sampleNow, sampleTowns } from "@app/shared";
+import { sampleListings, sampleNow, sampleTowns, ukTowns } from "@app/shared";
 import { expect, test } from "vitest";
-import { landingCards, storeLinkFromLookup, townWeekendCounts } from "./landing.logic";
+import {
+  allTownLinks,
+  landingCards,
+  storeLinkFromLookup,
+  tileTowns,
+  townLinks,
+  townTiles,
+  townWeekendCounts,
+} from "./landing.logic";
+
+test("links each town to its town page", () => {
+  expect(townLinks(ukTowns()).slice(0, 2)).toEqual([
+    { slug: "london", name: "London", href: "/whats-on/london" },
+    { slug: "manchester", name: "Manchester", href: "/whats-on/manchester" },
+  ]);
+  expect(townLinks([{ slug: "stoke-on-trent", name: "Stoke-on-Trent", lat: 53, lng: -2.2 }])[0]?.href).toBe(
+    "/whats-on/stoke-on-trent",
+  );
+});
+
+test("lists every UK town once, sorted by name", () => {
+  const links = allTownLinks(ukTowns());
+  expect(links).toHaveLength(35);
+  expect(new Set(links.map((link) => link.slug)).size).toBe(35);
+  expect(links[0]).toEqual({ slug: "aberdeen", name: "Aberdeen", href: "/whats-on/aberdeen" });
+  expect(links.at(-1)?.name).toBe("York");
+  const names = links.map((link) => link.name);
+  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, "en-GB")));
+});
+
+test("tiles the eight mockup towns from the UK towns, in the mockup's order", () => {
+  expect(tileTowns(ukTowns()).map((town) => town.slug)).toEqual([
+    "london",
+    "manchester",
+    "leeds",
+    "birmingham",
+    "glasgow",
+    "bristol",
+    "edinburgh",
+    "liverpool",
+  ]);
+});
+
+test("a tile links to its town page and gives the sample weekend count while the sample data is in use", () => {
+  const tiles = townTiles(ukTowns(), sampleListings(), sampleNow);
+  expect(tiles).toHaveLength(8);
+  expect(tiles[2]).toEqual({
+    slug: "leeds",
+    name: "Leeds",
+    href: "/whats-on/leeds",
+    text: "18 sidequests this weekend",
+  });
+});
+
+test("without sample data a tile just says what it opens", () => {
+  const tiles = townTiles(ukTowns(), null, sampleNow);
+  expect(tiles.map((tile) => tile.text)).toEqual(Array(8).fill("What’s on this weekend"));
+  expect(tiles[2]?.href).toBe("/whats-on/leeds");
+});
 
 test("counts this weekend's sample listings for each of the eight towns, in the order given", () => {
   const counts = townWeekendCounts(sampleListings(), sampleTowns(), sampleNow);
