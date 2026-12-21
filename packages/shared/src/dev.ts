@@ -20,7 +20,7 @@ export function itemsForState(state: DevState): SampleItem[] {
   return fakeItems(stateCounts[state]);
 }
 
-const fakeMoods: Mood[] = ["chilled", "lively", "outdoorsy", "somethingNew", "familyFun", "cultured"];
+const fakeMoods: Mood[] = ["chilled", "lively", "outdoorsy", "somethingNew", "familyFun", "cultured", "foodDrink"];
 const fakeLabels: ListingLabel[][] = [["free", "family"], ["adultsOnly"], ["accessible"], []];
 
 // Deterministic fake listings around central Leeds, spread over the sample week (Fri 18 to Thu 24 December 2026).

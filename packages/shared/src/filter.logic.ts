@@ -91,6 +91,7 @@ export const moodNames: Record<Mood, string> = {
   somethingNew: "Something new",
   familyFun: "Family fun",
   cultured: "Cultured",
+  foodDrink: "Food & drink",
 };
 
 function moodText(moods: readonly Mood[]): string {

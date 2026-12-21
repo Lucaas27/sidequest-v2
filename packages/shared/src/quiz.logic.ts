@@ -21,7 +21,8 @@ export type QuizIcon =
   | "gift"
   | "coins"
   | "wallet"
-  | "banknote";
+  | "banknote"
+  | "utensils";
 export type QuizOption = { value: string; title: string; subline: string; icon: QuizIcon };
 export type QuizQuestion = { key: QuizKey; title: string; hint: string; multi: boolean; options: QuizOption[] };
 
@@ -45,6 +46,7 @@ const moodOptions: Record<Mood, Omit<QuizOption, "value" | "title">> = {
   somethingNew: { subline: "A class, a tour, a first time", icon: "tag" },
   familyFun: { subline: "Sidequests the kids will love too", icon: "user" },
   cultured: { subline: "Theatre, galleries, talks", icon: "compass" },
+  foodDrink: { subline: "Street food, tastings, a good meal", icon: "utensils" },
 };
 
 const budgetOptions: Record<BudgetChoice, Omit<QuizOption, "value" | "title">> = {

@@ -97,8 +97,28 @@ describe("sampleListings", () => {
   });
 
   it("covers every mood", () => {
-    for (const mood of ["chilled", "lively", "outdoorsy", "somethingNew", "familyFun", "cultured"] as const) {
+    for (const mood of [
+      "chilled",
+      "lively",
+      "outdoorsy",
+      "somethingNew",
+      "familyFun",
+      "cultured",
+      "foodDrink",
+    ] as const) {
       expect(listings.filter((l) => l.moods.includes(mood)).length, mood).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("tags the street food, cocktail and night market listings as Food & drink", () => {
+    for (const title of [
+      "Riverside street food weekend",
+      "Leeds street food tasting tour",
+      "Christmas cocktail masterclass",
+      "Christmas Night Market and Live Folk",
+    ]) {
+      const listing = listings.find((l) => l.title === title);
+      expect(listing?.moods, title).toContain("foodDrink");
     }
   });
 
