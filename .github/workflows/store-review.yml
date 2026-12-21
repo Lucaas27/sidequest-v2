@@ -118,7 +118,7 @@ jobs:
           APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
-          BUNDLE_ID: "app.lucaas27.sidequestv2"
+          BUNDLE_ID: "co.uk.sidequest"
           AFTER: ${{ inputs.after }}
         run: |
           export ASC_KEY_FILE="$RUNNER_TEMP/asc-key.p8"
@@ -232,7 +232,7 @@ jobs:
           APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
-          BUNDLE_ID: "app.lucaas27.sidequestv2"
+          BUNDLE_ID: "co.uk.sidequest"
           VERSION: ${{ steps.build.outputs.version }}
           SUBMIT_SENT: ${{ steps.send.outputs.submit_sent }}
           SEND_OUTCOME: ${{ steps.send.outcome }}
@@ -263,7 +263,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ASC_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          BUNDLE_ID: "app.lucaas27.sidequestv2"
+          BUNDLE_ID: "co.uk.sidequest"
           VERSION: ${{ inputs.version }}
         run: |
           export ASC_KEY_FILE="$RUNNER_TEMP/asc-key.p8"

@@ -899,7 +899,7 @@ const store = docs["store-review"];
 const storeSteps = [...steps(store)];
 // The factory fills this in; a long owner or name must not make the formatter fail in the rendered repository.
 // biome-ignore format: a long name must stay on one line
-const bundleId = "app.lucaas27.sidequestv2";
+const bundleId = "co.uk.sidequest";
 const storeStep = (id) => store.jobs.review.steps.find((s) => s.id === id);
 
 test("store-review.yml starts by hand only, shares the production group and never cancels a run", () => {

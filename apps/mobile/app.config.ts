@@ -11,7 +11,7 @@ const staging = variant === "staging";
 // biome-ignore format: a long name must stay on one line
 const displayName = "Sidequest";
 // biome-ignore format: a long name must stay on one line
-const bundleId = "app.lucaas27.sidequestv2";
+const bundleId = "co.uk.sidequest";
 // biome-ignore format: a long name must stay on one line
 const slug = "sidequest-v2";
 // The Expo project the factory created, and the Expo account it belongs to. Until there is one the ID is a placeholder
