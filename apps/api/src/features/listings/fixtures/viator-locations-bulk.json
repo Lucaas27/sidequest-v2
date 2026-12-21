@@ -1,0 +1,40 @@
+{
+  "locations": [
+    {
+      "provider": "GOOGLE",
+      "reference": "LOC-o0AXGEKPN4wJ9sIG0RAn5Cb1JrpqMigQI83OMbeoRnT+OqmvCFUq/nFHMaD83a7y",
+      "providerReference": "ChIJ6ylp8cQEdkgREYIq0VwLZjU"
+    },
+    {
+      "provider": "TRIPADVISOR",
+      "reference": "LOC-6eKJ+or5y8o99Qw0C8xWyG87C14Jnli8pb0nsfNvgh8=",
+      "name": "Tower of London",
+      "address": {
+        "administrativeArea": "London",
+        "country": "United Kingdom",
+        "countryCode": "GB",
+        "postcode": "EC3N 4AB"
+      },
+      "center": {
+        "latitude": 51.508026,
+        "longitude": -0.076073
+      }
+    },
+    {
+      "provider": "TRIPADVISOR",
+      "reference": "LOC-6eKJ+or5y8o99Qw0C8xWyBJRsoFDudgFXByTTbhdV0U=",
+      "name": "Frameless",
+      "address": {
+        "street": "6 Marble Arch",
+        "administrativeArea": "London",
+        "country": "United Kingdom",
+        "countryCode": "GB",
+        "postcode": "W1H 7AP"
+      },
+      "center": {
+        "latitude": 51.513638,
+        "longitude": -0.160473
+      }
+    }
+  ]
+}

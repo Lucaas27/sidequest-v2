@@ -20,3 +20,4 @@ export * from "./sections.logic.ts";
 export * from "./skiddle.ts";
 export * from "./towns.ts";
 export * from "./uk-time.logic.ts";
+export * from "./viator.ts";
