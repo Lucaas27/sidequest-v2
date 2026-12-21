@@ -119,11 +119,14 @@ test("Sign in or join free opens a short sheet saying accounts are coming soon",
   expect(screen.queryByTestId("sheet")).toBeNull();
 });
 
-test("How Sidequest makes money explains the fee, and Privacy and Help open the API's pages", async () => {
+test("Is Sidequest free? explains the fee, and Privacy and Help open the API's pages", async () => {
   const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
   await openProfile();
-  await fireEvent.press(screen.getByRole("button", { name: "How Sidequest makes money" }));
+  expect(screen.queryByText("How Sidequest makes money")).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "Is Sidequest free?" }));
   const sheet = within(screen.getByTestId("sheet"));
+  expect(sheet.getByRole("header", { name: "Is Sidequest free?" })).toBeTruthy();
+  expect(screen.queryByText("How Sidequest makes money")).toBeNull();
   expect(sheet.getByText(/may pay us a small fee/)).toBeTruthy();
   expect(sheet.getByText(/Your price stays the same/)).toBeTruthy();
   await fireEvent.press(sheet.getByRole("button", { name: "OK" }));
