@@ -28,3 +28,20 @@ test("jump-to-state shows the store buttons as links once the app is in the stor
   expect(screen.getByRole("link", { name: "Download on the App Store" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Get it on Google Play" })).toBeTruthy();
 });
+
+test("jump-to-state shows the Leeds town page full, empty and with an error", () => {
+  render(<DevPage mode="staging" />);
+  fireEvent.click(screen.getByText("Town page: full"));
+  expect(screen.getByRole("heading", { level: 1, name: "What's on in Leeds this weekend" })).toBeTruthy();
+  expect(screen.getByText("Saturday 19 and Sunday 20 December")).toBeTruthy();
+  expect(screen.getAllByRole("article").length).toBeGreaterThan(3);
+  expect(screen.getByText("Fake listing 2")).toBeTruthy();
+  fireEvent.click(screen.getByText("Town page: empty"));
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+  expect(screen.getByText("Nothing listed for this weekend yet. The app shows what is on every day.")).toBeTruthy();
+  fireEvent.click(screen.getByText("Town page: error"));
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+  expect(screen.getByText("We could not load this weekend's listings. Please try again soon.")).toBeTruthy();
+  fireEvent.click(screen.getByText("Front page: few"));
+  expect(screen.getByRole("heading", { level: 1, name: "Go off script." })).toBeTruthy();
+});
