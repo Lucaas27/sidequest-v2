@@ -1,11 +1,59 @@
 import {
+  type LatLng,
   Listing,
   type ListingLabel,
   type Mood,
+  nearestTown,
+  type Town,
   type UkDateTime,
+  ukTowns,
   type ViatorLocation,
   type ViatorProduct,
 } from "@app/shared";
+
+// Viator destination id for each town in ukTowns (ids from GET /destinations, checked 2026-12-21).
+// A town Viator has no destination for uses a close-by one; Hull and Stoke-on-Trent have none near.
+export const viatorDestinations: Record<string, string> = {
+  london: "737",
+  manchester: "4056",
+  leeds: "26342",
+  birmingham: "22776",
+  glasgow: "740",
+  bristol: "4293",
+  edinburgh: "739",
+  liverpool: "940",
+  sheffield: "32777",
+  cardiff: "5158",
+  belfast: "738",
+  newcastle: "23189", // Newcastle-upon-Tyne
+  nottingham: "32685",
+  leicester: "25957",
+  coventry: "23891",
+  bradford: "26342", // Leeds
+  wolverhampton: "22776", // Birmingham
+  plymouth: "4332",
+  southampton: "22563",
+  portsmouth: "22390",
+  reading: "22321", // Windsor & Eton
+  derby: "32685", // Nottingham
+  brighton: "24027",
+  aberdeen: "26304",
+  swansea: "22135",
+  "milton-keynes": "50656",
+  sunderland: "23189", // Newcastle-upon-Tyne
+  norwich: "25031",
+  york: "5446",
+  oxford: "5537",
+  cambridge: "22327",
+  exeter: "28613", // Devon, centred on Exeter
+  dundee: "33093",
+};
+
+// The Viator destination to search for a point: the one for its nearest town, or null when that town has none.
+export function viatorDestinationFor(point: LatLng, towns: readonly Town[] = ukTowns()): string | null {
+  const town = nearestTown(point, towns);
+  return (town && viatorDestinations[town.slug]) ?? null;
+}
 
 // Viator tag ids (from GET /products/tags) and what they mean for Sidequest.
 // A product is outdoor, has a mood or carries a label when any of its tags is listed here.

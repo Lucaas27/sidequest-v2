@@ -47,6 +47,10 @@ export const ViatorProduct = z.object({
 });
 export type ViatorProduct = z.infer<typeof ViatorProduct>;
 
+// The parts of GET /products/{code} that the search reply lacks: the pricing type and the start points.
+export const ViatorProductDetails = ViatorProduct.pick({ productCode: true, pricingInfo: true, logistics: true });
+export type ViatorProductDetails = z.infer<typeof ViatorProductDetails>;
+
 export const ViatorProductsReply = z.object({
   products: z.array(ViatorProduct).default([]),
   totalCount: z.number().optional(),

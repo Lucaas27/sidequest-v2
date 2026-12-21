@@ -1,8 +1,8 @@
-import { Listing, priceText, ViatorLocation, ViatorLocationsReply, ViatorProductsReply } from "@app/shared";
+import { Listing, priceText, ukTowns, ViatorLocation, ViatorLocationsReply, ViatorProductsReply } from "@app/shared";
 import { describe, expect, it } from "vitest";
 import locationsJson from "./fixtures/viator-locations-bulk.json";
 import productsJson from "./fixtures/viator-products-search.json";
-import { viatorToListing } from "./viator.logic.ts";
+import { viatorDestinationFor, viatorDestinations, viatorToListing } from "./viator.logic.ts";
 
 // Recorded from Viator's test service (London, prices in GBP). The products' pricingInfo and logistics
 // come from the product details reply for the same product code.
@@ -114,5 +114,27 @@ describe("viatorToListing", () => {
     const walk = product("265520P3");
     const l = viatorToListing({ ...walk, pricingInfo: { type: "UNIT_PRICED" } }, parliamentSquare, { now });
     expect(l?.priceNote).toBeNull();
+  });
+});
+
+describe("viatorDestinationFor", () => {
+  it("picks the Viator destination of the nearest town", () => {
+    expect(viatorDestinationFor({ lat: 53.7997, lng: -1.5492 })).toBe("26342"); // Leeds
+    expect(viatorDestinationFor({ lat: 51.5, lng: -0.12 })).toBe("737"); // London
+    expect(viatorDestinationFor({ lat: 55.95, lng: -3.19 })).toBe("739"); // Edinburgh
+  });
+
+  it("uses a close-by destination for a town Viator has none for", () => {
+    expect(viatorDestinationFor({ lat: 53.795, lng: -1.7594 })).toBe("26342"); // Bradford uses Leeds
+    expect(viatorDestinationFor({ lat: 52.587, lng: -2.1288 })).toBe("22776"); // Wolverhampton uses Birmingham
+  });
+
+  it("gives null when the nearest town has no destination at all", () => {
+    expect(viatorDestinationFor({ lat: 53.7676, lng: -0.3274 })).toBeNull(); // Hull
+  });
+
+  it("only names towns that are in ukTowns", () => {
+    const slugs = ukTowns().map((t) => t.slug);
+    for (const slug of Object.keys(viatorDestinations)) expect(slugs).toContain(slug);
   });
 });
