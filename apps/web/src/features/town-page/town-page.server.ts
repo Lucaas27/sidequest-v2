@@ -61,7 +61,7 @@ export async function handleTownPage(
   const slug = slugFromPath(new URL(request.url).pathname);
   const town = slug === null ? null : townFromSlug(slug, ukTowns());
   if (!town) {
-    const page = createElement(PageDocument, { title: "Town not found", children: createElement(TownNotFound) });
+    const page = createElement(PageDocument, { title: "Town not found" }, createElement(TownNotFound));
     return htmlResponse(page, 404, "public, max-age=3600");
   }
 
@@ -73,11 +73,11 @@ export async function handleTownPage(
   const cards = reply ? townPageListings(reply.listings, town, now) : [];
   const state = townPageState(reply?.sources ?? null, cards.length);
   const text = townPageText(town, now);
-  const page = createElement(PageDocument, {
-    title: text.title,
-    description: text.description,
-    children: createElement(TownPage, { town, cards, text, links: storeLinks, state }),
-  });
+  const page = createElement(
+    PageDocument,
+    { title: text.title, description: text.description },
+    createElement(TownPage, { town, cards, text, links: storeLinks, state }),
+  );
   if (state === "error") return htmlResponse(page, 503, "no-store");
   if (!reply || !keepTownPage(reply.sources)) return htmlResponse(page, 200, "no-store");
   const response = htmlResponse(page, 200, "public, max-age=3600");

@@ -9,7 +9,7 @@ export function PageDocument({
 }: {
   title: string;
   description?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <html lang="en-GB">
