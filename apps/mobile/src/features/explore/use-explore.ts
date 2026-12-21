@@ -12,6 +12,7 @@ import {
   filterChoices,
   filterSummary,
   freePicksLeft,
+  hasFiltersOn,
   type Listing,
   measureFrom,
   nearestTown,
@@ -68,7 +69,15 @@ export type ExploreView = {
   // The developer preview being shown, or null for real data.
   preview: string | null;
   townSheet: { open: boolean; towns: TownChoice[]; useLocation: boolean; note: string };
-  filterSheet: { open: boolean; title: string; groups: FilterGroup[]; doneLabel: string };
+  filterSheet: {
+    open: boolean;
+    title: string;
+    groups: FilterGroup[];
+    doneLabel: string;
+    // True for 'All filters', false for one pill's sheet.
+    all: boolean;
+    canClear: boolean;
+  };
 };
 
 // Which sheet is open over Explore: none, the towns, or the filters (one pill's group, or all of them).
@@ -184,7 +193,9 @@ function filterSheetView(sheet: OpenSheet, filters: Filters, count: number): Exp
   return {
     open: sheet.kind === "filters",
     title: only ? (groups[0]?.title ?? "") : "All filters",
+    all: only === null,
     groups,
     doneLabel: showCountText(count),
+    canClear: hasFiltersOn(filters),
   };
 }

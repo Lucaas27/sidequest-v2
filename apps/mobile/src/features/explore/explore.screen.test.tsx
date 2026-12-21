@@ -187,6 +187,39 @@ test("All filters shows time, budget, mood and distance, and moods can be severa
   expect(pill("Chilled, Lively").props.accessibilityState).toMatchObject({ selected: true });
 });
 
+test("Clear all in the All filters sheet unselects every choice, keeps the sheet open and shows more results", async () => {
+  await openExplore();
+  await fireEvent.press(pill("All filters"));
+  let sheet = within(screen.getByTestId("sheet"));
+  // Nothing is on yet, so there is nothing to clear.
+  expect(sheet.queryByRole("button", { name: "Clear all" })).toBeNull();
+  await fireEvent.press(sheet.getByRole("button", { name: "Chilled" }));
+  await fireEvent.press(sheet.getByRole("button", { name: "Under £20" }));
+  sheet = within(screen.getByTestId("sheet"));
+  const narrowed = sheet.getByRole("button", { name: /^Show \d+ sidequests?$/ }).props.accessibilityLabel as string;
+
+  await fireEvent.press(sheet.getByRole("button", { name: "Clear all" }));
+  sheet = within(screen.getByTestId("sheet"));
+  expect(sheet.getByRole("header", { name: "All filters" })).toBeTruthy();
+  for (const name of ["Any time", "Any budget", "Any distance"]) {
+    expect(sheet.getByRole("button", { name }).props.accessibilityState).toMatchObject({ selected: true });
+  }
+  for (const name of ["Chilled", "Under £20"]) {
+    expect(sheet.getByRole("button", { name }).props.accessibilityState).toMatchObject({ selected: false });
+  }
+  expect(sheet.queryByRole("button", { name: "Clear all" })).toBeNull();
+  const count = (label: string) => Number(label.match(/\d+/)?.[0]);
+  expect(sheet.getByRole("button", { name: "Show 7 sidequests" })).toBeTruthy();
+  expect(count(narrowed)).toBeLessThan(7);
+});
+
+test("a single filter pill's sheet has no Clear all link", async () => {
+  await openExplore();
+  await choose("Any budget", "Free");
+  await fireEvent.press(pill("Free"));
+  expect(within(screen.getByTestId("sheet")).queryByRole("button", { name: "Clear all" })).toBeNull();
+});
+
 test("Clear filters on an empty Explore brings results back on the same day and keeps family picks first", async () => {
   // Family picks first is on in Profile, and a whole free day leaves nothing tonight.
   const start = setFamilyFirst(defaultPhoneState(), true);
