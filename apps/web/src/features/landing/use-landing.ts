@@ -1,14 +1,14 @@
-import { type Listing, sampleListings, sampleNow, sampleTowns } from "@app/shared";
+import { type Listing, sampleListings, sampleNow, sampleTowns, ukTowns } from "@app/shared";
 import { useMemo } from "react";
 import type { StoreLinks } from "../../site/site.logic";
-import { landingCards, townWeekendCounts } from "./landing.logic";
+import { allTownLinks, landingCards, townTiles } from "./landing.logic";
 import { landingCss } from "./landing.styles";
 import { useStoreLink } from "./use-store-link";
 
 const sample = sampleListings();
 
 // Data on the page first: the sample listings at the sample "now", no listings server. The dev page passes fake
-// listings instead.
+// listings instead, or null for none, which leaves the town tiles without counts.
 export function useLanding({
   listings = sample,
   bundleId,
@@ -16,7 +16,7 @@ export function useLanding({
   country,
   fetcher,
 }: {
-  listings?: Listing[];
+  listings?: Listing[] | null;
   bundleId: string;
   links: StoreLinks;
   country: string;
@@ -24,10 +24,11 @@ export function useLanding({
 }) {
   const appStore = useStoreLink(bundleId, links.appStore, country, fetcher);
   const page = useMemo(() => {
-    const towns = sampleTowns();
+    const towns = ukTowns();
     return {
-      cards: landingCards(listings, towns, sampleNow),
-      towns: townWeekendCounts(listings, towns, sampleNow),
+      cards: landingCards(listings ?? [], sampleTowns(), sampleNow),
+      towns: townTiles(towns, listings, sampleNow),
+      allTowns: allTownLinks(towns),
       css: landingCss(),
     };
   }, [listings]);

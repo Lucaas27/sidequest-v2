@@ -22,6 +22,35 @@ export function townWeekendCounts(
   });
 }
 
+export type TownLink = { slug: string; name: string; href: string };
+
+// A link to each town's page, in the order the towns are given.
+export function townLinks(towns: readonly Town[]): TownLink[] {
+  return towns.map(({ slug, name }) => ({ slug, name, href: `/whats-on/${slug}` }));
+}
+
+// The 'All towns' list: a link to every town, sorted by name.
+export function allTownLinks(towns: readonly Town[]): TownLink[] {
+  return townLinks(towns).sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
+}
+
+// The eight towns the approved mockup tiles, in its order.
+const tileSlugs = ["london", "manchester", "leeds", "birmingham", "glasgow", "bristol", "edinburgh", "liverpool"];
+
+export function tileTowns(towns: readonly Town[]): Town[] {
+  return tileSlugs.flatMap((slug) => towns.filter((town) => town.slug === slug));
+}
+
+export type TownTile = TownLink & { text: string };
+
+// The 'What's on near you' tiles. With sample listings (the goal-1 front page) each tile gives its sample weekend
+// count; with none (null) it just says what it opens.
+export function townTiles(towns: readonly Town[], listings: readonly Listing[] | null, now: Date | string): TownTile[] {
+  const tiles = tileTowns(towns);
+  const texts = listings ? townWeekendCounts(listings, tiles, now).map((count) => count.text) : [];
+  return townLinks(tiles).map((link, index) => ({ ...link, text: texts[index] ?? "What’s on this weekend" }));
+}
+
 export type LandingCard = SiteCard;
 
 // The three listings the approved mockup shows, all in Leeds, the town the sample data is set in.

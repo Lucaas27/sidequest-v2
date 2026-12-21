@@ -47,16 +47,60 @@ test("links to Google Play once a link is set", async () => {
   await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
 });
 
-test("shows eight town tiles with their weekend counts from the sample data, as plain tiles", async () => {
+test("shows the eight mockup towns as tiles that open their town pages, with the sample weekend counts", async () => {
   const fetcher = notLive();
   render(<LandingScreen name="Sidequest" bundleId="com.example.sample" links={none} fetcher={fetcher} />);
-  const towns = screen.getByRole("region", { name: "What’s on near you" });
-  const tiles = within(towns).getAllByRole("listitem");
+  const [towns] = within(screen.getByRole("region", { name: "What’s on near you" })).getAllByRole("list");
+  if (!towns) throw new Error("no town tiles");
+  const tiles = within(towns).getAllByRole("link");
   expect(tiles).toHaveLength(8);
-  expect(within(towns).getByText("Leeds")).toBeTruthy();
-  expect(within(towns).getByText("18 sidequests this weekend")).toBeTruthy();
-  expect(within(towns).getByText("London")).toBeTruthy();
-  expect(within(towns).queryAllByRole("link")).toHaveLength(0);
+  expect(tiles.map((tile) => tile.textContent)).toEqual([
+    "London1 sidequest this weekend",
+    expect.stringMatching(/^Manchester/),
+    "Leeds18 sidequests this weekend",
+    expect.stringMatching(/^Birmingham/),
+    expect.stringMatching(/^Glasgow/),
+    expect.stringMatching(/^Bristol/),
+    expect.stringMatching(/^Edinburgh/),
+    expect.stringMatching(/^Liverpool/),
+  ]);
+  expect(
+    within(towns)
+      .getByRole("link", { name: /^Leeds/ })
+      .getAttribute("href"),
+  ).toBe("/whats-on/leeds");
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
+});
+
+test("links to every UK town under the tiles, sorted by name", async () => {
+  const fetcher = notLive();
+  render(<LandingScreen name="Sidequest" bundleId="com.example.sample" links={none} fetcher={fetcher} />);
+  const all = screen.getByRole("navigation", { name: "All towns" });
+  const links = within(all).getAllByRole("link");
+  expect(links).toHaveLength(35);
+  expect(links[0]?.textContent).toBe("Aberdeen");
+  expect(links.at(-1)?.textContent).toBe("York");
+  expect(within(all).getByRole("link", { name: "Stoke-on-Trent" }).getAttribute("href")).toBe(
+    "/whats-on/stoke-on-trent",
+  );
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
+});
+
+test("without sample data the tiles say what's on this weekend, with no counts", async () => {
+  const fetcher = notLive();
+  render(
+    <LandingScreen name="Sidequest" bundleId="com.example.sample" links={none} listings={null} fetcher={fetcher} />,
+  );
+  const [towns] = within(screen.getByRole("region", { name: "What’s on near you" })).getAllByRole("list");
+  if (!towns) throw new Error("no town tiles");
+  expect(within(towns).getAllByText("What’s on this weekend")).toHaveLength(8);
+  expect(within(towns).queryByText(/sidequests? this weekend/)).toBeNull();
+  expect(
+    within(towns)
+      .getByRole("link", { name: /^Leeds/ })
+      .getAttribute("href"),
+  ).toBe("/whats-on/leeds");
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
   await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
 });
 

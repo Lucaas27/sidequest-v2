@@ -22,6 +22,13 @@ test("jump-to-state shows the front page with fake listings", () => {
   expect(screen.getAllByText("0 sidequests this weekend")).toHaveLength(8);
 });
 
+test("jump-to-state shows the front page with no sample data, so the tiles have no counts", () => {
+  render(<DevPage mode="staging" />);
+  fireEvent.click(screen.getByText("Front page: no sample data"));
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+  expect(screen.getAllByText("What’s on this weekend")).toHaveLength(8);
+});
+
 test("jump-to-state shows the store buttons as links once the app is in the stores", () => {
   render(<DevPage mode="staging" />);
   fireEvent.click(screen.getByText("Front page: in stores"));
