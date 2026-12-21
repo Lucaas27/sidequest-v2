@@ -1,6 +1,8 @@
 import { Filters } from "./filters.ts";
 import { inUk } from "./format.logic.ts";
+import type { LatLng, Town } from "./listing.ts";
 import { defaultPhoneState, PhoneState } from "./phone-state.ts";
+import { nearestTown } from "./place.logic.ts";
 
 // Reads the stored text back. Anything missing, unreadable or the wrong shape gives a fresh start.
 export function parsePhoneState(raw: string | null): PhoneState {
@@ -59,4 +61,15 @@ export function setFamilyFirst(state: PhoneState, on: boolean): PhoneState {
 // The Weekly email switch on Profile.
 export function setWeeklyEmail(state: PhoneState, on: boolean): PhoneState {
   return { ...state, weeklyEmail: on };
+}
+
+// A town picked on Explore or Profile. It stays picked, even when location is on.
+export function pickTown(state: PhoneState, slug: string): PhoneState {
+  return { ...state, townSlug: slug, townPicked: true };
+}
+
+// With real listings, the town to show: the picked one, else the one nearest the phone, else London.
+export function shownTownSlug(state: PhoneState, phone: LatLng | null, towns: readonly Town[]): string {
+  if (state.townPicked) return state.townSlug;
+  return (phone && nearestTown(phone, towns)?.slug) || "london";
 }

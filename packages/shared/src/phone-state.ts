@@ -6,6 +6,8 @@ import { Mood } from "./listing.ts";
 // preferences. Missing fields are filled from the defaults, so an older stored copy still reads.
 export const PhoneState = z.object({
   townSlug: z.string().min(1).default("leeds"),
+  // True once the person picks a town. Until then, real listings follow the phone (or London), not townSlug.
+  townPicked: z.boolean().default(false),
   useLocation: z.boolean().default(false),
   filters: Filters.default(() => ({ ...defaultFilters, moods: [] })),
   savedIds: z
