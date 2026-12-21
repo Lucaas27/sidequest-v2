@@ -47,6 +47,7 @@ export function createApp(env: Cloudflare.Env, options: AppOptions = {}) {
       listingsRoute({
         key: env.SKIDDLE_API_KEY,
         affiliateTag: env.SKIDDLE_AFFILIATE_TAG ?? "",
+        viator: { key: env.VIATOR_API_KEY, baseUrl: env.VIATOR_BASE_URL ?? "https://api.viator.com/partner" },
         fetch: outsideFetch,
         // The browser types also loaded here do not know Cloudflare's default cache.
         cache: (caches as unknown as { default: Cache }).default,

@@ -1,4 +1,5 @@
 import {
+  type Listing,
   type ListingsQuery,
   ListingsReply,
   listingsQueryFrom,
@@ -8,14 +9,17 @@ import {
 } from "@app/shared";
 import { Hono } from "hono";
 import { fetchSkiddle } from "./skiddle.ts";
+import { fetchViator } from "./viator.ts";
 import { addForecasts } from "./weather.ts";
 
-// GET /listings?lat&lng&km: real events near a point. Provider keys stay on the server.
+// GET /listings?lat&lng&km: real Skiddle events and Viator experiences near a point. Provider keys stay on the server.
 
 export type ListingsRouteOptions = {
   // Skiddle access key. Without it Skiddle is 'off' and gives nothing.
   key: string | undefined;
   affiliateTag: string;
+  // Viator access key and address. Without a key (or without these options) Viator is 'off'.
+  viator?: { key: string | undefined; baseUrl: string };
   fetch: typeof globalThis.fetch;
   cache: Cache;
   now: () => Date;
@@ -29,15 +33,17 @@ function cacheKey(query: ListingsQuery): string {
   return `https://listings.cache/v1?lat=${query.lat.toFixed(2)}&lng=${query.lng.toFixed(2)}&km=${query.km}`;
 }
 
-async function skiddleListings(query: ListingsQuery, options: ListingsRouteOptions, now: Date) {
-  if (!options.key) return { state: "off" as SourceState, listings: [] };
+type SourceResult = { state: SourceState; listings: Listing[] };
+
+// One provider's listings. A missing key is 'off'; any problem is 'failed' and never stops the other provider.
+async function fromSource(name: string, key: string | undefined, ask: (key: string) => Promise<Listing[]>) {
+  if (!key) return { state: "off", listings: [] } satisfies SourceResult;
   try {
-    const listings = await fetchSkiddle(query, { ...options, key: options.key, now });
-    return { state: "ok" as SourceState, listings };
+    return { state: "ok", listings: await ask(key) } satisfies SourceResult;
   } catch (err) {
     // Expected now and then, so a warning, not an error line.
-    console.warn("Skiddle search failed:", err instanceof Error ? err.message : "unknown");
-    return { state: "failed" as SourceState, listings: [] };
+    console.warn(`${name} search failed:`, err instanceof Error ? err.message : "unknown");
+    return { state: "failed", listings: [] } satisfies SourceResult;
   }
 }
 
@@ -52,18 +58,26 @@ export function listingsRoute(options: ListingsRouteOptions) {
     if (saved) return saved;
 
     const now = options.now();
-    const skiddle = await skiddleListings(query, options, now);
+    const viator = options.viator;
+    const [skiddle, tours] = await Promise.all([
+      fromSource("Skiddle", options.key, (k) => fetchSkiddle(query, { ...options, key: k, now })),
+      fromSource("Viator", viator?.key, (k) =>
+        fetchViator(query, { key: k, baseUrl: viator?.baseUrl ?? "", fetch: options.fetch, now }),
+      ),
+    ]);
     // After the providers: a weather failure only leaves listings without a forecast.
-    const weather = await addForecasts(skiddle.listings, { fetch: options.fetch, now });
+    const weather = await addForecasts([...skiddle.listings, ...tours.listings], { fetch: options.fetch, now });
     const reply = ListingsReply.parse({
       listings: sortListings(weather.listings, query),
       fetchedAt: toUkDateTime(now),
-      sources: { skiddle: skiddle.state, viator: "off" },
+      sources: { skiddle: skiddle.state, viator: tours.state },
     });
 
     const res = Response.json(reply, { headers: { "cache-control": `public, max-age=${keepSeconds}` } });
     // A failed source or forecast is not kept, so the next call tries again.
-    if (skiddle.state !== "failed" && !weather.failed) await options.cache.put(key, res.clone());
+    if (skiddle.state !== "failed" && tours.state !== "failed" && !weather.failed) {
+      await options.cache.put(key, res.clone());
+    }
     return res;
   });
 }
