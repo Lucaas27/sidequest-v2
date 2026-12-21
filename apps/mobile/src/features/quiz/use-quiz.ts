@@ -62,7 +62,7 @@ const clampStep = (step: number) => Math.min(Math.max(Math.trunc(step) || 0, 0),
 export function useQuiz(devState: QuizDevState | null = null, startStep = 0): { view: QuizView; actions: QuizActions } {
   const router = useRouter();
   const { state, ready, update } = usePhoneState();
-  const { listings: allListings, towns, now, status: listingsStatus, refresh } = useListings();
+  const { listings: allListings, towns, town, now, status: listingsStatus, refresh } = useListings();
   const preview = useScreenPreview();
   const location = useMyLocation();
   const [step, setStep] = useState(clampStep(startStep));
@@ -75,7 +75,6 @@ export function useQuiz(devState: QuizDevState | null = null, startStep = 0): { 
 
   const answers = picked ?? answersFrom(state.filters);
   // The same listings and measuring point as Explore, so the count matches what Explore then shows.
-  const town = towns.find((t) => t.slug === state.townSlug) ?? towns.find((t) => t.slug === "leeds") ?? towns[0];
   const listings: Listing[] = useMemo(() => {
     if (preview?.kind === "listings") return preview.listings;
     return allListings.filter((l) => nearestTown(l, towns)?.slug === town?.slug);

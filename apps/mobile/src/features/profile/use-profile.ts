@@ -5,6 +5,7 @@ import {
   type FilterOption,
   filterChoices,
   filterSummary,
+  pickTown,
   reminderChoices,
   setFamilyFirst,
   setFilters,
@@ -71,10 +72,9 @@ export type ProfileActions = {
 
 export function useProfile(): { view: ProfileView; actions: ProfileActions } {
   const { state, update } = usePhoneState();
-  const { towns } = useListings();
+  const { towns, town } = useListings();
   const location = useMyLocation();
   const [sheet, setSheet] = useState<OpenSheet>({ kind: "none" });
-  const town = towns.find((t) => t.slug === state.townSlug) ?? towns.find((t) => t.slug === "leeds") ?? towns[0];
   const summary = filterSummary(state.filters);
   const links = aboutLinks(process.env.EXPO_PUBLIC_API_URL);
   const filterGroup = sheet.kind === "filter" ? filterChoices(state.filters).find((g) => g.key === sheet.key) : null;
@@ -121,7 +121,7 @@ export function useProfile(): { view: ProfileView; actions: ProfileActions } {
     openSignIn: () => setSheet({ kind: "accounts" }),
     openTowns: () => setSheet({ kind: "town" }),
     pickTown: (slug) => {
-      update((s) => ({ ...s, townSlug: slug }));
+      update((s) => pickTown(s, slug));
       close();
     },
     setUseLocation: location.setUseLocation,

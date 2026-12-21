@@ -338,10 +338,11 @@ describe("with a server address", () => {
     delete process.env.EXPO_PUBLIC_API_URL;
   });
 
-  test("shows the loading cards while the first listings are on their way", async () => {
+  test("a new phone with location off starts in London, with loading cards while the first listings are on their way", async () => {
     fetchSpy.mockImplementation(() => new Promise(() => {}));
     await renderRouter(appDir, { initialUrl: "/" });
-    expect(await screen.findByText("Finding sidequests near Leeds…")).toBeTruthy();
+    expect(await screen.findByText("Finding sidequests near London…")).toBeTruthy();
+    expect(screen.getByLabelText("Change town, now London")).toBeTruthy();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 

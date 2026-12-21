@@ -125,7 +125,7 @@ test("with a server, a saved listing stays in Saved and opens after changing tow
     fetchedAt: "2026-12-21T12:00:00+00:00",
     sources: { skiddle: "ok", viator: "ok" },
   });
-  // Leeds holds the jazz night; Manchester's reply does not.
+  // A phone with no town picked starts in London, whose reply holds the jazz night; Manchester's reply does not.
   jest.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const body = String(input).includes("lat=53.48") ? reply([]) : reply([undated]);
     return { ok: true, status: 200, json: async () => body } as Response;
@@ -135,7 +135,7 @@ test("with a server, a saved listing stays in Saved and opens after changing tow
     await fireEvent.press(await screen.findByRole("button", { name: "Save" }));
 
     await act(() => router.navigate("/profile"));
-    await fireEvent.press(await screen.findByRole("button", { name: "Town, Leeds" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Town, London" }));
     await fireEvent.press(within(screen.getByTestId("sheet")).getByRole("button", { name: "Manchester" }));
     await act(() => router.navigate("/saved"));
     expect(await screen.findByText("Late jazz at the Cellar Room")).toBeTruthy();
