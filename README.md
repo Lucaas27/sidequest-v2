@@ -75,6 +75,19 @@ unless `APP_VARIANT` is `staging` or `development`, and `devEnabled()` is off by
 The bundle ID has letters and digits only in each dot-separated part, so it is valid on iOS and Android. The Cloudflare
 and Expo tokens come from the factory's shared secrets; the App Store Connect key is optional until a phone build is wanted.
 
+## Keys for real listings
+
+The staging server shows real events and experiences only once the owner adds these repository secrets (GitHub,
+Settings, Secrets and variables, Actions). Then run `setup-staging.yml` again by hand so it copies them to the staging
+Worker. Each one is optional: without it that source stays off and nothing fails.
+
+- `SKIDDLE_API_KEY`: the Skiddle events key. Ask for one at https://www.skiddle.com/api/ after signing in to Skiddle.
+- `SKIDDLE_AFFILIATE_TAG`: your Skiddle affiliate id, added to ticket links so bookings are credited. It is on your
+  Skiddle affiliate account page (https://www.skiddle.com/affiliates/). Without it, links carry no tag.
+- `VIATOR_API_KEY`: the Viator Partner API key, from the Viator Partner Resource Center
+  (https://partnerresources.viator.com/) once your partner account is approved. Staging talks to Viator's sandbox, so
+  use the sandbox key there.
+
 ## Privacy and support pages, and the reviewer's sign-in
 
 The API serves `GET /privacy` and `GET /support` as plain HTML for every app, with or without a web app. The text lives in

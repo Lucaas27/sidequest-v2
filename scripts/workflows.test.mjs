@@ -319,6 +319,20 @@ test("setup-staging.yml starts staging.yml in its own job, and only that job can
   }
 });
 
+test("setup-staging.yml puts each listings key on the staging Worker only when it is given", () => {
+  const step = docs["setup-staging"].jobs.setup.steps.find((s) => s.name === "Set the Worker secrets");
+  for (const name of ["SKIDDLE_API_KEY", "SKIDDLE_AFFILIATE_TAG", "VIATOR_API_KEY"]) {
+    assert.equal(step.env[name], `\${{ secrets.${name} }}`, name);
+    const lines = step.run.split("\n").map((l) => l.trim());
+    const at = lines.indexOf(`if [ -n "$${name}" ]; then`);
+    assert.notEqual(at, -1, `${name} is checked before it is put`);
+    assert.equal(lines[at + 1], `printf %s "$${name}" | npx wrangler secret put ${name} --name "$API" > /dev/null`);
+    assert.equal(lines[at + 2], "else");
+    assert.match(lines[at + 3], new RegExp(`^echo "${name} is not set; .+"$`));
+    assert.equal(lines[at + 4], "fi");
+  }
+});
+
 test("the marker job installs and deploys nothing", () => {
   for (const step of docs.staging.jobs.marker.steps) {
     assert.doesNotMatch(step.run ?? "", /npm (?:ci|install)|\beas\b|eas-cli|wrangler/, step.name);
