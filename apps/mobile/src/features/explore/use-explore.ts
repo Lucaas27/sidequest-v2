@@ -17,9 +17,6 @@ import {
   measureFrom,
   nearestTown,
   openedTodayCount,
-  sampleListings,
-  sampleNow,
-  sampleTowns,
   setFilters,
   type TownChoice,
   toggleSaved,
@@ -28,6 +25,7 @@ import {
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { setScreenPreview, useScreenPreview } from "../../dev/screen-preview";
+import { useListings } from "../../store/listings";
 import { useMyLocation } from "../../store/location";
 import { usePhoneState } from "../../store/phone-state";
 import {
@@ -43,10 +41,6 @@ import {
   undatedRow,
 } from "./explore.logic";
 
-// Goal 1 runs on sample data: a fixed Friday evening, no calls to the internet.
-const now = sampleNow;
-const towns = sampleTowns();
-const allListings = sampleListings();
 // How many New this week cards the row shows before 'See all'.
 const newRowLength = 4;
 
@@ -108,6 +102,7 @@ export type ExploreActions = {
 
 export function useExplore(): { view: ExploreView; actions: ExploreActions } {
   const { state, ready, update } = usePhoneState();
+  const { listings: allListings, towns, now } = useListings();
   const preview = useScreenPreview();
   const router = useRouter();
   const location = useMyLocation();
@@ -120,12 +115,12 @@ export function useExplore(): { view: ExploreView; actions: ExploreActions } {
     if (preview?.kind === "listings") return preview.listings;
     // Listings have no town: each belongs to the town whose centre is nearest.
     return allListings.filter((l) => nearestTown(l, towns)?.slug === town?.slug);
-  }, [preview, town]);
+  }, [preview, town, allListings, towns]);
   const from = useMemo(
     () => (town ? measureFrom(town, location.point, towns) : { lat: 0, lng: 0 }),
-    [town, location.point],
+    [town, location.point, towns],
   );
-  const sections = useMemo(() => exploreSections(listings, filters, from, now), [listings, filters, from]);
+  const sections = useMemo(() => exploreSections(listings, filters, from, now), [listings, filters, from, now]);
 
   const status: ExploreStatus =
     preview?.kind === "loading" || !ready
