@@ -1,4 +1,4 @@
-import { sampleListings } from "@app/shared";
+import { defaultPhoneState, sampleListings } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import { Linking } from "react-native";
@@ -102,4 +102,17 @@ test("the developer screen can show the loading and error states", async () => {
   expect(screen.getByText("Check your connection and try again.")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText("From: Viator")).toBeTruthy();
+});
+
+test("with location off, distance is measured from the chosen town's centre (Leeds by default)", async () => {
+  await open("lds-ghosts-lantern-walk");
+  expect(await screen.findByText("0.9 km from you · 11 minutes on foot")).toBeTruthy();
+  expect(screen.queryByText(/271\.6 km/)).toBeNull();
+});
+
+test("choosing another town moves the measuring point, and a long walk is left out", async () => {
+  await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify({ ...defaultPhoneState(), townSlug: "manchester" }));
+  await open("lds-ghosts-lantern-walk");
+  expect(await screen.findByText("58.2 km from you")).toBeTruthy();
+  expect(screen.queryByText(/minutes on foot/)).toBeNull();
 });

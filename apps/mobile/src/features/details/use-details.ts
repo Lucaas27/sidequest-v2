@@ -1,4 +1,4 @@
-import { origin, recordOpened, sampleListings, sampleNow, toggleSaved } from "@app/shared";
+import { origin, recordOpened, sampleListings, sampleNow, sampleTowns, toggleSaved } from "@app/shared";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Linking } from "react-native";
@@ -8,6 +8,7 @@ import { type DetailsView, detailsView, findListing } from "./details.logic";
 // Goal 1 runs on sample data with a fixed "now"; real listings replace these two in this one place.
 const listings = sampleListings();
 const now = sampleNow;
+const towns = sampleTowns();
 
 export type DetailsStatus = "full" | "empty" | "loading" | "error";
 // States the developer screen can force, to check each one against design/details-*.html.
@@ -35,8 +36,11 @@ export function useDetails(id: string, devState: DetailsDevState | null = null):
   const status: DetailsStatus = forced ?? (listing ? "full" : "empty");
   const shown = status === "full" ? listing : null;
 
-  // Location is not read yet, so distances are measured from central London (origin with no location).
-  const view = useMemo(() => (shown ? detailsView(shown, now, origin(null)) : null), [shown]);
+  // Location is not read yet, so distances are measured from the chosen town's centre, as on Explore.
+  // Central London (origin with no location) is only a fallback for a town that is not known.
+  const town = towns.find((t) => t.slug === state.townSlug);
+  const from = useMemo(() => (town ? { lat: town.lat, lng: town.lng } : origin(null)), [town]);
+  const view = useMemo(() => (shown ? detailsView(shown, now, from) : null), [shown, from]);
 
   useEffect(() => {
     if (shown) update((s) => recordOpened(s, shown.id, now));
