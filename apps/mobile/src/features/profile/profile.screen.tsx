@@ -74,7 +74,7 @@ export function ProfileScreen() {
         </Section>
 
         <Section title="About">
-          <LinkRow title="How Sidequest makes money" onPress={actions.openMoney} />
+          <LinkRow title="Is Sidequest free?" onPress={actions.openMoney} />
           <LinkRow title="Privacy" onPress={view.hasLinks.privacy ? actions.openPrivacy : undefined} />
           <LinkRow title="Help and feedback" onPress={view.hasLinks.help ? actions.openHelp : undefined} last />
         </Section>
@@ -122,7 +122,7 @@ export function ProfileScreen() {
       />
       <InfoSheet
         visible={view.moneySheetOpen}
-        title="How Sidequest makes money"
+        title="Is Sidequest free?"
         lines={moneyLines}
         onClose={actions.closeSheet}
       />
