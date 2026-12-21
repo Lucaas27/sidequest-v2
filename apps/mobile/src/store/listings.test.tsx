@@ -1,10 +1,21 @@
-import { sampleListings, sampleNow, sampleTowns } from "@app/shared";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  type ListingsReply,
+  sampleListings,
+  sampleNow,
+  sampleTowns,
+  toUkDateTime,
+  ukTowns,
+} from "@app/shared";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Pressable, Text } from "react-native";
 import { ListingsProvider, useListings } from "./listings";
+import { LocationProvider } from "./location";
+import { PhoneStateProvider, usePhoneState } from "./phone-state";
 
 function Probe({ id }: { id: string }) {
   const { listings, towns, now, status, refresh, byId } = useListings();
+  const { update } = usePhoneState();
   return (
     <>
       <Text testID="status">{status}</Text>
@@ -14,42 +25,158 @@ function Probe({ id }: { id: string }) {
       <Pressable accessibilityRole="button" onPress={refresh}>
         <Text>Refresh</Text>
       </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => update((s) => ({ ...s, townSlug: "york" }))}>
+        <Text>Pick York</Text>
+      </Pressable>
     </>
   );
 }
 
-const show = (id: string) =>
-  render(
-    <ListingsProvider>
-      <Probe id={id} />
-    </ListingsProvider>,
-  );
+const tree = (id: string) => (
+  <PhoneStateProvider>
+    <LocationProvider>
+      <ListingsProvider>
+        <Probe id={id} />
+      </ListingsProvider>
+    </LocationProvider>
+  </PhoneStateProvider>
+);
+const show = (id: string) => render(tree(id));
 
-test("gives the sample Friday in Leeds while there is no real data", async () => {
-  await show("lds-cellar-room-jazz");
-  expect(screen.getByTestId("status")).toHaveTextContent("ready");
-  expect(screen.getByTestId("counts")).toHaveTextContent(
-    `${sampleListings().length} listings, ${sampleTowns().length} towns`,
-  );
-  expect(screen.getByTestId("now")).toHaveTextContent(sampleNow);
+// The network edge only: a stand-in for the phone's fetch that answers like our server would.
+function replyOf(listings = sampleListings()): ListingsReply {
+  return { listings, fetchedAt: sampleNow, sources: { skiddle: "ok", viator: "ok" } };
+}
+function answering(reply: (url: string) => unknown) {
+  return jest.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    return { ok: true, status: 200, json: async () => reply(url) } as Response;
+  });
+}
+function offline() {
+  return jest.spyOn(globalThis, "fetch").mockImplementation(() => Promise.reject(new Error("network is off")));
+}
+
+beforeEach(async () => {
+  jest.restoreAllMocks();
+  jest.spyOn(console, "warn").mockImplementation(() => {});
+  await AsyncStorage.clear();
 });
 
-test("finds a listing by its id, and nothing for an unknown id", async () => {
-  const known = sampleListings()[0];
-  await show(known.id);
-  expect(screen.getByTestId("found")).toHaveTextContent(known.title);
-  await screen.rerender(
-    <ListingsProvider>
-      <Probe id="no-such-listing" />
-    </ListingsProvider>,
-  );
-  expect(screen.getByTestId("found")).toHaveTextContent("not found");
+describe("without a server address", () => {
+  beforeEach(() => {
+    delete process.env.EXPO_PUBLIC_API_URL;
+  });
+
+  test("gives the sample Friday in Leeds and goes nowhere", async () => {
+    const fetchSpy = offline();
+    await show("lds-cellar-room-jazz");
+    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    expect(screen.getByTestId("counts")).toHaveTextContent(
+      `${sampleListings().length} listings, ${sampleTowns().length} towns`,
+    );
+    expect(screen.getByTestId("now")).toHaveTextContent(sampleNow);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  test("finds a listing by its id, and nothing for an unknown id", async () => {
+    const known = sampleListings()[0];
+    await show(known.id);
+    expect(screen.getByTestId("found")).toHaveTextContent(known.title);
+    await screen.rerender(tree("no-such-listing"));
+    expect(screen.getByTestId("found")).toHaveTextContent("not found");
+  });
+
+  test("refreshing keeps the listings ready", async () => {
+    await show("lds-cellar-room-jazz");
+    await fireEvent.press(screen.getByRole("button", { name: "Refresh" }));
+    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+  });
 });
 
-test("refreshing keeps the listings ready", async () => {
-  await show("lds-cellar-room-jazz");
-  await fireEvent.press(screen.getByRole("button", { name: "Refresh" }));
-  expect(screen.getByTestId("status")).toHaveTextContent("ready");
+describe("with a server address", () => {
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_API_URL = "https://api.example.com/";
+  });
+  afterAll(() => {
+    delete process.env.EXPO_PUBLIC_API_URL;
+  });
+
+  test("asks the server for 25 km around the chosen town and shows its listings with today's date", async () => {
+    let answer: (() => void) | null = null;
+    const fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ ok: true, status: 200, json: async () => replyOf() } as Response);
+        }),
+    );
+    await show("lds-cellar-room-jazz");
+    expect(screen.getByTestId("status")).toHaveTextContent("loading");
+    expect(screen.getByTestId("counts")).toHaveTextContent(`0 listings, ${ukTowns().length} towns`);
+
+    await act(async () => answer?.());
+    expect(await screen.findByText("ready")).toBeTruthy();
+    expect(screen.getByTestId("counts")).toHaveTextContent(
+      `${sampleListings().length} listings, ${ukTowns().length} towns`,
+    );
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const leeds = ukTowns().find((t) => t.slug === "leeds");
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toBe(
+      `https://api.example.com/listings?lat=${leeds?.lat}&lng=${leeds?.lng}&km=25`,
+    );
+    // The real clock, not the sample Friday.
+    expect(screen.getByTestId("now").props.children.slice(0, 10)).toBe(toUkDateTime(new Date()).slice(0, 10));
+    expect(screen.getByTestId("found")).toHaveTextContent("Late jazz at the Cellar Room");
+  });
+
+  test("with the network off after one load, shows the kept listings at once", async () => {
+    answering(() => replyOf());
+    const first = await show("lds-cellar-room-jazz");
+    expect(await screen.findByText("ready")).toBeTruthy();
+    await first.unmount();
+
+    jest.restoreAllMocks();
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchSpy = offline();
+    await show("lds-cellar-room-jazz");
+    expect(await screen.findByText(`${sampleListings().length} listings, ${ukTowns().length} towns`)).toBeTruthy();
+    await act(async () => {});
+    expect(fetchSpy).toHaveBeenCalled();
+    expect(screen.getByTestId("status")).toHaveTextContent("ready");
+    expect(screen.getByTestId("found")).toHaveTextContent("Late jazz at the Cellar Room");
+  });
+
+  test("with nothing kept and no network, says error, and trying again can recover", async () => {
+    offline();
+    await show("lds-cellar-room-jazz");
+    expect(await screen.findByText("error")).toBeTruthy();
+    expect(screen.getByTestId("counts")).toHaveTextContent(`0 listings, ${ukTowns().length} towns`);
+    expect(console.warn).toHaveBeenCalled();
+
+    jest.spyOn(globalThis, "fetch").mockRestore();
+    answering(() => replyOf());
+    await fireEvent.press(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("ready")).toBeTruthy();
+  });
+
+  test("a reply that is not the listings shape is an error, not a crash", async () => {
+    answering(() => ({ listings: "nope" }));
+    await show("lds-cellar-room-jazz");
+    expect(await screen.findByText("error")).toBeTruthy();
+  });
+
+  test("picking another town asks again, and listings seen earlier still open", async () => {
+    const leedsJazz = sampleListings().find((l) => l.id === "lds-cellar-room-jazz");
+    const fetchSpy = answering((url) => (url.includes("lat=53.959") ? replyOf([]) : replyOf()));
+    await show("lds-cellar-room-jazz");
+    expect(await screen.findByText("ready")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Pick York" }));
+    expect(await screen.findByText(`0 listings, ${ukTowns().length} towns`)).toBeTruthy();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(String(fetchSpy.mock.calls[1]?.[0])).toContain("lat=53.959");
+    expect(screen.getByTestId("found")).toHaveTextContent(leedsJazz?.title ?? "missing");
+  });
 });
 
 test("a screen outside the provider is told so", async () => {
