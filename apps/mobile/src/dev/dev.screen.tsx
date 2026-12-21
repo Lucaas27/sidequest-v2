@@ -4,6 +4,14 @@ import { Pressable, ScrollView, Text } from "react-native";
 import { Pieces } from "./pieces";
 import { type ScreenPreview, setScreenPreview } from "./screen-preview";
 
+// Details states from design/details-*.html. "Full" is the lantern walk, "Empty" an id that no longer exists.
+const detailsStates = [
+  { label: "full", id: "lds-ghosts-lantern-walk", state: undefined },
+  { label: "empty", id: "dev-gone-listing", state: undefined },
+  { label: "loading", id: "lds-ghosts-lantern-walk", state: "loading" },
+  { label: "error", id: "lds-ghosts-lantern-walk", state: "error" },
+] as const;
+
 // Every state Explore can be opened in: fake listings (empty, few, many), loading and error.
 const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   ...devStates.map((state) => ({
@@ -15,7 +23,7 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   { label: "real data", preview: null },
 ];
 
-// Jump-to-state: opens Explore in each state. Below it, every shared phone piece.
+// Jump-to-state: opens Explore in each state, and Details in each of its states. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   return (
@@ -30,6 +38,14 @@ export function DevScreen() {
           }}
         >
           <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Explore: {label}</Text>
+        </Pressable>
+      ))}
+      {detailsStates.map(({ label, id, state }) => (
+        <Pressable
+          key={label}
+          onPress={() => router.push({ pathname: "/listing/[id]", params: state ? { id, state } : { id } })}
+        >
+          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Details: {label}</Text>
         </Pressable>
       ))}
       <Pieces />
