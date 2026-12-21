@@ -60,9 +60,8 @@ export function ProfileScreen() {
           <SwitchRow
             title="Weekly email"
             note={view.weeklyEmailNote}
-            label="Weekly email, needs a free account"
-            value={false}
-            disabled
+            value={view.weeklyEmail}
+            onChange={actions.setWeeklyEmail}
           />
           <LinkRow
             title="Saved reminders"

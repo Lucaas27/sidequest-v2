@@ -10,6 +10,7 @@ import {
   setFamilyFirst,
   setFilters,
   setReminderHours,
+  setWeeklyEmail,
   type TownChoice,
   townChoices,
 } from "@app/shared";
@@ -43,6 +44,7 @@ export type ProfileView = {
   distance: string;
   moods: string;
   familyFirst: boolean;
+  weeklyEmail: boolean;
   weeklyEmailNote: string;
   reminder: string;
   sources: string;
@@ -62,6 +64,7 @@ export type ProfileActions = {
   openFilter: (key: ProfileFilterKey) => void;
   chooseFilter: (key: string, value: string) => void;
   setFamilyFirst: (on: boolean) => void;
+  setWeeklyEmail: (on: boolean) => void;
   openReminders: () => void;
   chooseReminder: (value: string) => void;
   openMoney: () => void;
@@ -87,7 +90,8 @@ export function useProfile(): { view: ProfileView; actions: ProfileActions } {
     distance: summary.distance.text,
     moods: moodsText(state.filters),
     familyFirst: state.filters.familyFirst,
-    weeklyEmailNote: weeklyEmailText(town?.name ?? ""),
+    weeklyEmail: state.weeklyEmail,
+    weeklyEmailNote: weeklyEmailText(),
     reminder: reminderText(state.reminderHours),
     sources: sourcesText(Constants.expoConfig?.version ?? "unknown"),
     hasLinks: { privacy: links.privacy !== null, help: links.help !== null },
@@ -128,6 +132,7 @@ export function useProfile(): { view: ProfileView; actions: ProfileActions } {
     openFilter: (key) => setSheet({ kind: "filter", key }),
     chooseFilter: (key, value) => update((s) => setFilters(s, chooseFilter(s.filters, key as FilterKey, value))),
     setFamilyFirst: (on) => update((s) => setFamilyFirst(s, on)),
+    setWeeklyEmail: (on) => update((s) => setWeeklyEmail(s, on)),
     openReminders: () => setSheet({ kind: "reminder" }),
     chooseReminder: (value) => update((s) => setReminderHours(s, Number(value))),
     openMoney: () => setSheet({ kind: "money" }),

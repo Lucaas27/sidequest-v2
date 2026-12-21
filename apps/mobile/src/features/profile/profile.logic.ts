@@ -12,8 +12,9 @@ export function reminderText(hours: number): string {
   return `${hours} ${hours === 1 ? "hour" : "hours"} before`;
 }
 
-export function weeklyEmailText(town: string): string {
-  return `Picks for ${town} every Thursday. Needs a free account.`;
+// The line under Weekly email. It speaks of 'your town', so it reads the same whichever town is picked.
+export function weeklyEmailText(): string {
+  return "Picks for your town every Thursday.";
 }
 
 // 'Version 1.0' for 1.0.0, as on the mockup; other versions read in full.

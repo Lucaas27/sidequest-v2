@@ -55,3 +55,8 @@ export function setReminderHours(state: PhoneState, hours: number): PhoneState {
 export function setFamilyFirst(state: PhoneState, on: boolean): PhoneState {
   return { ...state, familyFirst: on, filters: { ...state.filters, familyFirst: on } };
 }
+
+// The Weekly email switch on Profile.
+export function setWeeklyEmail(state: PhoneState, on: boolean): PhoneState {
+  return { ...state, weeklyEmail: on };
+}
