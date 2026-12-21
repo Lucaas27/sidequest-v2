@@ -8,6 +8,7 @@ import {
   type ViatorProduct,
   ViatorProductDetails,
   ViatorProductsReply,
+  ViatorSchedule,
 } from "@app/shared";
 import { viatorDestinationFor, viatorToListing } from "./viator.logic.ts";
 
@@ -17,6 +18,9 @@ import { viatorDestinationFor, viatorToListing } from "./viator.logic.ts";
 // Each product needs its own details call (the bulk call is not open to our key), so only the top ones are read.
 // Search, details and places stay well inside a Worker's 50 outside calls.
 const productsToRead = 30;
+// Each listed experience needs its own schedules call too, so only the first ones (best rated) get a date.
+// Skiddle 1 + search 1 + details 30 + places 1 + schedules 10 + forecasts leaves room under 50.
+const schedulesToRead = 10;
 
 export type ViatorClient = {
   key: string;
@@ -60,6 +64,19 @@ async function withDetails(client: ViatorClient, product: ViatorProduct): Promis
   }
 }
 
+// When a product runs, or undefined when the schedules call fails; the product is then listed without a date.
+async function scheduleOf(client: ViatorClient, productCode: string): Promise<ViatorSchedule | undefined> {
+  try {
+    const res = await client.fetch(`${client.baseUrl}/availability/schedules/${encodeURIComponent(productCode)}`, {
+      headers: headers(client.key),
+    });
+    if (!res.ok) return undefined;
+    return ViatorSchedule.parse(await res.json());
+  } catch {
+    return undefined;
+  }
+}
+
 function firstStartRef(product: ViatorProduct): string | undefined {
   return product.logistics?.start?.[0]?.location.ref;
 }
@@ -86,11 +103,17 @@ export async function fetchViator(query: ListingsQuery, client: ViatorClient): P
   }
 
   const now = toUkDateTime(client.now);
-  return products
-    .map((p) => {
-      const ref = firstStartRef(p);
-      return viatorToListing(p, ref === undefined ? undefined : places.get(ref), { now });
-    })
-    .filter((l) => l !== null)
-    .filter((l) => distanceKm(query, l) <= query.km);
+  const placeOf = (p: ViatorProduct) => {
+    const ref = firstStartRef(p);
+    return ref === undefined ? undefined : places.get(ref);
+  };
+  // Schedules are read only for products that make a listing near enough, so none are wasted.
+  const listed = products.filter((p) => {
+    const listing = viatorToListing(p, placeOf(p), { now });
+    return listing !== null && distanceKm(query, listing) <= query.km;
+  });
+  const schedules = await Promise.all(listed.slice(0, schedulesToRead).map((p) => scheduleOf(client, p.productCode)));
+  return listed
+    .map((p, i) => viatorToListing(p, placeOf(p), { now, schedule: schedules[i] }))
+    .filter((l) => l !== null);
 }

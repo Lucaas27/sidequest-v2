@@ -30,6 +30,14 @@ export const ViatorProduct = z.object({
   }),
   productUrl: z.string(),
   tags: z.array(z.number()).default([]),
+  // How long it lasts: a fixed length, or a range (from and to) when it varies.
+  duration: z
+    .object({
+      fixedDurationInMinutes: z.number().positive().optional(),
+      variableDurationFromMinutes: z.number().positive().optional(),
+      variableDurationToMinutes: z.number().positive().optional(),
+    })
+    .optional(),
   // 'PER_PERSON' or 'UNIT_PRICED' (a price for the whole group or vehicle).
   pricingInfo: z.object({ type: z.string() }).optional(),
   logistics: z
@@ -80,3 +88,47 @@ export const ViatorLocationsReply = z.object({
   locations: z.array(ViatorLocation).default([]),
 });
 export type ViatorLocationsReply = z.infer<typeof ViatorLocationsReply>;
+
+export const ViatorWeekday = z.enum(["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]);
+export type ViatorWeekday = z.infer<typeof ViatorWeekday>;
+
+// A day Viator cannot sell, for example { date: '2026-12-25', reason: 'SOLD_OUT' }.
+const ViatorUnavailableDate = z.object({ date: z.string(), reason: z.string().optional() });
+
+// GET /availability/schedules/{code}: when a product runs. Dates are 'YYYY-MM-DD' and times 'HH:MM', both in
+// the product's local time (UK time here). A season with no endDate runs on with no end. A pricing record
+// with timedEntries starts at those times on its days; one without them is open all day (opening hours).
+export const ViatorSchedule = z.object({
+  productCode: z.string().min(1),
+  bookableItems: z
+    .array(
+      z.object({
+        productOptionCode: z.string().optional(),
+        seasons: z.array(
+          z.object({
+            startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+            endDate: z
+              .string()
+              .regex(/^\d{4}-\d{2}-\d{2}$/)
+              .optional(),
+            pricingRecords: z.array(
+              z.object({
+                daysOfWeek: z.array(ViatorWeekday).default([]),
+                timedEntries: z
+                  .array(
+                    z.object({
+                      startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+                      unavailableDates: z.array(ViatorUnavailableDate).default([]),
+                    }),
+                  )
+                  .default([]),
+                unavailableDates: z.array(ViatorUnavailableDate).default([]),
+              }),
+            ),
+          }),
+        ),
+      }),
+    )
+    .default([]),
+});
+export type ViatorSchedule = z.infer<typeof ViatorSchedule>;

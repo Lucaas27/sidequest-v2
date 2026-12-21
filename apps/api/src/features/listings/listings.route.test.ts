@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../index.ts";
 import viatorDetails from "./fixtures/viator-leeds-details.json";
 import viatorLocations from "./fixtures/viator-leeds-locations.json";
+import viatorSchedules from "./fixtures/viator-leeds-schedules.json";
 import viatorSearch from "./fixtures/viator-leeds-search.json";
 import { listingsRoute } from "./listings.route.ts";
 import recorded from "./skiddle.fixture.json";
@@ -33,6 +34,10 @@ function providersFetch(answers: { skiddle?: () => Response; viator?: (url: URL)
     if (own) return own;
     if (url.pathname.endsWith("/products/search")) return Response.json(viatorSearch);
     if (url.pathname.endsWith("/locations/bulk")) return Response.json(viatorLocations);
+    if (url.pathname.includes("/availability/schedules/")) {
+      const schedule = viatorSchedules.find((s) => s.productCode === url.pathname.split("/").pop());
+      return schedule ? Response.json(schedule) : new Response("not found", { status: 404 });
+    }
     const code = url.pathname.split("/").pop();
     const details = viatorDetails.find((d) => d.productCode === code);
     return details ? Response.json(details) : new Response("not found", { status: 404 });
@@ -208,6 +213,76 @@ describe("GET /listings with Viator", () => {
     expect(locations?.body).toEqual({
       locations: expect.arrayContaining(["LOC-6eKJ+or5y8o99Qw0C8xWyGt3IV2r5ciu1/VPnJKThTE="]),
     });
+  });
+
+  it("asks for the schedules of only the Viator experiences it lists", async () => {
+    const { fetch, viatorCalls } = providersFetch();
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    const asked = viatorCalls().filter((c) => c.url.pathname.includes("/availability/schedules/"));
+    expect(asked.map((c) => `${c.method} ${c.url}`)).toEqual([
+      "GET https://viator.test/partner/availability/schedules/450425P4",
+    ]);
+    expect(asked[0]?.headers.get("exp-api-key")).toBe("viator-test-key");
+    // Harlow Carr is open all day rather than starting at set times, so it has no date.
+    const [garden] = reply.listings.filter((l) => l.source === "viator");
+    expect(garden).toMatchObject({ id: "viator-450425P4", dateConfirmed: false, start: null, end: null });
+  });
+
+  it("gives a Viator tour that runs every Saturday next Saturday's start and its end", async () => {
+    // Harlow Carr's product given the recorded schedule of a tour that runs every Saturday at 11:00.
+    const saturdays = { ...viatorSchedules.find((s) => s.productCode === "172733P1"), productCode: "450425P4" };
+    const { fetch } = providersFetch({
+      viator: (url) =>
+        url.pathname.endsWith("/availability/schedules/450425P4") ? Response.json(saturdays) : undefined,
+    });
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    const [tour] = reply.listings.filter((l) => l.source === "viator");
+    expect(tour).toMatchObject({
+      id: "viator-450425P4",
+      dateConfirmed: true,
+      start: "2026-12-26T11:00:00+00:00",
+      // The recorded search gives this product a length of 2 to 6 hours, so its end is left open.
+      end: null,
+      recurring: { every: "week", day: "sat", time: "11:00" },
+    });
+  });
+
+  it("keeps a Viator experience without a date when its schedule does not come back", async () => {
+    const { fetch } = providersFetch({
+      viator: (url) =>
+        url.pathname.includes("/availability/schedules/") ? new Response("busy", { status: 500 }) : undefined,
+    });
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    expect(reply.sources.viator).toBe("ok");
+    const [garden] = reply.listings.filter((l) => l.source === "viator");
+    expect(garden).toMatchObject({ id: "viator-450425P4", dateConfirmed: false, start: null });
+  });
+
+  it("asks for at most 10 Viator schedules in one request", async () => {
+    // Twelve copies of the Harlow Carr product, so twelve experiences are near enough to list.
+    const [garden] = viatorSearch.products.filter((p) => p.productCode === "450425P4");
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...garden, productCode: `GARDEN${i}` }));
+    const gardenDetails = viatorDetails.find((d) => d.productCode === "450425P4");
+    const saturdays = viatorSchedules.find((s) => s.productCode === "172733P1");
+    const { fetch, viatorCalls } = providersFetch({
+      viator: (url) => {
+        const code = url.pathname.split("/").pop() ?? "";
+        if (url.pathname.endsWith("/products/search")) return Response.json({ ...viatorSearch, products: many });
+        if (url.pathname.includes("/availability/schedules/"))
+          return Response.json({ ...saturdays, productCode: code });
+        if (code.startsWith("GARDEN")) return Response.json({ ...gardenDetails, productCode: code });
+        return undefined;
+      },
+    });
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    const tours = reply.listings.filter((l) => l.source === "viator");
+    expect(tours).toHaveLength(12);
+    expect(viatorCalls().filter((c) => c.url.pathname.includes("/availability/schedules/"))).toHaveLength(10);
+    expect(tours.filter((l) => l.dateConfirmed)).toHaveLength(10);
   });
 
   it("keeps only Viator experiences within km of the point", async () => {
