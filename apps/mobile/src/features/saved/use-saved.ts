@@ -2,6 +2,7 @@ import { origin, savedGroups } from "@app/shared";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { useListings } from "../../store/listings";
+import { withSaved } from "../../store/listings.logic";
 import { usePhoneState } from "../../store/phone-state";
 import { type SavedView, savedView } from "./saved.logic";
 
@@ -29,7 +30,7 @@ export type Saved = {
 export function useSaved(devState: SavedDevState | null = null): Saved {
   const router = useRouter();
   const { state, ready } = usePhoneState();
-  const { listings, towns, now, status: listingsStatus, refresh } = useListings();
+  const { listings, towns, now, status: listingsStatus, refresh, saved } = useListings();
   // 'Try again' clears a forced state; a new forced state from the developer screen shows again.
   const [dismissed, setDismissed] = useState<SavedDevState | null>(null);
   const forced = devState !== null && devState !== dismissed ? devState : null;
@@ -39,15 +40,17 @@ export function useSaved(devState: SavedDevState | null = null): Saved {
   // Distances are measured from the chosen town's centre, as on Explore and Details.
   const town = towns.find((t) => t.slug === state.townSlug);
   const from = useMemo(() => (town ? { lat: town.lat, lng: town.lng } : origin(null)), [town]);
-  const groups = useMemo(() => savedGroups(listings, savedIds, now, hours), [listings, savedIds, now, hours]);
+  // Saved listings from another town, or gone from the latest reply, come from the copies kept on the phone.
+  const all = useMemo(() => withSaved(listings, saved), [listings, saved]);
+  const groups = useMemo(() => savedGroups(all, savedIds, now, hours), [all, savedIds, now, hours]);
   const view = useMemo(() => savedView(groups, hours, now, from), [groups, hours, now, from]);
 
   const status: SavedStatus =
     forced === "loading" || forced === "error"
       ? forced
-      : forced === null && (!ready || listingsStatus === "loading")
+      : forced === null && (!ready || (listingsStatus === "loading" && groups.count === 0))
         ? "loading"
-        : forced === null && listingsStatus === "error"
+        : forced === null && listingsStatus === "error" && groups.count === 0
           ? "error"
           : groups.count === 0
             ? "empty"
