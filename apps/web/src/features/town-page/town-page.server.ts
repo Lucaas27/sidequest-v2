@@ -4,8 +4,10 @@ import { renderToString } from "react-dom/server";
 import { PageDocument } from "../../site/page-document";
 import { storeLinks } from "../../store-links";
 import {
+  eventsJsonLd,
   keepTownPage,
   robotsTxt,
+  scriptJson,
   sitemapXml,
   slugFromPath,
   townFromSlug,
@@ -13,6 +15,7 @@ import {
   townPageListings,
   townPageState,
   townPageText,
+  weekendListings,
 } from "./town-page.logic";
 import { TownNotFound, TownPage } from "./town-page.screen";
 
@@ -60,7 +63,8 @@ export async function handleTownPage(
   request: Request,
   { api, cache, now }: { api: ServiceBinding; cache: PageCache; now: Date },
 ): Promise<Response> {
-  const slug = slugFromPath(new URL(request.url).pathname);
+  const address = new URL(request.url);
+  const slug = slugFromPath(address.pathname);
   const town = slug === null ? null : townFromSlug(slug, ukTowns());
   if (!town) {
     const page = createElement(PageDocument, { title: "Town not found" }, createElement(TownNotFound));
@@ -72,12 +76,20 @@ export async function handleTownPage(
   if (kept) return kept;
 
   const reply = await askListings(api, town.lat, town.lng);
+  const listings = reply ? weekendListings(reply.listings, town, now) : [];
   const cards = reply ? townPageListings(reply.listings, town, now) : [];
   const state = townPageState(reply?.sources ?? null, cards.length);
   const text = townPageText(town, now);
+  const url = `${address.origin}/whats-on/${town.slug}`;
+  const events = eventsJsonLd(listings, town, url);
+  const share = {
+    url,
+    image: cards[0]?.photo ?? null,
+    jsonLd: events.numberOfItems > 0 ? scriptJson(events) : null,
+  };
   const page = createElement(
     PageDocument,
-    { title: text.title, description: text.description },
+    { title: text.title, description: text.description, share },
     createElement(TownPage, { town, cards, text, links: storeLinks, state }),
   );
   if (state === "error") return htmlResponse(page, 503, "no-store");

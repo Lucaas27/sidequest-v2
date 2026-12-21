@@ -21,15 +21,59 @@ export function townFromSlug(slug: string, towns: readonly Town[]): Town | null 
 const townKm = 25;
 const maxCards = 40;
 
-// This weekend's listings near the town centre, soonest first, as website cards with distances from the centre.
-export function townPageListings(listings: readonly Listing[], town: Town, now: Date | string): SiteCard[] {
+// This weekend's listings near the town centre, soonest first, at most 40: the ones the page shows.
+export function weekendListings(listings: readonly Listing[], town: Town, now: Date | string): Listing[] {
   const from = { lat: town.lat, lng: town.lng };
   const onThisWeekend = listings.filter(
     (listing) => matchesDay(listing, "weekend", now) && distanceKm(from, listing) <= townKm,
   );
-  return sortListings(onThisWeekend, from)
-    .slice(0, maxCards)
-    .map((listing) => siteCard(listing, from, now));
+  return sortListings(onThisWeekend, from).slice(0, maxCards);
+}
+
+// This weekend's listings as website cards, with distances from the town centre.
+export function townPageListings(listings: readonly Listing[], town: Town, now: Date | string): SiteCard[] {
+  const from = { lat: town.lat, lng: town.lng };
+  return weekendListings(listings, town, now).map((listing) => siteCard(listing, from, now));
+}
+
+// The page's listings as a schema.org list of events, so search engines can show their dates and places. Only
+// listings with a confirmed start are events; the rest have no date to give.
+export function eventsJsonLd(listings: readonly Listing[], town: Town, pageUrl: string) {
+  const events = listings.flatMap((listing) =>
+    listing.start === null
+      ? []
+      : [
+          {
+            "@type": "Event",
+            name: listing.title,
+            description: listing.description,
+            startDate: listing.start,
+            ...(listing.end ? { endDate: listing.end } : {}),
+            eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
+            location: {
+              "@type": "Place",
+              name: listing.venue,
+              address: { "@type": "PostalAddress", addressLocality: town.name, addressCountry: "GB" },
+            },
+            image: [listing.photo],
+            offers: { "@type": "Offer", price: listing.priceGBP, priceCurrency: "GBP", url: listing.bookUrl },
+          },
+        ],
+  );
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: `What's on in ${town.name} this weekend`,
+    url: pageUrl,
+    numberOfItems: events.length,
+    itemListElement: events.map((item, i) => ({ "@type": "ListItem", position: i + 1, item })),
+  };
+}
+
+// JSON to put inside a <script> tag. Every "<" is written as \u003c, which JSON reads back the same, so no text in
+// a listing can close the script tag or start a comment.
+export function scriptJson(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
 const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -85,9 +129,9 @@ export function slugFromPath(pathname: string): string | null {
 }
 
 // Where a built town page is kept: one copy per town per UK calendar day, so the first visit each day builds it
-// fresh. Bump v1 when the page markup changes, so old copies are not served.
+// fresh. Bump the version when the page markup changes, so old copies are not served.
 export function townPageCacheKey(slug: string, now: Date): string {
-  return `https://town-pages/v1/${slug}/${toUkDateTime(now).slice(0, 10)}`;
+  return `https://town-pages/v2/${slug}/${toUkDateTime(now).slice(0, 10)}`;
 }
 
 // A page is kept only when every listings source answered; a page missing a failed source is built again next visit.
