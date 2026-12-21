@@ -71,20 +71,20 @@ export function applyFilters(
 export type Pill = { text: string; on: boolean };
 export type FilterSummary = { time: Pill; budget: Pill; mood: Pill; distance: Pill };
 
-const timeNames: Record<TimeChoice, string> = {
+export const timeNames: Record<TimeChoice, string> = {
   any: "Any time",
   coupleOfHours: "A couple of hours",
   evening: "An evening",
   wholeDay: "A whole day",
 };
-const budgetNames: Record<BudgetChoice, string> = {
+export const budgetNames: Record<BudgetChoice, string> = {
   any: "Any budget",
   free: "Free",
   under10: "Under £10",
   under20: "Under £20",
   under50: "Under £50",
 };
-const moodNames: Record<Mood, string> = {
+export const moodNames: Record<Mood, string> = {
   chilled: "Chilled",
   lively: "Lively",
   outdoorsy: "Outdoorsy",
