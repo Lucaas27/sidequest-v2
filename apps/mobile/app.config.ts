@@ -34,7 +34,20 @@ const config: ExpoConfig = {
   // "Missing Compliance" and it cannot be sent to review.
   ios: { bundleIdentifier: appId, config: { usesNonExemptEncryption: false } },
   android: { package: appId },
-  plugins: ["expo-router"],
+  plugins: [
+    "expo-router",
+    [
+      "expo-location",
+      {
+        // Asked only when someone turns on 'Use my location'. Only while the app is open, never in the background.
+        locationWhenInUsePermission: "Sidequest uses your location to show the nearest towns and how far away things are.",
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
+        motionUsagePermission: false,
+        locationFullAccuracyPermission: false,
+      },
+    ],
+  ],
   // A new native fingerprint means a new build; anything else ships as an update.
   runtimeVersion: { policy: "fingerprint" },
   updates: {

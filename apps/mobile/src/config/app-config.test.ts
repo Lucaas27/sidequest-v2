@@ -28,3 +28,13 @@ test("the version is 1.0.0 without APP_VERSION or with a value that is not x.y.z
 test("the runtime version follows the native fingerprint, so the version never decides which updates a build takes", () => {
   expect(configWith("3.0.0").runtimeVersion).toEqual({ policy: "fingerprint" });
 });
+
+test("asks for location only while the app is in use, and says why in plain words", () => {
+  const { plugins } = configWith(undefined) as { plugins?: unknown[] };
+  const location = plugins?.find((p) => Array.isArray(p) && p[0] === "expo-location") as
+    | [string, { locationWhenInUsePermission?: string; locationAlwaysAndWhenInUsePermission?: unknown }]
+    | undefined;
+  expect(location?.[1].locationWhenInUsePermission).toMatch(/nearest/);
+  // No background location: the app never asks to follow someone around.
+  expect(location?.[1].locationAlwaysAndWhenInUsePermission).toBe(false);
+});
