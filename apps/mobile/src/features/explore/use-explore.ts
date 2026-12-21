@@ -12,6 +12,7 @@ import {
   filterChoices,
   filterSummary,
   freePicksLeft,
+  hasFiltersOn,
   type Listing,
   measureFrom,
   nearestTown,
@@ -58,6 +59,8 @@ export type ExploreView = {
   dateLine: string;
   chips: { chip: DayChip; label: string; selected: boolean }[];
   pills: FilterSummary;
+  // True while any filter is on, so the Clear all chip shows.
+  filtersOn: boolean;
   freePicks: { lead: string; rest: string };
   newThisWeek: ExploreCard[];
   hasMoreNew: boolean;
@@ -133,6 +136,7 @@ export function useExplore(): { view: ExploreView; actions: ExploreActions } {
     dateLine: todayLine(now, sections.count),
     chips: dayChips(now).map((c) => ({ ...c, selected: c.chip === filters.day })),
     pills: filterSummary(filters),
+    filtersOn: hasFiltersOn(filters),
     freePicks: freePicksText(freePicksLeft(openedTodayCount(state, now), now), dailyFreePicks(now)),
     newThisWeek: (allNew ? sections.newThisWeek : sections.newThisWeek.slice(0, newRowLength)).map(card),
     hasMoreNew: !allNew && sections.newThisWeek.length > newRowLength,

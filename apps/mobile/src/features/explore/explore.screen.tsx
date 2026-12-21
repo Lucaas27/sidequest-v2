@@ -27,6 +27,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   WifiOff,
+  X,
 } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -153,6 +154,7 @@ function Filters({ view, actions }: Props) {
             onPress={() => actions.openFilters(key)}
           />
         ))}
+        {view.filtersOn && <Chip label="Clear all" icon={X} onPress={actions.clearFilters} />}
       </Scroller>
     </View>
   );

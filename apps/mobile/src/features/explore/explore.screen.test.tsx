@@ -211,6 +211,28 @@ test("Clear filters on an empty Explore brings results back on the same day and 
   expect(kept.familyFirst).toBe(true);
 });
 
+test("a Clear all chip shows while a filter is on, and turns every filter off but keeps the day", async () => {
+  await openExplore();
+  expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
+  await fireEvent.press(screen.getByRole("button", { name: "This weekend" }));
+  await choose("Any budget", "Under £20");
+  expect(screen.getByRole("button", { name: "Clear all" })).toBeTruthy();
+  await choose("Mood", "Chilled");
+  expect(pill("Under £20").props.accessibilityState).toMatchObject({ selected: true });
+  expect(pill("Chilled").props.accessibilityState).toMatchObject({ selected: true });
+
+  await fireEvent.press(screen.getByRole("button", { name: "Clear all" }));
+  for (const name of ["Any time", "Any budget", "Mood", "Any distance"]) {
+    expect(pill(name).props.accessibilityState).toMatchObject({ selected: false });
+  }
+  expect(screen.getByRole("button", { name: "This weekend" }).props.accessibilityState).toMatchObject({
+    selected: true,
+  });
+  expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
+  const kept = JSON.parse((await AsyncStorage.getItem(PHONE_STATE_KEY)) ?? "{}");
+  expect(kept.filters).toMatchObject({ day: "weekend", time: "any", budget: "any", moods: [], maxKm: "any" });
+});
+
 test("the town sheet lists London first with location off, and choosing a town changes the heading", async () => {
   await openExplore();
   await fireEvent.press(screen.getByLabelText("Change town, now Leeds"));
