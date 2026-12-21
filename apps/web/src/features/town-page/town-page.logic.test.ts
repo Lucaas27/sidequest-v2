@@ -4,6 +4,8 @@ import { expect, test } from "vitest";
 import { siteCard } from "../../site/site.logic";
 import {
   keepTownPage,
+  robotsTxt,
+  sitemapXml,
   slugFromPath,
   townFromSlug,
   townPageCacheKey,
@@ -100,4 +102,31 @@ test("keeps a page only when no source failed, and shows an error only when noth
   expect(townPageState({ skiddle: "failed", viator: "ok" }, 3)).toBe("full");
   expect(townPageState({ skiddle: "ok", viator: "off" }, 0)).toBe("empty");
   expect(townPageState({ skiddle: "failed", viator: "ok" }, 0)).toBe("error");
+});
+
+test("the sitemap lists the front page and every town page, each dated today in the UK", () => {
+  const xml = sitemapXml("https://site.test", towns, new Date("2026-12-31T23:30:00Z"));
+  expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n')).toBe(true);
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  expect(doc.querySelector("parsererror")).toBeNull();
+  expect(doc.documentElement.getAttribute("xmlns")).toBe("http://www.sitemaps.org/schemas/sitemap/0.9");
+  const urls = [...doc.getElementsByTagName("url")];
+  expect(urls.map((url) => url.getElementsByTagName("loc")[0]?.textContent)).toEqual([
+    "https://site.test/",
+    ...towns.map((town) => `https://site.test/whats-on/${town.slug}`),
+  ]);
+  expect(urls).toHaveLength(36);
+  for (const url of urls) expect(url.getElementsByTagName("lastmod")[0]?.textContent).toBe("2026-12-31");
+});
+
+test("the sitemap date follows the UK clock in summer", () => {
+  // 23:30 UTC on 1 July is 00:30 on 2 July in London.
+  const xml = sitemapXml("https://site.test", towns.slice(0, 1), new Date("2026-07-01T23:30:00Z"));
+  expect(xml).toContain("<lastmod>2026-07-02</lastmod>");
+});
+
+test("robots.txt lets every crawler in, keeps /dev out and names the sitemap", () => {
+  expect(robotsTxt("https://site.test")).toBe(
+    "User-agent: *\nAllow: /\nDisallow: /dev\n\nSitemap: https://site.test/sitemap.xml\n",
+  );
 });
