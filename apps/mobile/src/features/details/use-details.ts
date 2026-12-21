@@ -25,12 +25,15 @@ export type Details = {
 export function useDetails(id: string, devState: DetailsDevState | null = null): Details {
   const router = useRouter();
   const { state, update } = usePhoneState();
-  const { towns, now, byId } = useListings();
+  const { towns, now, byId, status: listingsStatus, refresh } = useListings();
   const listing = useMemo(() => byId(id), [byId, id]);
   // "Try again" clears a forced state; a new forced state from the developer screen shows again.
   const [dismissed, setDismissed] = useState<DetailsDevState | null>(null);
   const forced = devState !== null && devState !== dismissed ? devState : null;
-  const status: DetailsStatus = forced ?? (listing ? "full" : "empty");
+  // A listing not seen yet may still be on its way from the server.
+  const status: DetailsStatus =
+    forced ??
+    (listing ? "full" : listingsStatus === "loading" ? "loading" : listingsStatus === "error" ? "error" : "empty");
   const shown = status === "full" ? listing : null;
 
   // Location is not read yet, so distances are measured from the chosen town's centre, as on Explore.
@@ -66,7 +69,10 @@ export function useDetails(id: string, devState: DetailsDevState | null = null):
     toggleSave,
     book,
     back,
-    retry: () => setDismissed(forced),
+    retry: () => {
+      setDismissed(forced);
+      refresh();
+    },
     findSimilar: () => router.replace("/"),
     backToSaved: () => router.replace("/saved"),
   };

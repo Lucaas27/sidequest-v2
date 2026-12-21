@@ -62,7 +62,7 @@ const clampStep = (step: number) => Math.min(Math.max(Math.trunc(step) || 0, 0),
 export function useQuiz(devState: QuizDevState | null = null, startStep = 0): { view: QuizView; actions: QuizActions } {
   const router = useRouter();
   const { state, ready, update } = usePhoneState();
-  const { listings: allListings, towns, now } = useListings();
+  const { listings: allListings, towns, now, status: listingsStatus, refresh } = useListings();
   const preview = useScreenPreview();
   const location = useMyLocation();
   const [step, setStep] = useState(clampStep(startStep));
@@ -93,9 +93,12 @@ export function useQuiz(devState: QuizDevState | null = null, startStep = 0): { 
   const selected =
     question.key === "time" ? [answers.time] : question.key === "budget" ? [answers.budget] : answers.moods;
   const status: QuizStatus =
-    forced === "loading" || preview?.kind === "loading" || !ready
+    forced === "loading" ||
+    preview?.kind === "loading" ||
+    !ready ||
+    (!forced && !preview && listingsStatus === "loading")
       ? "loading"
-      : forced === "error" || preview?.kind === "error"
+      : forced === "error" || preview?.kind === "error" || (!forced && !preview && listingsStatus === "error")
         ? "error"
         : forced === "empty" || showEmpty
           ? "empty"
@@ -140,7 +143,10 @@ export function useQuiz(devState: QuizDevState | null = null, startStep = 0): { 
       setDismissed(forced);
     },
     seeEverything: () => finish({ time: "any", moods: [], budget: "any" }),
-    retry: () => setDismissed(forced),
+    retry: () => {
+      setDismissed(forced);
+      refresh();
+    },
   };
   return { view, actions };
 }

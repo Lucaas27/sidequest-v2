@@ -82,6 +82,17 @@ describe("GET /listings", () => {
     expect(asked?.searchParams.get("api_key")).toBe("test-key");
   });
 
+  it("lets the web version of the app read the reply, fresh and from the cache", async () => {
+    const { fetch } = standInFetch();
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", fetch, cache: await freshCache(), now });
+    const origin = { headers: { Origin: "http://localhost:8081" } };
+    const fresh = await route.request(leeds, origin);
+    expect(fresh.headers.get("access-control-allow-origin")).toBe("*");
+    const saved = await route.request(leeds, origin);
+    expect(saved.headers.get("access-control-allow-origin")).toBe("*");
+    expect(ListingsReply.parse(await saved.json()).listings).toHaveLength(6);
+  });
+
   it("never sends the Skiddle key back to the phone", async () => {
     const { fetch } = standInFetch();
     const route = listingsRoute({ key: "secret-key-123", affiliateTag: "", fetch, cache: await freshCache(), now });

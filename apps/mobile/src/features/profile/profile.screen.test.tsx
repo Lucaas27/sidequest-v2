@@ -12,6 +12,9 @@ process.env.EXPO_PUBLIC_API_URL = "https://api.example.com";
 beforeEach(async () => {
   jest.restoreAllMocks();
   await AsyncStorage.clear();
+  // With a server address the listings store asks for listings; tests never go online.
+  jest.spyOn(globalThis, "fetch").mockImplementation(() => Promise.reject(new Error("no network in tests")));
+  jest.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 async function openProfile() {

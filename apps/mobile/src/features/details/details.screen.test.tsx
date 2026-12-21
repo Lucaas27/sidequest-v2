@@ -116,3 +116,27 @@ test("choosing another town moves the measuring point, and a long walk is left o
   expect(await screen.findByText("58.2 km from you")).toBeTruthy();
   expect(screen.queryByText(/minutes on foot/)).toBeNull();
 });
+
+test("with a server address, a listing on its way shows Loading details, then opens", async () => {
+  process.env.EXPO_PUBLIC_API_URL = "https://api.example.com";
+  try {
+    const reply = {
+      listings: sampleListings(),
+      fetchedAt: "2026-12-18T18:00:00+00:00",
+      sources: { skiddle: "ok", viator: "ok" },
+    };
+    let answer: () => void = () => {};
+    jest.spyOn(globalThis, "fetch").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ ok: true, status: 200, json: async () => reply } as Response);
+        }),
+    );
+    await open("lds-ghosts-lantern-walk");
+    expect(await screen.findByText("Loading details")).toBeTruthy();
+    await act(async () => answer());
+    expect(await screen.findByRole("header", { name: "Ghosts of Old Leeds lantern walk" })).toBeTruthy();
+  } finally {
+    delete process.env.EXPO_PUBLIC_API_URL;
+  }
+});
