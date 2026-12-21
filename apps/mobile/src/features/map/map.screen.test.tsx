@@ -1,4 +1,4 @@
-import { defaultPhoneState } from "@app/shared";
+import { defaultPhoneState, type Listing, sampleListings, toUkDateTime } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
@@ -81,6 +81,8 @@ test("moving the map and tapping Search this area counts only what is in view", 
     ].sort(),
   );
   expect(screen.queryByRole("button", { name: "Search this area" })).toBeNull();
+  // Sample data: the map filters what it already has and goes nowhere.
+  expect(fetchSpy).not.toHaveBeenCalled();
 });
 
 test("an area with nothing in it says so, and Search a wider area brings the town back", async () => {
@@ -113,6 +115,101 @@ test("List goes back to Explore", async () => {
   await openMap();
   await fireEvent.press(screen.getByRole("button", { name: "List" }));
   expect(await screen.findByRole("header", { name: "What’s on tonight" })).toBeTruthy();
+});
+
+describe("with a server address", () => {
+  // On right now, so the Today chip shows it whatever the real clock says.
+  const onNow = (l: Listing, extra: Partial<Listing> = {}): Listing => ({
+    ...l,
+    start: toUkDateTime(new Date(Date.now() - 3_600_000)),
+    end: toUkDateTime(new Date(Date.now() + 2 * 3_600_000)),
+    dateConfirmed: true,
+    recurring: null,
+    ...extra,
+  });
+  const leedsTonight = sampleListings()
+    .filter((l) => l.id === "lds-cellar-room-jazz" || l.id === "lds-ghosts-lantern-walk")
+    .map((l) => onNow(l));
+  const reply = (listings: Listing[]) => ({
+    listings,
+    fetchedAt: "2026-12-21T18:00:00+00:00",
+    sources: { skiddle: "ok", viator: "ok" },
+  });
+  // The town's own ask is for 25 km. Any other ask is an area search, answered with one listing right at its centre.
+  const answers = (area: (lat: number, lng: number) => Promise<unknown>) =>
+    fetchSpy.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      const body =
+        url.searchParams.get("km") === "25"
+          ? reply(leedsTonight)
+          : await area(Number(url.searchParams.get("lat")), Number(url.searchParams.get("lng")));
+      return { ok: true, status: 200, json: async () => body } as Response;
+    });
+  const quarry = (lat: number, lng: number) =>
+    reply([
+      onNow(sampleListings()[0] as Listing, {
+        id: "skiddle-quarry-night",
+        title: "Night swim at the old quarry",
+        area: "Quarry Hill",
+        priceGBP: 12,
+        priceFrom: false,
+        lat,
+        lng,
+      }),
+    ]);
+
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_API_URL = "https://api.example.com";
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterAll(() => {
+    delete process.env.EXPO_PUBLIC_API_URL;
+  });
+
+  async function openServerMap() {
+    await renderRouter(appDir, { initialUrl: "/map" });
+    await screen.findByText("2 sidequests in this area");
+  }
+
+  test("after moving the map, Search this area asks the server for that spot and shows its pins", async () => {
+    answers(async (lat, lng) => quarry(lat, lng));
+    await openServerMap();
+    await move("east");
+    await move("east");
+    await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+    expect(await screen.findByText("1 sidequest in this area")).toBeTruthy();
+    expect(pins()).toEqual(["£12: Night swim at the old quarry"]);
+    expect(screen.getByText("Quarry Hill")).toBeTruthy();
+    // The view's centre, with half its diagonal (about 1.55 km on a 390 by 480 map).
+    const asked = new URL(String(fetchSpy.mock.calls.at(-1)?.[0]));
+    expect(asked.searchParams.get("km")).toBe("1.6");
+    expect(Number(asked.searchParams.get("lng"))).toBeGreaterThan(-1.53);
+    expect(screen.queryByRole("button", { name: "Search this area" })).toBeNull();
+    // The new pin opens like any other.
+    await fireEvent.press(screen.getByLabelText("£12: Night swim at the old quarry"));
+    expect(await screen.findByRole("header", { name: "Night swim at the old quarry" })).toBeTruthy();
+  });
+
+  test("while the search is on its way, the button says so", async () => {
+    answers(() => new Promise(() => {}));
+    await openServerMap();
+    await move("east");
+    await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+    expect(await screen.findByRole("button", { name: "Searching…" })).toBeTruthy();
+    expect(pins()).toHaveLength(2);
+  });
+
+  test("if the search fails, the map keeps its pins and says it could not search", async () => {
+    answers(() => Promise.reject(new Error("network is off")));
+    await openServerMap();
+    await move("east");
+    await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+    expect(await screen.findByText("Couldn’t search this area. Check your connection and try again.")).toBeTruthy();
+    expect(pins().sort()).toEqual(["£14: Ghosts of Old Leeds lantern walk", "£8: Late jazz at the Cellar Room"]);
+    expect(screen.getByText("2 sidequests in this area")).toBeTruthy();
+    // It can be tried again.
+    expect(screen.getByRole("button", { name: "Search this area" })).toBeTruthy();
+  });
 });
 
 describe("developer screen", () => {

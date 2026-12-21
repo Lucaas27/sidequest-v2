@@ -66,7 +66,21 @@ export function MapScreen() {
       </SafeAreaView>
       {view.canSearch ? (
         <View style={[styles.searchArea, { bottom: sheetHeight + space[4] }]} pointerEvents="box-none">
-          <PrimaryButton label="Search this area" icon={Search} onPress={actions.searchThisArea} />
+          {view.search === "failed" ? (
+            <View
+              accessibilityLiveRegion="polite"
+              style={[styles.searchFailed, { backgroundColor: theme.card, borderColor: theme.line }]}
+            >
+              <Body size="sm">Couldn’t search this area. Check your connection and try again.</Body>
+            </View>
+          ) : null}
+          <View style={styles.searchRow} pointerEvents="box-none">
+            <PrimaryButton
+              label={view.search === "searching" ? "Searching…" : "Search this area"}
+              icon={Search}
+              onPress={actions.searchThisArea}
+            />
+          </View>
         </View>
       ) : null}
       <Pressable
@@ -362,7 +376,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   pinText: { fontWeight: "700", fontSize: fontSize.sm },
-  searchArea: { position: "absolute", left: 0, right: 0, flexDirection: "row", justifyContent: "center" },
+  searchArea: { position: "absolute", left: 0, right: 0, alignItems: "center", gap: space[2] },
+  searchRow: { flexDirection: "row", justifyContent: "center" },
+  searchFailed: {
+    marginHorizontal: space[4],
+    paddingHorizontal: space[4],
+    paddingVertical: space[2],
+    borderRadius: radius.thumb,
+    borderWidth,
+  },
   iconButton: {
     width: 44,
     height: 44,

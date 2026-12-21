@@ -1,4 +1,5 @@
 import {
+  type LatLng,
   type Listing,
   ListingsReply,
   measureFrom,
@@ -26,6 +27,9 @@ export type Listings = {
   // Asks for the listings again.
   refresh: () => void;
   byId: (id: string) => Listing | null;
+  // Asks the server for listings within km of a point, for the map's 'Search this area'. Its listings then open by id;
+  // the town's own list is left alone. It rejects when the ask fails. null with sample data, which has nothing to ask.
+  searchArea: ((point: LatLng, km: number) => Promise<Listing[]>) | null;
 };
 
 const ListingsContext = createContext<Listings | null>(null);
@@ -51,7 +55,7 @@ function SampleListings({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => {}, []);
 
   const value = useMemo<Listings>(
-    () => ({ listings, towns, now: sampleNow, status: "ready", refresh, byId }),
+    () => ({ listings, towns, now: sampleNow, status: "ready", refresh, byId, searchArea: null }),
     [listings, towns, refresh, byId],
   );
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
@@ -135,12 +139,23 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
     };
   }, [apiUrl, ready, slug, finding, lat, lng, attempt, show]);
 
+  const searchArea = useCallback(
+    async (point: LatLng, km: number) => {
+      const res = await fetch(listingsUrl(apiUrl, point, km));
+      if (!res.ok) throw new Error(`The server answered ${res.status}`);
+      const { listings } = ListingsReply.parse(await res.json());
+      setSeen((s) => rememberListings(s, listings));
+      return listings;
+    },
+    [apiUrl],
+  );
+
   const shown = byTown[slug];
   const status = listingsStatus(shown, failedFor === slug);
   const byId = useCallback((id: string) => seen.get(id) ?? null, [seen]);
   const value = useMemo<Listings>(
-    () => ({ listings: shown ?? none, towns, now, status, refresh, byId }),
-    [shown, towns, now, status, refresh, byId],
+    () => ({ listings: shown ?? none, towns, now, status, refresh, byId, searchArea }),
+    [shown, towns, now, status, refresh, byId, searchArea],
   );
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
 }
