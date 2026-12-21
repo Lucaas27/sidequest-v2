@@ -20,6 +20,9 @@ const quizStates = [
   { label: "error", state: "error" },
 ] as const;
 
+// Saved states from design/saved*.html. "Full" shows the mockup's five saved listings, whatever is kept.
+const savedStates = ["full", "empty", "loading", "error"] as const;
+
 // Every state Explore can be opened in: fake listings (empty, few, many), loading and error.
 const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   ...devStates.map((state) => ({
@@ -31,7 +34,10 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   { label: "real data", preview: null },
 ];
 
-// Jump-to-state: opens Explore in each state, and Details and the quiz in each of theirs. Below it, every shared phone piece.
+// The Map tab opens in the same states (design/map-*.html): fake listings, loading and error.
+const mapPreviews = explorePreviews;
+
+// Jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   return (
@@ -48,6 +54,17 @@ export function DevScreen() {
           <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Explore: {label}</Text>
         </Pressable>
       ))}
+      {mapPreviews.map(({ label, preview }) => (
+        <Pressable
+          key={label}
+          onPress={() => {
+            setScreenPreview(preview);
+            router.push("/map");
+          }}
+        >
+          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Map: {label}</Text>
+        </Pressable>
+      ))}
       {detailsStates.map(({ label, id, state }) => (
         <Pressable
           key={label}
@@ -62,6 +79,11 @@ export function DevScreen() {
           onPress={() => router.push({ pathname: "/quiz", params: state ? { step: "1", state } : { step: "1" } })}
         >
           <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Quiz: {label}</Text>
+        </Pressable>
+      ))}
+      {savedStates.map((state) => (
+        <Pressable key={state} onPress={() => router.push({ pathname: "/saved", params: { state } })}>
+          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Saved: {state}</Text>
         </Pressable>
       ))}
       <Pieces />
