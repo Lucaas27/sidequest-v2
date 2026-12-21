@@ -22,6 +22,8 @@ declare namespace Cloudflare {
     SKIDDLE_API_KEY?: string;
     SKIDDLE_AFFILIATE_TAG?: string;
     VIATOR_API_KEY?: string;
+    // Viator's address; the test service is https://api.sandbox.viator.com/partner. Defaults to the live service.
+    VIATOR_BASE_URL?: string;
     // Test only: set by vitest.config.ts.
     TEST_MIGRATIONS: import("@cloudflare/vitest-plugin").D1Migration[];
   }

@@ -1,0 +1,358 @@
+{
+  "products": [
+    {
+      "productCode": "450425P4",
+      "title": "RHS Garden Harlow Carr Entry Ticket",
+      "description": "View exuberant planting of herbaceous perennials, grasses, bulbs and shrubs, and a wealth of inspiring plant combinations. Be amazed by lush moisture loving plants and eye-popping colours at the most iconic area of the garden - Streamside Garden. Let the Sub-Tropicana Garden transport you from Yorkshire to a tropical paradise bursting with bold foliage and dazzling flower colour. Lose yourself in the tranquil Woodland, where winding paths allow you to enjoy rich planting, open glades and diverse horticulture. The clashing colours, contrasting textures and the wonderful fragrance of the 315m Winter Walks makes for a sensory experience and get up close in the Alpine House – home to more than 2,000 plants all native to mountainous regions from around the world.",
+      "images": [
+        {
+          "imageSource": "SUPPLIER_PROVIDED",
+          "caption": "",
+          "isCover": true,
+          "variants": [
+            {
+              "height": 100,
+              "width": 100,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-100x100/15/72/76/43.jpg"
+            },
+            {
+              "height": 200,
+              "width": 200,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-200x200/15/72/76/43.jpg"
+            },
+            {
+              "height": 400,
+              "width": 400,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-400x400/15/72/76/43.jpg"
+            },
+            {
+              "height": 240,
+              "width": 360,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-360x240/15/72/76/43.jpg"
+            },
+            {
+              "height": 320,
+              "width": 480,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-480x320/15/72/76/43.jpg"
+            },
+            {
+              "height": 360,
+              "width": 540,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-540x360/15/72/76/43.jpg"
+            },
+            {
+              "height": 446,
+              "width": 674,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-674x446/15/72/76/43.jpg"
+            },
+            {
+              "height": 480,
+              "width": 720,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-720x480/15/72/76/43.jpg"
+            },
+            {
+              "height": 118,
+              "width": 210,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-210x118/15/72/76/43.jpg"
+            },
+            {
+              "height": 75,
+              "width": 75,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-75x75/15/72/76/43.jpg"
+            }
+          ]
+        }
+      ],
+      "duration": {
+        "variableDurationFromMinutes": 120,
+        "variableDurationToMinutes": 360
+      },
+      "confirmationType": "INSTANT",
+      "itineraryType": "STANDARD",
+      "pricing": {
+        "summary": {
+          "fromPrice": 13.6
+        },
+        "currency": "GBP"
+      },
+      "productUrl": "https://shop.live.rc.viator.com/en-GB/tours/Leeds/RHS-Garden-Harlow-carr/d26342-450425P4?mcid=42383&pid=P00336949&medium=api&api_version=2.0",
+      "destinations": [
+        {
+          "ref": "26342",
+          "primary": true
+        }
+      ],
+      "tags": [22143, 367667, 21592, 367661, 367658, 367653, 12716, 367654, 21631, 367668],
+      "flags": ["FREE_CANCELLATION"],
+      "translationInfo": {
+        "containsMachineTranslatedText": false,
+        "translationSource": "ORIGINAL"
+      }
+    },
+    {
+      "productCode": "172733P1",
+      "title": "2 Hour Leeds Highlights Walking Tour",
+      "description": "Leeds is a vibrant modern city with rich industrial heritage. Enjoy the very best of Leeds with our friendly, informative, entertaining professional guides. Join us to discover its richly layered history and let us reveal the story of Leeds through its buildings, spaces, stories and people. Perfect for locals and visitors alike, take our 2 hour walking tour and find out what makes Leeds the exciting city it is today\n​",
+      "images": [
+        {
+          "imageSource": "SUPPLIER_PROVIDED",
+          "caption": "",
+          "isCover": true,
+          "variants": [
+            {
+              "height": 100,
+              "width": 100,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-100x100/0a/37/77/47.jpg"
+            },
+            {
+              "height": 200,
+              "width": 200,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-200x200/0a/37/77/47.jpg"
+            },
+            {
+              "height": 400,
+              "width": 400,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-400x400/0a/37/77/47.jpg"
+            },
+            {
+              "height": 240,
+              "width": 360,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-360x240/0a/37/77/47.jpg"
+            },
+            {
+              "height": 320,
+              "width": 480,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-480x320/0a/37/77/47.jpg"
+            },
+            {
+              "height": 360,
+              "width": 540,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-540x360/0a/37/77/47.jpg"
+            },
+            {
+              "height": 446,
+              "width": 674,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-674x446/0a/37/77/47.jpg"
+            },
+            {
+              "height": 480,
+              "width": 720,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-720x480/0a/37/77/47.jpg"
+            },
+            {
+              "height": 118,
+              "width": 210,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-210x118/0a/37/77/47.jpg"
+            },
+            {
+              "height": 75,
+              "width": 75,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-75x75/0a/37/77/47.jpg"
+            }
+          ]
+        }
+      ],
+      "duration": {
+        "fixedDurationInMinutes": 120
+      },
+      "confirmationType": "INSTANT",
+      "itineraryType": "STANDARD",
+      "pricing": {
+        "summary": {
+          "fromPrice": 12.5
+        },
+        "currency": "GBP"
+      },
+      "productUrl": "https://shop.live.rc.viator.com/en-GB/tours/Leeds/2-Hour-Leeds-Highlights-Walking-Tour/d26342-172733P1?mcid=42383&pid=P00336949&medium=api&api_version=2.0",
+      "destinations": [
+        {
+          "ref": "26342",
+          "primary": true
+        }
+      ],
+      "tags": [367661, 12029, 367667, 12028, 21972, 367668, 12046],
+      "flags": ["FREE_CANCELLATION"],
+      "translationInfo": {
+        "containsMachineTranslatedText": false,
+        "translationSource": "ORIGINAL"
+      }
+    },
+    {
+      "productCode": "460391P3",
+      "title": "Leeds Ghost Tour Explore the Haunting History of Leeds",
+      "description": "Delve into the chilling history of Leeds on this captivating ghost tour led by the enigmatic Lord Bartholomew Catch. Starting at the Corn Exchange, the tour guides participants through some of the city's most haunted locations, revealing tales of witches, murderers, and the dark past that shaped the area. Perfect for all ages, this tour is wheelchair accessible and welcomes dogs, making it an inclusive experience for everyone. \n\n- Discover Leeds' eerie history and haunted sites with a knowledgeable guide \n- Suitable for all ages and accessible for wheelchair users \n- Enjoy a weekend evening tour that delves into the city’s dark past \n- Contact for private group bookings and special weekday arrangements",
+      "images": [
+        {
+          "imageSource": "SUPPLIER_PROVIDED",
+          "caption": "",
+          "isCover": true,
+          "variants": [
+            {
+              "height": 100,
+              "width": 100,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-100x100/r/35/78/c1/9f/caption.jpg"
+            },
+            {
+              "height": 200,
+              "width": 200,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-200x200/r/35/78/c1/9f/caption.jpg"
+            },
+            {
+              "height": 400,
+              "width": 400,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-400x400/r/35/78/c1/9f/caption.jpg"
+            },
+            {
+              "height": 240,
+              "width": 360,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-360x240/r/35/78/c1/9f/caption.jpg"
+            },
+            {
+              "height": 320,
+              "width": 480,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-480x320/r/35/78/c1/9f/caption.jpg"
+            },
+            {
+              "height": 360,
+              "width": 540,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-540x360/r/35/78/c1/9f/caption.jpg"
+            },
+            {
+              "height": 446,
+              "width": 674,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-674x446/r/35/78/c1/9f/caption.jpg"
+            },
+            {
+              "height": 480,
+              "width": 720,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-720x480/r/35/78/c1/9f/caption.jpg"
+            },
+            {
+              "height": 118,
+              "width": 210,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-210x118/r/35/78/c1/9f/caption.jpg"
+            },
+            {
+              "height": 75,
+              "width": 75,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-75x75/r/35/78/c1/9f/caption.jpg"
+            }
+          ]
+        }
+      ],
+      "duration": {
+        "fixedDurationInMinutes": 70
+      },
+      "confirmationType": "INSTANT",
+      "itineraryType": "STANDARD",
+      "pricing": {
+        "summary": {
+          "fromPrice": 15.75
+        },
+        "currency": "GBP"
+      },
+      "productUrl": "https://shop.live.rc.viator.com/en-GB/tours/Leeds/Leeds-Ghost-Tour-Explore-the-Haunting-History-of-Leeds/d26342-460391P3?mcid=42383&pid=P00336949&medium=api&api_version=2.0",
+      "destinations": [
+        {
+          "ref": "26342",
+          "primary": true
+        }
+      ],
+      "tags": [12029, 12046, 21510, 367661, 12066, 367664, 367658, 367653, 367654],
+      "flags": ["FREE_CANCELLATION", "SPECIAL_OFFER"],
+      "translationInfo": {
+        "containsMachineTranslatedText": false,
+        "translationSource": "ORIGINAL"
+      }
+    },
+    {
+      "productCode": "3891P93",
+      "title": "Private Leeds Bradford Departure Transfer - Hotel / Accommodation to Airport",
+      "description": "Arrange a hassle-free finish to your stay in Leeds Bradford with this private, door-to-door transfer service from your central Leeds Bradford hotel to Leeds Bradford Airport. Simply meet your driver at your hotel and settle into your private, climate-controlled vehicle that accommodates up to six passengers. Then, sit back and relax on your smooth and effortless journey direct to your terminal. Transfer services are available 24 hours, seven days a week to suit your schedule. \n\n• One-way private departure transfer from your city hotel in Leeds Bradford to the Leeds Bradford Airport\n• Door-to-door service with a professional driver\n• Rates cover private groups of one to six passengers\n• Private transfers operate 24 hours, seven days a week",
+      "images": [
+        {
+          "imageSource": "SUPPLIER_PROVIDED",
+          "caption": "",
+          "isCover": true,
+          "variants": [
+            {
+              "height": 100,
+              "width": 100,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-100x100/0a/9d/af/e8.jpg"
+            },
+            {
+              "height": 200,
+              "width": 200,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-200x200/0a/9d/af/e8.jpg"
+            },
+            {
+              "height": 400,
+              "width": 400,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-400x400/0a/9d/af/e8.jpg"
+            },
+            {
+              "height": 240,
+              "width": 360,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-360x240/0a/9d/af/e8.jpg"
+            },
+            {
+              "height": 320,
+              "width": 480,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-480x320/0a/9d/af/e8.jpg"
+            },
+            {
+              "height": 360,
+              "width": 540,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-540x360/0a/9d/af/e8.jpg"
+            },
+            {
+              "height": 446,
+              "width": 674,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-674x446/0a/9d/af/e8.jpg"
+            },
+            {
+              "height": 480,
+              "width": 720,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-720x480/0a/9d/af/e8.jpg"
+            },
+            {
+              "height": 118,
+              "width": 210,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-210x118/0a/9d/af/e8.jpg"
+            },
+            {
+              "height": 75,
+              "width": 75,
+              "url": "https://hare-media-cdn.tripadvisor.com/media/attractions-splice-spp-75x75/0a/9d/af/e8.jpg"
+            }
+          ]
+        }
+      ],
+      "duration": {
+        "fixedDurationInMinutes": 60
+      },
+      "confirmationType": "INSTANT",
+      "itineraryType": "UNSTRUCTURED",
+      "pricing": {
+        "summary": {
+          "fromPrice": 38.36
+        },
+        "currency": "GBP"
+      },
+      "productUrl": "https://shop.live.rc.viator.com/en-GB/tours/Leeds/Private-Leeds-Bradford-Departure-Transfer-Hotel-Accommodation-to-Airport/d26342-3891P93?mcid=42383&pid=P00336949&medium=api&api_version=2.0",
+      "destinations": [
+        {
+          "ref": "26342",
+          "primary": true
+        }
+      ],
+      "tags": [20238, 367667, 12044, 367661],
+      "flags": ["FREE_CANCELLATION", "PRIVATE_TOUR"],
+      "translationInfo": {
+        "containsMachineTranslatedText": false,
+        "translationSource": "ORIGINAL"
+      }
+    }
+  ],
+  "totalCount": 51
+}
