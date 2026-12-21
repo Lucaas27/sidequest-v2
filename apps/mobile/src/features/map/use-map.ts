@@ -79,7 +79,7 @@ export type MapActions = {
 
 export function useMap(): { view: MapScreenView; actions: MapActions } {
   const { state, ready } = usePhoneState();
-  const { listings: allListings, towns, now } = useListings();
+  const { listings: allListings, towns, now, status: listingsStatus, refresh } = useListings();
   const preview = useScreenPreview();
   const router = useRouter();
   const { filters } = state;
@@ -122,9 +122,9 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
   const live = dragBy.dx || dragBy.dy ? panView(view, dragBy.dx, dragBy.dy) : view;
 
   const status: MapStatus =
-    preview?.kind === "loading" || !ready
+    preview?.kind === "loading" || !ready || (!preview && listingsStatus === "loading")
       ? "loading"
-      : preview?.kind === "error"
+      : preview?.kind === "error" || (!preview && listingsStatus === "error")
         ? "error"
         : shown.length === 0
           ? "empty"
@@ -205,8 +205,11 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     },
     openList: () => router.navigate("/"),
     openFilters: () => router.push("/quiz"),
-    // Sample data cannot fail to load, so only a developer preview shows the error; trying again leaves it.
-    retry: () => setScreenPreview(null),
+    // Trying again leaves a developer preview and asks the server again.
+    retry: () => {
+      setScreenPreview(null);
+      refresh();
+    },
   };
   return { view: screenView, actions };
 }

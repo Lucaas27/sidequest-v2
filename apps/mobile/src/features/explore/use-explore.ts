@@ -102,7 +102,7 @@ export type ExploreActions = {
 
 export function useExplore(): { view: ExploreView; actions: ExploreActions } {
   const { state, ready, update } = usePhoneState();
-  const { listings: allListings, towns, now } = useListings();
+  const { listings: allListings, towns, now, status: listingsStatus, refresh } = useListings();
   const preview = useScreenPreview();
   const router = useRouter();
   const location = useMyLocation();
@@ -123,9 +123,9 @@ export function useExplore(): { view: ExploreView; actions: ExploreActions } {
   const sections = useMemo(() => exploreSections(listings, filters, from, now), [listings, filters, from, now]);
 
   const status: ExploreStatus =
-    preview?.kind === "loading" || !ready
+    preview?.kind === "loading" || !ready || (!preview && listingsStatus === "loading")
       ? "loading"
-      : preview?.kind === "error"
+      : preview?.kind === "error" || (!preview && listingsStatus === "error")
         ? "error"
         : sections.results.length === 0
           ? "empty"
@@ -169,8 +169,11 @@ export function useExplore(): { view: ExploreView; actions: ExploreActions } {
     seeAllNew: () => setAllNew(true),
     showWeekend: () => pickDay("weekend"),
     clearFilters: () => update((s) => setFilters(s, clearFilters(s.filters))),
-    // Sample data cannot fail to load, so only a developer preview shows the error; trying again leaves it.
-    retry: () => setScreenPreview(null),
+    // Trying again leaves a developer preview and asks the server again.
+    retry: () => {
+      setScreenPreview(null);
+      refresh();
+    },
     openTowns: () => setSheet({ kind: "town" }),
     pickTown: (slug) => {
       update((s) => ({ ...s, townSlug: slug }));

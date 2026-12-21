@@ -328,3 +328,36 @@ describe("developer screen", () => {
     expect(screen.getByText("Developer preview: many")).toBeTruthy();
   });
 });
+
+describe("with a server address", () => {
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_API_URL = "https://api.example.com";
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterAll(() => {
+    delete process.env.EXPO_PUBLIC_API_URL;
+  });
+
+  test("shows the loading cards while the first listings are on their way", async () => {
+    fetchSpy.mockImplementation(() => new Promise(() => {}));
+    await renderRouter(appDir, { initialUrl: "/" });
+    expect(await screen.findByText("Finding sidequests near Leeds…")).toBeTruthy();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test("with no network and nothing kept, says so, and Try again asks the server again", async () => {
+    await renderRouter(appDir, { initialUrl: "/" });
+    expect(await screen.findByRole("header", { name: "We couldn’t load what’s on" })).toBeTruthy();
+
+    const reply = {
+      listings: sampleListings(),
+      fetchedAt: "2026-12-18T18:00:00+00:00",
+      sources: { skiddle: "ok", viator: "ok" },
+    };
+    fetchSpy.mockImplementation(async () => ({ ok: true, status: 200, json: async () => reply }) as Response);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("header", { name: "What’s on tonight" })).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "We couldn’t load what’s on" })).toBeNull();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+});

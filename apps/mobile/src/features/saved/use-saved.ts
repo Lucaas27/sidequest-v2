@@ -29,7 +29,7 @@ export type Saved = {
 export function useSaved(devState: SavedDevState | null = null): Saved {
   const router = useRouter();
   const { state, ready } = usePhoneState();
-  const { listings, towns, now } = useListings();
+  const { listings, towns, now, status: listingsStatus, refresh } = useListings();
   // 'Try again' clears a forced state; a new forced state from the developer screen shows again.
   const [dismissed, setDismissed] = useState<SavedDevState | null>(null);
   const forced = devState !== null && devState !== dismissed ? devState : null;
@@ -45,11 +45,13 @@ export function useSaved(devState: SavedDevState | null = null): Saved {
   const status: SavedStatus =
     forced === "loading" || forced === "error"
       ? forced
-      : !ready && forced === null
+      : forced === null && (!ready || listingsStatus === "loading")
         ? "loading"
-        : groups.count === 0
-          ? "empty"
-          : "full";
+        : forced === null && listingsStatus === "error"
+          ? "error"
+          : groups.count === 0
+            ? "empty"
+            : "full";
 
   return {
     status,
@@ -57,6 +59,9 @@ export function useSaved(devState: SavedDevState | null = null): Saved {
     openListing: (id) => router.push({ pathname: "/listing/[id]", params: { id } }),
     openExplore: () => router.navigate("/"),
     openProfile: () => router.navigate("/profile"),
-    retry: () => setDismissed(forced),
+    retry: () => {
+      setDismissed(forced);
+      refresh();
+    },
   };
 }
