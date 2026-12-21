@@ -1,7 +1,8 @@
-import { devStates } from "@app/shared/dev";
+import { devStates, listingsForState } from "@app/shared/dev";
 import { useRouter } from "expo-router";
 import { Pressable, ScrollView, Text } from "react-native";
 import { Pieces } from "./pieces";
+import { type ScreenPreview, setScreenPreview } from "./screen-preview";
 
 // Details states from design/details-*.html. "Full" is the lantern walk, "Empty" an id that no longer exists.
 const detailsStates = [
@@ -11,15 +12,32 @@ const detailsStates = [
   { label: "error", id: "lds-ghosts-lantern-walk", state: "error" },
 ] as const;
 
-// Jump-to-state: opens Explore with fake data for each state, and Details in each of its states. Below it, every shared phone piece.
+// Every state Explore can be opened in: fake listings (empty, few, many), loading and error.
+const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
+  ...devStates.map((state) => ({
+    label: state,
+    preview: { name: state, kind: "listings", listings: listingsForState(state) } as ScreenPreview,
+  })),
+  { label: "loading", preview: { name: "loading", kind: "loading" } },
+  { label: "error", preview: { name: "error", kind: "error" } },
+  { label: "real data", preview: null },
+];
+
+// Jump-to-state: opens Explore in each state, and Details in each of its states. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 16 }}>
       <Text style={{ fontSize: 20, fontWeight: "700", paddingHorizontal: 16 }}>Developer</Text>
-      {devStates.map((state) => (
-        <Pressable key={state} onPress={() => router.push({ pathname: "/", params: { state } })}>
-          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Explore: {state}</Text>
+      {explorePreviews.map(({ label, preview }) => (
+        <Pressable
+          key={label}
+          onPress={() => {
+            setScreenPreview(preview);
+            router.push("/");
+          }}
+        >
+          <Text style={{ paddingVertical: 12, paddingHorizontal: 16 }}>Explore: {label}</Text>
         </Pressable>
       ))}
       {detailsStates.map(({ label, id, state }) => (

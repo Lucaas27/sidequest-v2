@@ -24,7 +24,7 @@ test("the app opens on Explore with four tabs at the bottom", async () => {
   for (const name of ["Explore", "Map", "Saved", "Profile"]) {
     expect(screen.getByLabelText(new RegExp(`^${name}, tab`))).toBeTruthy();
   }
-  expect(screen.getByRole("header", { name: "Explore" })).toBeTruthy();
+  expect(await screen.findByRole("header", { name: "What’s on tonight" })).toBeTruthy();
 });
 
 test("the active tab is deep red in light mode", async () => {

@@ -52,10 +52,10 @@ export function PrimaryButton(props: ButtonProps) {
   return <PillButton {...props} background={theme.primary} border={theme.primary} foreground={theme.onPrimary} />;
 }
 
-/** A quieter action beside the main one: a card-coloured pill with a 1 px line, 48 tall. */
-export function SecondaryButton(props: ButtonProps) {
+/** A quieter action beside the main one: a card-coloured pill with a 1 px line, 48 tall, full width unless block is false. */
+export function SecondaryButton({ block = true, ...props }: ButtonProps) {
   const theme = useTheme();
-  return <PillButton {...props} background={theme.card} border={theme.line} foreground={theme.text} />;
+  return <PillButton {...props} block={block} background={theme.card} border={theme.line} foreground={theme.text} />;
 }
 
 const styles = StyleSheet.create({
