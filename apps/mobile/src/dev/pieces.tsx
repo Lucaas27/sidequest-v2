@@ -11,9 +11,19 @@ import {
   Logo,
   PrimaryButton,
   SchemeProvider,
+  SecondaryButton,
   useTheme,
 } from "@app/ui/native";
-import { ChevronDown, Compass, Heart, Map as MapIcon, SlidersHorizontal, Sparkles, User } from "lucide-react-native";
+import {
+  ChevronDown,
+  Compass,
+  ExternalLink,
+  Heart,
+  Map as MapIcon,
+  SlidersHorizontal,
+  Sparkles,
+  User,
+} from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { ScrollView, View } from "react-native";
 
@@ -102,7 +112,8 @@ function PiecesBody({ scheme, onScheme }: { scheme: Scheme | null; onScheme: (s:
         <Icon icon={User} size={24} />
       </Row>
       <PrimaryButton label="Help me choose" icon={Sparkles} />
-      <PrimaryButton label="Book on Viator" block />
+      <PrimaryButton label="Book on Viator" icon={ExternalLink} iconPosition="end" block />
+      <SecondaryButton label="Back to saved" block />
     </View>
   );
 }
