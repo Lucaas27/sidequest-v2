@@ -18,6 +18,10 @@ declare namespace Cloudflare {
     MAIL_FROM?: string;
     REVIEW_SIGN_IN_CODE?: string;
     SUPPORT_EMAIL?: string;
+    // Event and tour providers. Without a key that source is left off.
+    SKIDDLE_API_KEY?: string;
+    SKIDDLE_AFFILIATE_TAG?: string;
+    VIATOR_API_KEY?: string;
     // Test only: set by vitest.config.ts.
     TEST_MIGRATIONS: import("@cloudflare/vitest-plugin").D1Migration[];
   }

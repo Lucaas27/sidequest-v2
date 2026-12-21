@@ -1,0 +1,156 @@
+import { env } from "cloudflare:workers";
+import { ListingsReply } from "@app/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createApp } from "../../index.ts";
+import { listingsRoute } from "./listings.route.ts";
+import recorded from "./skiddle.fixture.json";
+
+// A stand-in for the outside world: answers every call with a recorded Skiddle reply and remembers the addresses.
+function standInFetch(reply: () => Response = () => Response.json(recorded)) {
+  const calls: URL[] = [];
+  const fetch = (async (input: RequestInfo | URL) => {
+    calls.push(new URL(input instanceof Request ? input.url : String(input)));
+    return reply();
+  }) as typeof globalThis.fetch;
+  return { fetch, calls };
+}
+
+let cacheCount = 0;
+// Each test gets its own real Workers cache, so one test's saved reply never answers another.
+async function freshCache() {
+  cacheCount += 1;
+  return caches.open(`listings-test-${cacheCount}`);
+}
+
+const leeds = "/listings?lat=53.7997&lng=-1.5492&km=10";
+const now = () => new Date("2026-12-21T18:00:00Z");
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("GET /listings", () => {
+  it("gives real Skiddle events near Leeds in start-time order", async () => {
+    const { fetch, calls } = standInFetch();
+    const route = listingsRoute({ key: "test-key", affiliateTag: "test-tag", fetch, cache: await freshCache(), now });
+    const res = await route.request(leeds);
+    expect(res.status).toBe(200);
+    const reply = ListingsReply.parse(await res.json());
+    expect(reply.sources).toEqual({ skiddle: "ok", viator: "off" });
+    expect(reply.fetchedAt).toBe("2026-12-21T18:00:00+00:00");
+    expect(reply.listings).toHaveLength(6);
+    const starts = reply.listings.map((l) => Date.parse(l.start ?? ""));
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+    expect(reply.listings[0]?.bookUrl).toContain("sktag=test-tag");
+
+    expect(calls).toHaveLength(1);
+    const asked = calls[0];
+    expect(asked?.origin + (asked?.pathname ?? "")).toBe("https://www.skiddle.com/api/v1/events/search/");
+    expect(asked?.searchParams.get("latitude")).toBe("53.7997");
+    expect(asked?.searchParams.get("longitude")).toBe("-1.5492");
+    expect(asked?.searchParams.get("radius")).toBe("6.2");
+    expect(asked?.searchParams.get("api_key")).toBe("test-key");
+  });
+
+  it("never sends the Skiddle key back to the phone", async () => {
+    const { fetch } = standInFetch();
+    const route = listingsRoute({ key: "secret-key-123", affiliateTag: "", fetch, cache: await freshCache(), now });
+    const text = await (await route.request(leeds)).text();
+    expect(text).not.toContain("secret-key-123");
+  });
+
+  it("says Skiddle is off and gives no listings when there is no key", async () => {
+    const { fetch, calls } = standInFetch();
+    const error = vi.spyOn(console, "error");
+    const route = listingsRoute({ key: undefined, affiliateTag: "", fetch, cache: await freshCache(), now });
+    const res = await route.request(leeds);
+    expect(res.status).toBe(200);
+    const reply = ListingsReply.parse(await res.json());
+    expect(reply).toMatchObject({ listings: [], sources: { skiddle: "off", viator: "off" } });
+    expect(calls).toHaveLength(0);
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("says Skiddle failed, with a warning and no error line, when Skiddle answers badly", async () => {
+    const { fetch } = standInFetch(() => new Response("busy", { status: 503 }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error");
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", fetch, cache: await freshCache(), now });
+    const res = await route.request(leeds);
+    expect(res.status).toBe(200);
+    const reply = ListingsReply.parse(await res.json());
+    expect(reply).toMatchObject({ listings: [], sources: { skiddle: "failed" } });
+    expect(warn).toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("says Skiddle failed when its reply has the wrong shape or an error flag", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const body of [{ nothing: true }, { error: 1, errormessage: "Invalid api key", results: [] }]) {
+      const { fetch } = standInFetch(() => Response.json(body));
+      const route = listingsRoute({ key: "test-key", affiliateTag: "", fetch, cache: await freshCache(), now });
+      const reply = ListingsReply.parse(await (await route.request(leeds)).json());
+      expect(reply.sources.skiddle).toBe("failed");
+    }
+  });
+
+  it("does not keep a failed reply, so the next call tries Skiddle again", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let fail = true;
+    const { fetch, calls } = standInFetch(() =>
+      fail ? new Response("busy", { status: 503 }) : Response.json(recorded),
+    );
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", fetch, cache: await freshCache(), now });
+    await route.request(leeds);
+    fail = false;
+    const reply = ListingsReply.parse(await (await route.request(leeds)).json());
+    expect(reply.sources.skiddle).toBe("ok");
+    expect(calls).toHaveLength(2);
+  });
+
+  it("keeps a reply for nearby points with the same distance, rounded to 2 decimals", async () => {
+    const { fetch, calls } = standInFetch();
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", fetch, cache: await freshCache(), now });
+    const first = await route.request(leeds);
+    const again = await route.request("/listings?lat=53.8012&lng=-1.5481&km=10");
+    expect(await again.json()).toEqual(await first.json());
+    expect(calls).toHaveLength(1);
+    expect(again.headers.get("cache-control")).toBe("public, max-age=1800");
+
+    await route.request("/listings?lat=53.7997&lng=-1.5492&km=20");
+    await route.request("/listings?lat=53.79&lng=-1.5492&km=10");
+    expect(calls).toHaveLength(3);
+  });
+
+  it("answers 400 with a clear message for a bad point", async () => {
+    const { fetch, calls } = standInFetch();
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", fetch, cache: await freshCache(), now });
+    for (const path of [
+      "/listings?lat=abc&lng=-1.5492&km=10",
+      "/listings?lat=&lng=-1.5492&km=10",
+      "/listings?lat=95&lng=-1.5492&km=10",
+      "/listings?lat=53.7997&lng=-1.5492",
+      "/listings?lat=53.7997&lng=-1.5492&km=80",
+    ]) {
+      const res = await route.request(path);
+      expect(res.status, path).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: "bad_query",
+        message: "Send lat (-90 to 90), lng (-180 to 180) and km (1 to 50) as numbers.",
+      });
+    }
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("createApp", () => {
+  it("serves /listings with the fetch it is given and the key from the environment", async () => {
+    const { fetch, calls } = standInFetch();
+    const app = createApp({ ...env, SKIDDLE_API_KEY: "test-key" }, { fetch });
+    const res = await app.request("/listings?lat=53.1&lng=-1.1&km=5");
+    expect(res.status).toBe(200);
+    const reply = ListingsReply.parse(await res.json());
+    expect(reply.sources.skiddle).toBe("ok");
+    expect(calls).toHaveLength(1);
+  });
+});
