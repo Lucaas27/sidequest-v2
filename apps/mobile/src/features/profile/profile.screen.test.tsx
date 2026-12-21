@@ -147,3 +147,9 @@ test("Is Sidequest free? explains the fee, and Privacy and Help open the API's p
   await fireEvent.press(screen.getByRole("button", { name: "Help and feedback" }));
   expect(open).toHaveBeenLastCalledWith("https://api.example.com/support");
 });
+
+test("on staging a Developer row at the bottom opens the developer screen", async () => {
+  await openProfile();
+  await fireEvent.press(screen.getByRole("button", { name: "Developer" }));
+  expect(await screen.findByTestId("dev-screen")).toBeTruthy();
+});

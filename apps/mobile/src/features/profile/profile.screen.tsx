@@ -4,6 +4,7 @@ import { Check, ChevronRight } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { DevLink } from "../../dev/dev-link";
 import { accountsSoonLines, benefits, moneyLines } from "./profile.logic";
 import { useProfile } from "./use-profile";
 
@@ -77,6 +78,11 @@ export function ProfileScreen() {
           <LinkRow title="Privacy" onPress={view.hasLinks.privacy ? actions.openPrivacy : undefined} />
           <LinkRow title="Help and feedback" onPress={view.hasLinks.help ? actions.openHelp : undefined} last />
         </Section>
+
+        {/* Staging only: the way into the developer screen. Not in the mockup and never shown in production. */}
+        <View style={styles.dev}>
+          <DevLink color={theme.textSecondary} />
+        </View>
       </ScrollView>
 
       <TownSheet
@@ -235,4 +241,5 @@ const styles = StyleSheet.create({
   rowText: { flex: 1 },
   value: { textAlign: "right" },
   faded: { opacity: 0.6 },
+  dev: { marginTop: space[6], alignItems: "center" },
 });
