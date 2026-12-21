@@ -10,13 +10,7 @@
             "endDate": "2027-01-31",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY"
-                ],
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"],
                 "unavailableDates": [
                   {
                     "date": "2026-12-25",
@@ -25,10 +19,7 @@
                 ]
               },
               {
-                "daysOfWeek": [
-                  "SATURDAY",
-                  "SUNDAY"
-                ],
+                "daysOfWeek": ["SATURDAY", "SUNDAY"],
                 "unavailableDates": [
                   {
                     "date": "2026-12-25",
@@ -43,19 +34,10 @@
             "endDate": "2027-03-25",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
               },
               {
-                "daysOfWeek": [
-                  "SATURDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["SATURDAY", "SUNDAY"]
               }
             ]
           },
@@ -64,15 +46,7 @@
             "endDate": "2027-04-11",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY",
-                  "SATURDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
               }
             ]
           },
@@ -81,19 +55,10 @@
             "endDate": "2027-05-30",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
               },
               {
-                "daysOfWeek": [
-                  "SATURDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["SATURDAY", "SUNDAY"]
               }
             ]
           },
@@ -102,15 +67,7 @@
             "endDate": "2027-06-06",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY",
-                  "SATURDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
               }
             ]
           },
@@ -119,19 +76,10 @@
             "endDate": "2027-07-26",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
               },
               {
-                "daysOfWeek": [
-                  "SATURDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["SATURDAY", "SUNDAY"]
               }
             ]
           },
@@ -140,15 +88,7 @@
             "endDate": "2027-09-01",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY",
-                  "SATURDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
               }
             ]
           },
@@ -157,19 +97,10 @@
             "endDate": "2027-09-30",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
               },
               {
-                "daysOfWeek": [
-                  "SATURDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["SATURDAY", "SUNDAY"]
               }
             ]
           },
@@ -178,19 +109,10 @@
             "endDate": "2027-10-24",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
               },
               {
-                "daysOfWeek": [
-                  "SATURDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["SATURDAY", "SUNDAY"]
               }
             ]
           },
@@ -199,15 +121,7 @@
             "endDate": "2027-10-31",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY",
-                  "SATURDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
               }
             ]
           },
@@ -216,13 +130,7 @@
             "endDate": "2028-01-31",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY"
-                ],
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"],
                 "unavailableDates": [
                   {
                     "date": "2027-12-25",
@@ -231,10 +139,7 @@
                 ]
               },
               {
-                "daysOfWeek": [
-                  "SATURDAY",
-                  "SUNDAY"
-                ],
+                "daysOfWeek": ["SATURDAY", "SUNDAY"],
                 "unavailableDates": [
                   {
                     "date": "2027-12-25",
@@ -262,9 +167,7 @@
             "startDate": "2019-09-07",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "SATURDAY"
-                ],
+                "daysOfWeek": ["SATURDAY"],
                 "timedEntries": [
                   {
                     "startTime": "11:00"
@@ -291,10 +194,7 @@
             "startDate": "2025-08-16",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "FRIDAY",
-                  "SATURDAY"
-                ],
+                "daysOfWeek": ["FRIDAY", "SATURDAY"],
                 "timedEntries": [
                   {
                     "startTime": "18:30",
@@ -345,15 +245,7 @@
             "endDate": "2026-12-24",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY",
-                  "SATURDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
               }
             ]
           },
@@ -362,10 +254,7 @@
             "endDate": "2026-12-26",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "FRIDAY",
-                  "SATURDAY"
-                ]
+                "daysOfWeek": ["FRIDAY", "SATURDAY"]
               }
             ]
           },
@@ -374,13 +263,7 @@
             "endDate": "2026-12-31",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "SUNDAY"]
               }
             ]
           },
@@ -389,9 +272,7 @@
             "endDate": "2027-01-01",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "FRIDAY"
-                ]
+                "daysOfWeek": ["FRIDAY"]
               }
             ]
           },
@@ -400,15 +281,7 @@
             "endDate": "2027-12-24",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY",
-                  "SATURDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
               }
             ]
           },
@@ -417,10 +290,7 @@
             "endDate": "2027-12-26",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "SATURDAY",
-                  "SUNDAY"
-                ]
+                "daysOfWeek": ["SATURDAY", "SUNDAY"]
               }
             ]
           },
@@ -429,13 +299,7 @@
             "endDate": "2027-12-31",
             "pricingRecords": [
               {
-                "daysOfWeek": [
-                  "MONDAY",
-                  "TUESDAY",
-                  "WEDNESDAY",
-                  "THURSDAY",
-                  "FRIDAY"
-                ]
+                "daysOfWeek": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
               }
             ]
           }

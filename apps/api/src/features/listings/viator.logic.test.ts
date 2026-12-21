@@ -11,9 +11,9 @@ import {
   ViatorSchedule,
 } from "@app/shared";
 import { describe, expect, it } from "vitest";
+import ViatorSchedulesFixture from "./fixtures/viator-leeds-schedules.json";
 import locationsJson from "./fixtures/viator-locations-bulk.json";
 import productsJson from "./fixtures/viator-products-search.json";
-import ViatorSchedulesFixture from "./fixtures/viator-leeds-schedules.json";
 import { nextStart, viatorDestinationFor, viatorDestinations, viatorToListing } from "./viator.logic.ts";
 
 // Recorded from Viator's test service (London, prices in GBP). The products' pricingInfo and logistics
