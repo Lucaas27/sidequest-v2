@@ -1,11 +1,4 @@
-import {
-  type ListingsReply,
-  sampleListings,
-  sampleNow,
-  sampleTowns,
-  toUkDateTime,
-  ukTowns,
-} from "@app/shared";
+import { type ListingsReply, sampleListings, sampleNow, sampleTowns, toUkDateTime, ukTowns } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Pressable, Text } from "react-native";

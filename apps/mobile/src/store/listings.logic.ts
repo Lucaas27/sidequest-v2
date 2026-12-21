@@ -19,7 +19,10 @@ export function listingsStatus(shown: readonly Listing[] | undefined, failed: bo
 }
 
 // Every listing seen this session, by id, so Details can open any listing a screen showed. Newer copies win.
-export function rememberListings(seen: ReadonlyMap<string, Listing>, listings: readonly Listing[]): Map<string, Listing> {
+export function rememberListings(
+  seen: ReadonlyMap<string, Listing>,
+  listings: readonly Listing[],
+): Map<string, Listing> {
   const next = new Map(seen);
   for (const l of listings) next.set(l.id, l);
   return next;

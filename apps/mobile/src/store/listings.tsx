@@ -110,6 +110,7 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
     };
   }, [ready, slug, show]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new attempt (refresh) asks again
   useEffect(() => {
     if (!ready || !slug || finding || lat === undefined || lng === undefined) return;
     let cancelled = false;
