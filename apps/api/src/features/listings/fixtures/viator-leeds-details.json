@@ -1,0 +1,56 @@
+[
+  {
+    "productCode": "450425P4",
+    "pricingInfo": {
+      "type": "PER_PERSON"
+    },
+    "logistics": {
+      "start": [
+        {
+          "location": {
+            "ref": "LOC-6eKJ+or5y8o99Qw0C8xWyGt3IV2r5ciu1/VPnJKThTE="
+          }
+        }
+      ]
+    }
+  },
+  {
+    "productCode": "172733P1",
+    "pricingInfo": {
+      "type": "PER_PERSON"
+    },
+    "logistics": {
+      "start": [
+        {
+          "location": {
+            "ref": "LOC-Nlz5JLPQQkfYchQ00dqsv38QysCLfvmvf4dLqKR+SY4Pe4jQ55mjnrD/PKxS6S1fYBsSqI9OPy3OctIZC62GnNlqYokF2gv3wyJYm1UcpM8IqTV0aFGBsBQ0tjdxikBBFFJXEUYma8KfBhSFxQQ7oGdhnDkd6VIGbLQ3OqcF/Co="
+          },
+          "description": "By the Statue of the Black Prince "
+        }
+      ]
+    }
+  },
+  {
+    "productCode": "460391P3",
+    "pricingInfo": {
+      "type": "PER_PERSON"
+    },
+    "logistics": {
+      "start": [
+        {
+          "location": {
+            "ref": "LOC-o0AXGEKPN4wJ9sIG0RAn5LVxk7vSSRuCFNAcM6JqDEeS4Ief9fwssCGC/oGfzMle"
+          },
+          "description": "Walk towards the Corn Exchange on Call Lane, your guide will be wearing a top hat and will be waiting for you at the building's entrance. "
+        }
+      ]
+    }
+  },
+  {
+    "productCode": "3891P93",
+    "pricingInfo": {
+      "type": "PER_PERSON"
+    },
+    "logistics": {}
+  }
+]

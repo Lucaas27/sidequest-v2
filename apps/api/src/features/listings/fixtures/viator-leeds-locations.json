@@ -1,0 +1,30 @@
+{
+  "locations": [
+    {
+      "provider": "TRIPADVISOR",
+      "reference": "LOC-6eKJ+or5y8o99Qw0C8xWyGt3IV2r5ciu1/VPnJKThTE=",
+      "name": "RHS Garden Harlow Carr",
+      "address": {
+        "street": "Crag Lane",
+        "administrativeArea": "Harrogate",
+        "country": "United Kingdom",
+        "countryCode": "GB",
+        "postcode": "HG3 1QB"
+      },
+      "center": {
+        "latitude": 53.98189,
+        "longitude": -1.572248
+      }
+    },
+    {
+      "provider": "GOOGLE",
+      "reference": "LOC-Nlz5JLPQQkfYchQ00dqsv38QysCLfvmvf4dLqKR+SY4Pe4jQ55mjnrD/PKxS6S1fYBsSqI9OPy3OctIZC62GnNlqYokF2gv3wyJYm1UcpM8IqTV0aFGBsBQ0tjdxikBBFFJXEUYma8KfBhSFxQQ7oGdhnDkd6VIGbLQ3OqcF/Co=",
+      "providerReference": "EhpDaXR5IFNxdWFyZSwgTGVlZHMgTFMxLCBVSyIuKiwKFAoSCW0fApAeXHlIEevZjlvA8-uuEhQKEgmpkcdCETtaAhF6JYgyQ6D4xA"
+    },
+    {
+      "provider": "GOOGLE",
+      "reference": "LOC-o0AXGEKPN4wJ9sIG0RAn5LVxk7vSSRuCFNAcM6JqDEeS4Ief9fwssCGC/oGfzMle",
+      "providerReference": "ChIJJxa4vhlceUgRWdVGTtC59_Q"
+    }
+  ]
+}

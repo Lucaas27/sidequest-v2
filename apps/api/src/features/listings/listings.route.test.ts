@@ -2,6 +2,9 @@ import { env } from "cloudflare:workers";
 import { ListingsReply } from "@app/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../index.ts";
+import viatorDetails from "./fixtures/viator-leeds-details.json";
+import viatorLocations from "./fixtures/viator-leeds-locations.json";
+import viatorSearch from "./fixtures/viator-leeds-search.json";
 import { listingsRoute } from "./listings.route.ts";
 import recorded from "./skiddle.fixture.json";
 
@@ -14,6 +17,33 @@ function standInFetch(reply: () => Response = () => Response.json(recorded)) {
   }) as typeof globalThis.fetch;
   return { fetch, calls };
 }
+
+type Call = { url: URL; method: string; body: unknown; headers: Headers };
+
+// A stand-in for Skiddle and Viator together. Each answers with its recorded Leeds replies unless a test
+// hands in its own answer. Viator's recorded replies come from its test service.
+function providersFetch(answers: { skiddle?: () => Response; viator?: (url: URL) => Response | undefined } = {}) {
+  const calls: Call[] = [];
+  const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+    calls.push({ url, method: init?.method ?? "GET", body, headers: new Headers(init?.headers) });
+    if (url.hostname === "www.skiddle.com") return answers.skiddle?.() ?? Response.json(recorded);
+    const own = answers.viator?.(url);
+    if (own) return own;
+    if (url.pathname.endsWith("/products/search")) return Response.json(viatorSearch);
+    if (url.pathname.endsWith("/locations/bulk")) return Response.json(viatorLocations);
+    const code = url.pathname.split("/").pop();
+    const details = viatorDetails.find((d) => d.productCode === code);
+    return details ? Response.json(details) : new Response("not found", { status: 404 });
+  }) as typeof globalThis.fetch;
+  const viatorCalls = () => calls.filter((c) => c.url.hostname === "viator.test");
+  return { fetch, calls, viatorCalls };
+}
+
+const viator = { key: "viator-test-key", baseUrl: "https://viator.test/partner" };
+// Harlow Carr, the one recorded Viator place with coordinates, is about 20 km from the centre of Leeds.
+const leedsWide = "/listings?lat=53.7997&lng=-1.5492&km=25";
 
 let cacheCount = 0;
 // Each test gets its own real Workers cache, so one test's saved reply never answers another.
@@ -143,6 +173,127 @@ describe("GET /listings", () => {
   });
 });
 
+describe("GET /listings with Viator", () => {
+  it("holds both Skiddle events and Viator experiences", async () => {
+    const { fetch, viatorCalls } = providersFetch();
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const res = await route.request(leedsWide);
+    expect(res.status).toBe(200);
+    const reply = ListingsReply.parse(await res.json());
+    expect(reply.sources).toEqual({ skiddle: "ok", viator: "ok" });
+    expect(reply.listings.filter((l) => l.source === "skiddle")).toHaveLength(6);
+    const tours = reply.listings.filter((l) => l.source === "viator");
+    expect(tours.map((l) => l.id)).toEqual(["viator-450425P4"]);
+    expect(tours[0]).toMatchObject({ venue: "RHS Garden Harlow Carr", area: "Harrogate", priceGBP: 13.6 });
+
+    const [search, ...rest] = viatorCalls();
+    expect(search?.method).toBe("POST");
+    expect(search?.url.toString()).toBe("https://viator.test/partner/products/search");
+    expect(search?.body).toMatchObject({ filtering: { destination: "26342" }, currency: "GBP" });
+    expect(search?.headers.get("exp-api-key")).toBe("viator-test-key");
+    expect(search?.headers.get("accept")).toBe("application/json;version=2.0");
+    const locations = rest.find((c) => c.url.pathname.endsWith("/locations/bulk"));
+    expect(locations?.method).toBe("POST");
+    expect(locations?.body).toEqual({
+      locations: expect.arrayContaining(["LOC-6eKJ+or5y8o99Qw0C8xWyGt3IV2r5ciu1/VPnJKThTE="]),
+    });
+  });
+
+  it("keeps only Viator experiences within km of the point", async () => {
+    const { fetch } = providersFetch();
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leeds)).json());
+    expect(reply.sources.viator).toBe("ok");
+    expect(reply.listings.filter((l) => l.source === "viator")).toEqual([]);
+  });
+
+  it("still gives Skiddle events and says Viator failed when Viator answers badly", async () => {
+    const { fetch, calls } = providersFetch({ viator: () => new Response("busy", { status: 500 }) });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error");
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const res = await route.request(leedsWide);
+    expect(res.status).toBe(200);
+    const reply = ListingsReply.parse(await res.json());
+    expect(reply.sources).toEqual({ skiddle: "ok", viator: "failed" });
+    expect(reply.listings).toHaveLength(6);
+    expect(reply.listings.every((l) => l.source === "skiddle")).toBe(true);
+    expect(warn).toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+
+    // A reply with a failed source is not kept, so the next call asks again.
+    const before = calls.length;
+    await route.request(leedsWide);
+    expect(calls.length).toBeGreaterThan(before);
+  });
+
+  it("still gives Viator experiences when Skiddle fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fetch } = providersFetch({ skiddle: () => new Response("busy", { status: 503 }) });
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    expect(reply.sources).toEqual({ skiddle: "failed", viator: "ok" });
+    expect(reply.listings.map((l) => l.id)).toEqual(["viator-450425P4"]);
+  });
+
+  it("asks Skiddle and Viator side by side, not one after the other", async () => {
+    let skiddleAnswered = false;
+    let viatorAskedFirst = false;
+    let release: () => void = () => {};
+    const skiddleWaits = new Promise<void>((resolve) => {
+      release = resolve;
+      // If Viator is only asked after Skiddle, let Skiddle go after a moment so the test fails instead of hanging.
+      setTimeout(resolve, 300);
+    });
+    const inner = providersFetch();
+    const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("skiddle")) {
+        await skiddleWaits;
+        skiddleAnswered = true;
+      } else if (!skiddleAnswered) {
+        viatorAskedFirst = true;
+        release();
+      }
+      return inner.fetch(input, init);
+    }) as typeof globalThis.fetch;
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    expect(viatorAskedFirst).toBe(true);
+    expect(reply.sources).toEqual({ skiddle: "ok", viator: "ok" });
+  });
+
+  it("says Viator is off and never calls it without a Viator key", async () => {
+    const { fetch, viatorCalls } = providersFetch();
+    const route = listingsRoute({
+      key: "test-key",
+      affiliateTag: "",
+      viator: { ...viator, key: undefined },
+      fetch,
+      cache: await freshCache(),
+      now,
+    });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    expect(reply.sources).toEqual({ skiddle: "ok", viator: "off" });
+    expect(viatorCalls()).toHaveLength(0);
+  });
+
+  it("never sends the Viator key back to the phone", async () => {
+    const { fetch } = providersFetch();
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const text = await (await route.request(leedsWide)).text();
+    expect(text).not.toContain("viator-test-key");
+  });
+
+  it("says Viator is ok with no experiences when the nearest town has no Viator destination", async () => {
+    const { fetch, viatorCalls } = providersFetch();
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request("/listings?lat=53.7676&lng=-0.3274&km=10")).json());
+    expect(reply.sources.viator).toBe("ok");
+    expect(viatorCalls()).toHaveLength(0);
+  });
+});
+
 describe("createApp", () => {
   it("serves /listings with the fetch it is given and the key from the environment", async () => {
     const { fetch, calls } = standInFetch();
@@ -152,5 +303,16 @@ describe("createApp", () => {
     const reply = ListingsReply.parse(await res.json());
     expect(reply.sources.skiddle).toBe("ok");
     expect(calls).toHaveLength(1);
+  });
+
+  it("passes the Viator key and address from the environment", async () => {
+    const { fetch, viatorCalls } = providersFetch();
+    const app = createApp(
+      { ...env, SKIDDLE_API_KEY: "test-key", VIATOR_API_KEY: "viator-test-key", VIATOR_BASE_URL: viator.baseUrl },
+      { fetch },
+    );
+    const reply = ListingsReply.parse(await (await app.request("/listings?lat=53.80&lng=-1.55&km=25")).json());
+    expect(reply.sources).toEqual({ skiddle: "ok", viator: "ok" });
+    expect(viatorCalls()[0]?.headers.get("exp-api-key")).toBe("viator-test-key");
   });
 });
