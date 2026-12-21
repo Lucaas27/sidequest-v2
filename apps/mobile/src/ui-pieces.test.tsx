@@ -1,6 +1,6 @@
 import { colors, darkColors, radius } from "@app/ui";
-import { Chip, ListingCard, Logo, PrimaryButton, SchemeProvider } from "@app/ui/native";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Chip, ListingCard, Logo, PrimaryButton, SchemeProvider, SecondaryButton, TextButton } from "@app/ui/native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { StyleSheet } from "react-native";
 
@@ -97,4 +97,38 @@ test("the save button on a card shows a filled red heart once saved", async () =
   expect(onToggleSave).toHaveBeenCalledTimes(1);
   const heart = screen.getByLabelText("Saved").children[0];
   expect(typeof heart !== "string" && heart.props.fill).toBe(colors.primary);
+});
+
+test("the second button is an outlined card-coloured pill and the text button is red, both easy to tap", async () => {
+  const onPress = jest.fn();
+  await render(
+    <>
+      <SecondaryButton label="Clear filters" onPress={onPress} testID="secondary" />
+      <TextButton label="Join free" onPress={onPress} testID="text-button" />
+    </>,
+  );
+  expect(styleOf("secondary")).toMatchObject({
+    backgroundColor: colors.card,
+    borderColor: colors.line,
+    borderRadius: radius.pill,
+    minHeight: 48,
+  });
+  expect(styleOf("text-button").minHeight).toBe(44);
+  expect(StyleSheet.flatten(screen.getByText("Join free").props.style).color).toBe(colors.primary);
+  await fireEvent.press(screen.getByRole("button", { name: "Clear filters" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Join free" }));
+  expect(onPress).toHaveBeenCalledTimes(2);
+});
+
+test("the save button sits beside the card's tap area, never inside it, so the web never nests a button in a button", async () => {
+  const onPress = jest.fn();
+  const onToggleSave = jest.fn();
+  await render(<ListingCard {...card} onPress={onPress} onToggleSave={onToggleSave} />);
+  const open = screen.getByTestId("listing-card-open");
+  expect(within(open).queryByLabelText("Save")).toBeNull();
+  expect(within(screen.getByTestId("listing-card")).getByLabelText("Save")).toBeTruthy();
+  await fireEvent.press(screen.getByText(card.title));
+  await fireEvent.press(screen.getByLabelText("Save"));
+  expect(onPress).toHaveBeenCalledTimes(1);
+  expect(onToggleSave).toHaveBeenCalledTimes(1);
 });
