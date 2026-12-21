@@ -1,0 +1,218 @@
+import {
+  areaName,
+  type DayChip,
+  dayChips,
+  defaultMapSize,
+  exploreSections,
+  type FilterSummary,
+  filterSummary,
+  inView,
+  type LatLng,
+  type Listing,
+  type MapView,
+  mapPxPerKm,
+  nearestTown,
+  panView,
+  pinText,
+  project,
+  sampleListings,
+  sampleNow,
+  sampleTowns,
+  spreadPins,
+} from "@app/shared";
+import { useRouter } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
+import { setScreenPreview, useScreenPreview } from "../../dev/screen-preview";
+import { usePhoneState } from "../../store/phone-state";
+import { countText, type MapCard, mapCard } from "./map.logic";
+
+// Goal 1 runs on sample data: a fixed Friday evening, no calls to the internet.
+const now = sampleNow;
+const towns = sampleTowns();
+const allListings = sampleListings();
+
+export type MapStatus = "loading" | "error" | "empty" | "ready";
+export type MapDirection = "north" | "south" | "east" | "west";
+
+export type MapPin = {
+  id: string;
+  text: string;
+  // What a screen reader says: '£14: Ghosts of Old Leeds lantern walk'.
+  label: string;
+  x: number;
+  y: number;
+  free: boolean;
+  selected: boolean;
+};
+
+export type MapScreenView = {
+  status: MapStatus;
+  area: string;
+  day: { chip: DayChip; label: string };
+  pills: FilterSummary;
+  count: string;
+  // Chosen pin first drawn last, so it sits on top.
+  pins: MapPin[];
+  card: MapCard | null;
+  // 'Search this area' shows once the map has moved since the last search.
+  canSearch: boolean;
+  // The whole map area on screen, which the drawn base covers.
+  size: { width: number; height: number };
+  // Where the town's centre is on screen, so the drawn base moves with the pins.
+  anchor: { x: number; y: number };
+  // How much of the map the top bar and the bottom card cover.
+  covered: { top: number; bottom: number };
+  preview: string | null;
+};
+
+// Where things sit on screen: the map area, and how much of its top and bottom the bars cover.
+export type MapLayout = { width: number; height: number; top: number; bottom: number };
+
+export type MapActions = {
+  layout: (part: Partial<MapLayout>) => void;
+  // While a finger drags: how far it has moved since it went down.
+  drag: (dx: number, dy: number) => void;
+  dragEnd: (dx: number, dy: number) => void;
+  // For screen readers: move half a screen.
+  move: (direction: MapDirection) => void;
+  tapPin: (id: string) => void;
+  openListing: (id: string) => void;
+  searchThisArea: () => void;
+  searchWider: () => void;
+  openList: () => void;
+  openFilters: () => void;
+  retry: () => void;
+};
+
+export function useMap(): { view: MapScreenView; actions: MapActions } {
+  const { state, ready } = usePhoneState();
+  const preview = useScreenPreview();
+  const router = useRouter();
+  const { filters } = state;
+
+  // The same town, listings, filters and measuring point as Explore.
+  const town = towns.find((t) => t.slug === state.townSlug) ?? towns.find((t) => t.slug === "leeds") ?? towns[0];
+  const from: LatLng = town ?? { lat: 0, lng: 0 };
+  const townListings: Listing[] = useMemo(() => {
+    if (preview?.kind === "listings") return preview.listings;
+    return allListings.filter((l) => nearestTown(l, towns)?.slug === town?.slug);
+  }, [preview, town]);
+  const results = useMemo(
+    () => exploreSections(townListings, filters, from, now).results,
+    [townListings, filters, from],
+  );
+
+  const [layout, setLayout] = useState<MapLayout>({ ...defaultMapSize, top: 0, bottom: 0 });
+  // The view is the part of the map left uncovered, so 'what is in view' is what a person can see.
+  const size = { width: layout.width, height: Math.max(1, layout.height - layout.top - layout.bottom) };
+  const [center, setCenter] = useState<LatLng>({ lat: from.lat, lng: from.lng });
+  const [dragBy, setDragBy] = useState({ dx: 0, dy: 0 });
+  // null: the whole town. Otherwise the view at the last 'Search this area'.
+  const [searched, setSearched] = useState<MapView | null>(null);
+  const [moved, setMoved] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  // A new town (or the kept town read from the phone) starts the map again on its centre.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of town resets the map.
+  useEffect(() => {
+    setCenter({ lat: from.lat, lng: from.lng });
+    setSearched(null);
+    setMoved(false);
+    setSelectedId(null);
+  }, [town?.slug]);
+
+  const view: MapView = { center, ...size, pxPerKm: mapPxPerKm };
+  const shown = searched ? inView(results, searched) : results;
+  const selected = shown.find((l) => l.id === selectedId) ?? shown[0] ?? null;
+  // During a drag everything on the map follows the finger.
+  const live = dragBy.dx || dragBy.dy ? panView(view, dragBy.dx, dragBy.dy) : view;
+
+  const status: MapStatus =
+    preview?.kind === "loading" || !ready
+      ? "loading"
+      : preview?.kind === "error"
+        ? "error"
+        : shown.length === 0
+          ? "empty"
+          : "ready";
+
+  // The chosen pin goes first so it stays on its spot, then is drawn last so it sits on top.
+  const onScreen = (p: { x: number; y: number }) => ({ x: p.x, y: p.y + layout.top });
+  const pins: MapPin[] =
+    status === "ready"
+      ? spreadPins(
+          [...shown]
+            .sort((a, b) => Number(b.id === selected?.id) - Number(a.id === selected?.id))
+            .map((l) => {
+              const text = pinText(l);
+              return {
+                id: l.id,
+                text,
+                label: `${text}: ${l.title}`,
+                ...onScreen(project(l.lat, l.lng, live)),
+                free: l.priceGBP === 0,
+                selected: l.id === selected?.id,
+              };
+            }),
+        ).reverse()
+      : [];
+
+  const today = dayChips(now).find((c) => c.chip === filters.day);
+  const screenView: MapScreenView = {
+    status,
+    area: town ? areaName(searched ?? view, town, townListings) : "",
+    day: { chip: filters.day, label: today?.label ?? filters.day },
+    pills: filterSummary(filters),
+    count: countText(shown.length),
+    pins,
+    card: status === "ready" && selected ? mapCard(selected, from, now) : null,
+    canSearch: moved && status !== "loading" && status !== "error",
+    size: { width: layout.width, height: layout.height },
+    anchor: onScreen(project(from.lat, from.lng, live)),
+    covered: { top: layout.top, bottom: layout.bottom },
+    preview: preview?.name ?? null,
+  };
+
+  const moveBy = (dx: number, dy: number) => {
+    setCenter(panView(view, dx, dy).center);
+    setMoved(true);
+  };
+  const openListing = (id: string) => router.push({ pathname: "/listing/[id]", params: { id } });
+  const actions: MapActions = {
+    layout: (part) =>
+      setLayout((old) => {
+        const next = { ...old, ...part };
+        const same = (Object.keys(next) as (keyof MapLayout)[]).every((k) => next[k] === old[k]);
+        return same ? old : next;
+      }),
+    drag: (dx, dy) => setDragBy({ dx, dy }),
+    dragEnd: (dx, dy) => {
+      setDragBy({ dx: 0, dy: 0 });
+      moveBy(dx, dy);
+    },
+    move: (direction) => {
+      const half = { x: size.width / 2, y: size.height / 2 };
+      const by = { north: [0, half.y], south: [0, -half.y], east: [-half.x, 0], west: [half.x, 0] }[direction];
+      moveBy(by[0] ?? 0, by[1] ?? 0);
+    },
+    // The first tap on a pin shows its card; a tap on the pin already shown opens it.
+    tapPin: (id) => (id === selected?.id ? openListing(id) : setSelectedId(id)),
+    openListing,
+    searchThisArea: () => {
+      setSearched(view);
+      setMoved(false);
+      setSelectedId(null);
+    },
+    searchWider: () => {
+      setCenter({ lat: from.lat, lng: from.lng });
+      setSearched(null);
+      setMoved(false);
+      setSelectedId(null);
+    },
+    openList: () => router.navigate("/"),
+    openFilters: () => router.push("/quiz"),
+    // Sample data cannot fail to load, so only a developer preview shows the error; trying again leaves it.
+    retry: () => setScreenPreview(null),
+  };
+  return { view: screenView, actions };
+}
