@@ -14,12 +14,11 @@ import {
   type TownChoice,
   townChoices,
 } from "@app/shared";
-import Constants from "expo-constants";
 import { useState } from "react";
 import { Linking } from "react-native";
 import { useMyLocation } from "../../store/location";
 import { usePhoneState } from "../../store/phone-state";
-import { aboutLinks, moodsText, reminderText, sourcesText, weeklyEmailText } from "./profile.logic";
+import { aboutLinks, moodsText, reminderText, weeklyEmailText } from "./profile.logic";
 
 const towns = sampleTowns();
 
@@ -47,7 +46,6 @@ export type ProfileView = {
   weeklyEmail: boolean;
   weeklyEmailNote: string;
   reminder: string;
-  sources: string;
   hasLinks: { privacy: boolean; help: boolean };
   townSheet: { open: boolean; towns: TownChoice[] };
   filterSheet: { open: boolean; title: string; groups: FilterGroup[] };
@@ -93,7 +91,6 @@ export function useProfile(): { view: ProfileView; actions: ProfileActions } {
     weeklyEmail: state.weeklyEmail,
     weeklyEmailNote: weeklyEmailText(),
     reminder: reminderText(state.reminderHours),
-    sources: sourcesText(Constants.expoConfig?.version ?? "unknown"),
     hasLinks: { privacy: links.privacy !== null, help: links.help !== null },
     townSheet: { open: sheet.kind === "town", towns: townChoices(towns, location.point, town?.slug ?? "") },
     filterSheet: {

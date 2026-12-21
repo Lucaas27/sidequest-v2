@@ -38,15 +38,10 @@ test("shows the panel, the sections and the money note as in the mockup", async 
   expect(screen.getByRole("button", { name: "Distance, Any distance" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Moods, Any" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Saved reminders, 2 hours before" })).toBeTruthy();
-  expect(
-    screen.getByText(
-      "When you book through Sidequest, the provider may pay us a small fee. Your price stays the same.",
-    ),
-  ).toBeTruthy();
-  // The test runner has no app version; on a phone this reads 'Version 1.0' (see profile.logic.test.ts).
-  expect(
-    screen.getByText(/^Listings from Skiddle and Viator\. Prices in pounds, distances in kilometres\. Version /),
-  ).toBeTruthy();
+  // Profile ends with About: no fee note or sources and version line under it.
+  expect(screen.queryByTestId("sheet")).toBeNull();
+  expect(screen.queryByText(/may pay us a small fee/)).toBeNull();
+  expect(screen.queryByText(/^Listings from Skiddle and Viator/)).toBeNull();
 });
 
 test("changing the town on Profile changes it on Explore", async () => {

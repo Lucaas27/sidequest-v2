@@ -1,5 +1,5 @@
 import { defaultFilters } from "@app/shared";
-import { aboutLinks, moodsText, reminderText, versionText, weeklyEmailText } from "./profile.logic";
+import { aboutLinks, moodsText, reminderText, weeklyEmailText } from "./profile.logic";
 
 test("moods read as their names, or Any when none are picked", () => {
   expect(moodsText({ ...defaultFilters, moods: ["chilled", "outdoorsy"] })).toBe("Chilled, Outdoorsy");
@@ -16,12 +16,6 @@ test("the reminder reads in hours before", () => {
 
 test("the weekly email line speaks of your town, not one town", () => {
   expect(weeklyEmailText()).toBe("Picks for your town every Thursday.");
-});
-
-test("the version drops a last .0, like the mockup's Version 1.0", () => {
-  expect(versionText("1.0.0")).toBe("Version 1.0");
-  expect(versionText("1.2.3")).toBe("Version 1.2.3");
-  expect(versionText("unknown")).toBe("Version unknown");
 });
 
 test("Privacy and Help point at the API's own pages, or nowhere without an API address", () => {
