@@ -319,9 +319,9 @@ test("setup-staging.yml starts staging.yml in its own job, and only that job can
   }
 });
 
-test("setup-staging.yml puts each listings key on the staging Worker only when it is given", () => {
+test("setup-staging.yml puts each listings key and the sender address on the staging Worker only when it is given", () => {
   const step = docs["setup-staging"].jobs.setup.steps.find((s) => s.name === "Set the Worker secrets");
-  for (const name of ["SKIDDLE_API_KEY", "SKIDDLE_AFFILIATE_TAG", "VIATOR_API_KEY"]) {
+  for (const name of ["SKIDDLE_API_KEY", "SKIDDLE_AFFILIATE_TAG", "VIATOR_API_KEY", "MAIL_FROM"]) {
     assert.equal(step.env[name], `\${{ secrets.${name} }}`, name);
     const lines = step.run.split("\n").map((l) => l.trim());
     const at = lines.indexOf(`if [ -n "$${name}" ]; then`);
