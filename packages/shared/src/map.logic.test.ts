@@ -10,12 +10,9 @@ import {
   maxMapZoom,
   minMapZoom,
   panView,
-  pinBoxHeight,
-  pinBoxWidth,
   pinText,
   project,
   pxPerKmAt,
-  spreadPins,
   viewAround,
   viewFromCamera,
   zoomFor,
@@ -165,46 +162,6 @@ describe("areaName", () => {
     for (const town of sampleTowns()) {
       expect(areaName(viewAround(town), town, listings)).toBe(`${town.name} city centre`);
     }
-  });
-});
-
-describe("spreadPins", () => {
-  const overlaps = (a: { x: number; y: number; text: string }, b: { x: number; y: number; text: string }) => {
-    const wa = pinBoxWidth(a.text);
-    const wb = pinBoxWidth(b.text);
-    return Math.abs(a.x - b.x) < (wa + wb) / 2 && Math.abs(a.y - b.y) < pinBoxHeight;
-  };
-
-  it("leaves pins that do not touch where they are", () => {
-    const pins = [
-      { id: "a", text: "£14", x: 50, y: 100 },
-      { id: "b", text: "Free", x: 250, y: 300 },
-    ];
-    expect(spreadPins(pins)).toEqual(pins);
-  });
-
-  it("moves pins off each other so every one can be tapped", () => {
-    const pins = [
-      { id: "a", text: "£14", x: 200, y: 300 },
-      { id: "b", text: "£8", x: 210, y: 305 },
-      { id: "c", text: "Free", x: 195, y: 298 },
-    ];
-    const spread = spreadPins(pins);
-    expect(spread.map((p) => p.id)).toEqual(["a", "b", "c"]);
-    for (const p of spread) for (const q of spread) if (p !== q) expect(overlaps(p, q)).toBe(false);
-  });
-
-  it("keeps the first pin exactly on its spot, so the chosen one can go first", () => {
-    const spread = spreadPins([
-      { id: "a", text: "£14", x: 200, y: 300 },
-      { id: "b", text: "£8", x: 200, y: 300 },
-    ]);
-    expect(spread[0]).toMatchObject({ x: 200, y: 300 });
-  });
-
-  it("sizes a pin by its text, at least a 44 point touch target", () => {
-    expect(pinBoxWidth("£8")).toBe(44);
-    expect(pinBoxWidth("From £12")).toBeGreaterThan(pinBoxWidth("£14"));
   });
 });
 

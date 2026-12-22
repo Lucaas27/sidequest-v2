@@ -1,5 +1,6 @@
 # The main path, as a person goes through it: the quiz, open the first match, save it, find it on Saved,
-# move the map, then Profile. Works on the sample data (Leeds, Friday 18 December, 18:00) with no internet calls.
+# move the map, then Profile. Works on the sample data (Leeds, Friday 18 December, 18:00). Only the
+# streets on the Map tab and the photos come from the internet, and the path passes without them.
 # The same path runs in Jest: src/navigation/walkthrough.test.tsx.
 appId: "co.uk.sidequest.staging"
 ---

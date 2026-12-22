@@ -1,8 +1,22 @@
-import { defaultPhoneState, type Listing, pickTown, sampleListings, toUkDateTime } from "@app/shared";
+import {
+  cameraForView,
+  defaultPhoneState,
+  type Listing,
+  type MapCamera,
+  mapPxPerKm,
+  maxMapZoom,
+  minMapZoom,
+  pickTown,
+  sampleListings,
+  toUkDateTime,
+  viewAround,
+  zoomFor,
+} from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { Linking, StyleSheet } from "react-native";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
+import { mapCamera } from "../../test/maplibre.fake";
 
 // The real app/ folder, so the Map tab is tested inside the real tabs and root layout with the sample data.
 const appDir = "./app";
@@ -23,6 +37,26 @@ async function openMap() {
 const pins = () => screen.getAllByTestId("map-pin").map((p) => p.props.accessibilityLabel as string);
 const move = async (direction: "north" | "south" | "east" | "west") =>
   fireEvent(screen.getByTestId("map"), "accessibilityAction", { nativeEvent: { actionName: direction } });
+
+// The map comes to rest somewhere, moved by a person or by the app itself.
+const settle = (camera: MapCamera, userInteraction: boolean) =>
+  fireEvent(screen.getByTestId("maplibre-map"), "regionDidChange", {
+    nativeEvent: { center: [camera.center.lng, camera.center.lat], zoom: camera.zoom, userInteraction },
+  });
+const measured = (id: string, height: number) =>
+  fireEvent(screen.getByTestId(id), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+const searchButton = () => screen.queryByRole("button", { name: "Search this area" });
+const lastMove = () => mapCamera.moves.at(-1);
+
+const leeds = { lat: 53.7997, lng: -1.5492 };
+const usualZoom = zoomFor(mapPxPerKm, leeds.lat);
+// Where the map's camera is when the town's centre is in the middle of the uncovered part.
+const onTown = (bars: { top?: number; bottom?: number } = {}) =>
+  cameraForView(leeds, usualZoom, { width: 390, height: 480, top: 0, bottom: 0, ...bars });
+const movedTo = ({ center, zoom }: MapCamera) => ({
+  center: [expect.closeTo(center.lng, 9), expect.closeTo(center.lat, 9)],
+  zoom: expect.closeTo(zoom, 9),
+});
 
 test("shows a price pin for each of tonight's Leeds results, like Explore, without going online", async () => {
   await openMap();
@@ -84,6 +118,116 @@ test("moving the map and tapping Search this area counts only what is in view", 
   expect(screen.queryByRole("button", { name: "Search this area" })).toBeNull();
   // Sample data: the map filters what it already has and goes nowhere.
   expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+test("opens on the town centre at the usual zoom, and can zoom from 50 km around to single buildings", async () => {
+  await openMap();
+  expect(lastMove()).toBeUndefined();
+  const { initialViewState, minZoom, maxZoom } = screen.getByTestId("maplibre-camera").props;
+  expect(initialViewState).toEqual(movedTo(onTown()));
+  expect(minZoom).toBeCloseTo(minMapZoom(viewAround(leeds)), 9);
+  expect(maxZoom).toBe(maxMapZoom);
+});
+
+test("a drag or a zoom by a person shows Search this area", async () => {
+  await openMap();
+  await settle({ center: { lat: 53.805, lng: -1.54 }, zoom: usualZoom }, true);
+  expect(searchButton()).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Back to the town centre" }));
+  expect(searchButton()).toBeNull();
+  await settle({ ...onTown(), zoom: usualZoom + 1 }, true);
+  expect(searchButton()).toBeTruthy();
+});
+
+test("a move by the app does not show Search this area", async () => {
+  await openMap();
+  // The end of the app's own move, a little rounded, and a move caused by a new size.
+  await settle({ center: { lat: leeds.lat + 0.000001, lng: leeds.lng }, zoom: usualZoom + 0.0001 }, false);
+  await settle({ center: { lat: 53.81, lng: -1.53 }, zoom: usualZoom }, false);
+  expect(searchButton()).toBeNull();
+});
+
+test("a zoomed in search keeps only what is on screen there", async () => {
+  await openMap();
+  const jazz = sampleListings().find((l) => l.id === "lds-cellar-room-jazz") as Listing;
+  await settle({ center: { lat: jazz.lat, lng: jazz.lng }, zoom: 17 }, true);
+  await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+  expect(pins()).toContain("£8: Late jazz at the Cellar Room");
+  expect(pins().length).toBeLessThan(7);
+});
+
+test("the map stays aimed at the town while the bars are measured, until a person moves it", async () => {
+  await openMap();
+  await measured("map-sheet", 200);
+  expect(lastMove()).toEqual({ how: "jumpTo", to: movedTo(onTown({ bottom: 200 })) });
+  await measured("map-sheet", 120);
+  expect(lastMove()).toEqual({ how: "jumpTo", to: movedTo(onTown({ bottom: 120 })) });
+  expect(searchButton()).toBeNull();
+
+  await settle({ center: { lat: 53.805, lng: -1.54 }, zoom: 14 }, true);
+  mapCamera.reset();
+  await measured("map-sheet", 240);
+  await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+  await measured("map-sheet", 180);
+  expect(mapCamera.moves).toEqual([]);
+});
+
+test("the round button goes back to the town centre and the usual zoom", async () => {
+  await openMap();
+  await measured("map-sheet", 200);
+  await settle({ center: { lat: 53.9, lng: -1.2 }, zoom: 10 }, true);
+  await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Back to the town centre" }));
+  expect(lastMove()).toEqual({ how: "easeTo", to: movedTo(onTown({ bottom: 200 })) });
+  expect(screen.getByText("7 sidequests in this area")).toBeTruthy();
+  expect(searchButton()).toBeNull();
+});
+
+test("the move actions go half the uncovered view and count as moves by a person", async () => {
+  await openMap();
+  await move("north");
+  // Half of 480 points at 200 points per km is 1.2 km, and a degree of latitude is 111.2 km.
+  const [lng, lat] = lastMove()?.to.center ?? [];
+  expect(lat).toBeCloseTo(leeds.lat + 1.2 / 111.2, 6);
+  expect(lng).toBeCloseTo(leeds.lng, 9);
+  expect(lastMove()?.to.zoom).toBeCloseTo(usualZoom, 9);
+  expect(searchButton()).toBeTruthy();
+  mapCamera.reset();
+  await measured("map-sheet", 200);
+  expect(mapCamera.moves).toEqual([]);
+});
+
+test("each pin stands on its listing's place, and the chosen one is on top", async () => {
+  await openMap();
+  const heights = () =>
+    Object.fromEntries(
+      screen
+        .getAllByTestId("maplibre-marker")
+        .map((m) => [m.props.id as string, StyleSheet.flatten(m.props.style).zIndex as number]),
+    );
+  const onTop = () => {
+    const all = heights();
+    const top = Math.max(...Object.values(all));
+    return Object.keys(all).filter((id) => all[id] === top);
+  };
+  for (const marker of screen.getAllByTestId("maplibre-marker")) {
+    const listing = sampleListings().find((l) => l.id === marker.props.id);
+    expect(marker.props.lngLat).toEqual([listing?.lng, listing?.lat]);
+  }
+  expect(onTop()).toHaveLength(1);
+  await fireEvent.press(screen.getByLabelText("£8: Late jazz at the Cellar Room"));
+  expect(onTop()).toEqual(["lds-cellar-room-jazz"]);
+  await fireEvent.press(screen.getByLabelText("£14: Ghosts of Old Leeds lantern walk"));
+  expect(onTop()).toEqual(["lds-ghosts-lantern-walk"]);
+});
+
+test("a pin's tap area is at least 44 by 44", async () => {
+  await openMap();
+  for (const pin of screen.getAllByTestId("map-pin")) {
+    const { minWidth, minHeight } = StyleSheet.flatten(pin.props.style);
+    expect(minWidth).toBeGreaterThanOrEqual(44);
+    expect(minHeight).toBeGreaterThanOrEqual(44);
+  }
 });
 
 test("an area with nothing in it says so, and Search a wider area brings the town back", async () => {
@@ -151,8 +295,6 @@ test("the credit sits 4 above the card, and the buttons move up when it wraps", 
   await openMap();
   await move("north");
   const bottomOf = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).bottom;
-  const measured = (id: string, height: number) =>
-    fireEvent(screen.getByTestId(id), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 300, height } } });
   await measured("map-sheet", 200);
   await measured("map-credit", 24);
   expect(bottomOf("map-credit-place")).toBe(204);
@@ -237,6 +379,39 @@ describe("with a server address", () => {
     // The new pin opens like any other.
     await fireEvent.press(screen.getByLabelText("£12: Night swim at the old quarry"));
     expect(await screen.findByRole("header", { name: "Night swim at the old quarry" })).toBeTruthy();
+  });
+
+  test("a search after zooming asks for the middle of the uncovered part and the distance to its corners", async () => {
+    answers(async (lat, lng) => quarry(lat, lng));
+    await openServerMap();
+    await measured("map-sheet", 200);
+    // Zoomed out twice from the usual zoom: a quarter of the scale, so 390 by 280 points reach 4.8 km.
+    const middle = { lat: 53.9, lng: -1.2 };
+    const frame = { width: 390, height: 480, top: 0, bottom: 200 };
+    await settle(cameraForView(middle, zoomFor(mapPxPerKm / 4, middle.lat), frame), true);
+    await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+    expect(await screen.findByText("1 sidequest in this area")).toBeTruthy();
+    const asked = new URL(String(fetchSpy.mock.calls.at(-1)?.[0])).searchParams;
+    expect(Number(asked.get("lat"))).toBeCloseTo(middle.lat, 3);
+    expect(Number(asked.get("lng"))).toBeCloseTo(middle.lng, 3);
+    expect(asked.get("km")).toBe("4.9");
+  });
+
+  test("moving the map while a search is on its way leaves Search this area on show", async () => {
+    let answer: (body: unknown) => void = () => {};
+    answers(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await openServerMap();
+    await move("east");
+    await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+    await settle({ center: { lat: 53.9, lng: -1.2 }, zoom: 13 }, true);
+    answer(quarry(leeds.lat, leeds.lng + 0.015));
+    expect(await screen.findByText("1 sidequest in this area")).toBeTruthy();
+    expect(searchButton()).toBeTruthy();
   });
 
   test("while the search is on its way, the button says so", async () => {

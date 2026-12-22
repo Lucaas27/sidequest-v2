@@ -1,5 +1,6 @@
 import {
   areaName,
+  cameraForView,
   type DayChip,
   dayChips,
   defaultMapSize,
@@ -9,13 +10,17 @@ import {
   inView,
   type LatLng,
   type Listing,
+  type MapCamera,
+  type MapFrame,
   type MapView,
   mapPxPerKm,
+  maxMapZoom,
+  minMapZoom,
   nearestTown,
   panView,
   pinText,
-  project,
-  spreadPins,
+  viewFromCamera,
+  zoomFor,
 } from "@app/shared";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -23,7 +28,8 @@ import { Linking } from "react-native";
 import { setScreenPreview, useScreenPreview } from "../../dev/screen-preview";
 import { useListings } from "../../store/listings";
 import { usePhoneState } from "../../store/phone-state";
-import { countText, type MapCard, type MapCredit, mapCard, searchKm } from "./map.logic";
+import { countText, type MapCard, type MapCredit, mapCard, sameCamera, searchKm } from "./map.logic";
+import type { StreetMapProps } from "./street-map.types";
 
 export type MapStatus = "loading" | "error" | "empty" | "ready";
 // Where 'Search this area' is: nothing asked, an ask on its way, or the last ask failed (the map keeps its pins).
@@ -35,8 +41,8 @@ export type MapPin = {
   text: string;
   // What a screen reader says: '£14: Ghosts of Old Leeds lantern walk'.
   label: string;
-  x: number;
-  y: number;
+  lat: number;
+  lng: number;
   free: boolean;
   selected: boolean;
 };
@@ -47,16 +53,15 @@ export type MapScreenView = {
   day: { chip: DayChip; label: string };
   pills: FilterSummary;
   count: string;
-  // Chosen pin first drawn last, so it sits on top.
   pins: MapPin[];
   card: MapCard | null;
   // 'Search this area' shows once the map has moved since the last search.
   canSearch: boolean;
   search: AreaSearch;
-  // The whole map area on screen, which the drawn base covers.
-  size: { width: number; height: number };
-  // Where the town's centre is on screen, so the drawn base moves with the pins.
-  anchor: { x: number; y: number };
+  // Where the app wants the map. It moves there only when the number changes.
+  target: StreetMapProps["target"];
+  // How far out and in the map may go.
+  zoom: { min: number; max: number };
   // How much of the map the top bar and the bottom card cover.
   covered: { top: number; bottom: number };
   // How tall the map credit is, which grows when its words wrap, so the buttons can sit above it.
@@ -69,9 +74,8 @@ export type MapLayout = { width: number; height: number; top: number; bottom: nu
 
 export type MapActions = {
   layout: (part: Partial<MapLayout>) => void;
-  // While a finger drags: how far it has moved since it went down.
-  drag: (dx: number, dy: number) => void;
-  dragEnd: (dx: number, dy: number) => void;
+  // The map came to rest, moved by a person or by the app.
+  settle: (camera: MapCamera, byPerson: boolean) => void;
   // For screen readers: move half a screen.
   move: (direction: MapDirection) => void;
   tapPin: (id: string) => void;
@@ -83,6 +87,16 @@ export type MapActions = {
   openCredit: (credit: MapCredit) => void;
   retry: () => void;
 };
+
+// Where the map is: the place it last came to rest (or was last sent), the app's latest move, and how many times a
+// person has moved it since it was last put on the town. At 0 the map still follows the town.
+type Placed = { camera: MapCamera; target: StreetMapProps["target"]; personMoves: number };
+
+// The app moves the map: a new number makes the street map go there.
+const sendTo = (old: Placed, camera: MapCamera, animate: boolean): Pick<Placed, "camera" | "target"> => ({
+  camera,
+  target: { ...camera, id: old.target.id + 1, animate },
+});
 
 export function useMap(): { view: MapScreenView; actions: MapActions } {
   const { state, ready } = usePhoneState();
@@ -103,31 +117,56 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
   );
 
   const [layout, setLayout] = useState<MapLayout>({ ...defaultMapSize, top: 0, bottom: 0, credit: 0 });
-  // The view is the part of the map left uncovered, so 'what is in view' is what a person can see.
-  const size = { width: layout.width, height: Math.max(1, layout.height - layout.top - layout.bottom) };
-  const [center, setCenter] = useState<LatLng>({ lat: from.lat, lng: from.lng });
-  const [dragBy, setDragBy] = useState({ dx: 0, dy: 0 });
+  const { width, height, top, bottom } = layout;
+  const frame: MapFrame = { width, height, top, bottom };
+  const townCamera = () => cameraForView(from, zoomFor(mapPxPerKm, from.lat), frame);
+  const [placed, setPlaced] = useState<Placed>(() => {
+    const camera = townCamera();
+    return { camera, target: { ...camera, id: 1, animate: false }, personMoves: 0 };
+  });
   // null: the whole town. Otherwise the view at the last 'Search this area', with the listings the server gave for it
   // (null with sample data, where the town's listings are narrowed to the view).
   const [searched, setSearched] = useState<{ view: MapView; listings: Listing[] | null } | null>(null);
   const [search, setSearch] = useState<AreaSearch>("idle");
   // Each ask gets a number, so an answer that comes after a newer ask, a new town or Search a wider area is ignored.
   const askNumber = useRef(0);
-  const [moved, setMoved] = useState(false);
+  // How many of the person's moves the last search took in. Any since then bring 'Search this area' back.
+  const [searchedMoves, setSearchedMoves] = useState(0);
+  const moved = placed.personMoves !== searchedMoves;
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  // A new town (or the kept town read from the phone) starts the map again on its centre.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of town resets the map.
-  useEffect(() => {
+  // Back to the whole town, with nothing searched or chosen.
+  const startOnTown = (animate: boolean) => {
     askNumber.current += 1;
-    setCenter({ lat: from.lat, lng: from.lng });
+    const camera = townCamera();
+    setPlaced((old) => ({ ...sendTo(old, camera, animate), personMoves: 0 }));
     setSearched(null);
     setSearch("idle");
-    setMoved(false);
+    setSearchedMoves(0);
     setSelectedId(null);
+  };
+
+  // A new town (or the kept town read from the phone) starts the map again on its centre.
+  const shownTown = useRef(town?.slug);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of town resets the map.
+  useEffect(() => {
+    if (shownTown.current === town?.slug) return;
+    shownTown.current = town?.slug;
+    startOnTown(false);
   }, [town?.slug]);
 
-  const view: MapView = { center, ...size, pxPerKm: mapPxPerKm };
+  // The bars are measured after the map opens, and the card grows and shrinks. Until a person moves the map, the town
+  // stays in the middle of what is left uncovered; after that the map stays where they put it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of size aims the map again.
+  useEffect(() => {
+    const camera = townCamera();
+    setPlaced((old) =>
+      old.personMoves > 0 || sameCamera(old.camera, camera) ? old : { ...old, ...sendTo(old, camera, false) },
+    );
+  }, [width, height, top, bottom]);
+
+  // The view is the part of the map left uncovered, so 'what is in view' is what a person can see.
+  const view: MapView = viewFromCamera(placed.camera, frame);
   const areaListings = searched?.listings ?? null;
   const areaResults = useMemo(
     () => (areaListings ? exploreSections(areaListings, filters, from, now).results : null),
@@ -135,8 +174,6 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
   );
   const shown = searched ? inView(areaResults ?? results, searched.view) : results;
   const selected = shown.find((l) => l.id === selectedId) ?? shown[0] ?? null;
-  // During a drag everything on the map follows the finger.
-  const live = dragBy.dx || dragBy.dy ? panView(view, dragBy.dx, dragBy.dy) : view;
 
   const status: MapStatus =
     preview?.kind === "loading" || !ready || (!preview && listingsStatus === "loading")
@@ -147,25 +184,20 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
           ? "empty"
           : "ready";
 
-  // The chosen pin goes first so it stays on its spot, then is drawn last so it sits on top.
-  const onScreen = (p: { x: number; y: number }) => ({ x: p.x, y: p.y + layout.top });
   const pins: MapPin[] =
     status === "ready"
-      ? spreadPins(
-          [...shown]
-            .sort((a, b) => Number(b.id === selected?.id) - Number(a.id === selected?.id))
-            .map((l) => {
-              const text = pinText(l);
-              return {
-                id: l.id,
-                text,
-                label: `${text}: ${l.title}`,
-                ...onScreen(project(l.lat, l.lng, live)),
-                free: l.priceGBP === 0,
-                selected: l.id === selected?.id,
-              };
-            }),
-        ).reverse()
+      ? shown.map((l) => {
+          const text = pinText(l);
+          return {
+            id: l.id,
+            text,
+            label: `${text}: ${l.title}`,
+            lat: l.lat,
+            lng: l.lng,
+            free: l.priceGBP === 0,
+            selected: l.id === selected?.id,
+          };
+        })
       : [];
 
   const today = dayChips(now).find((c) => c.chip === filters.day);
@@ -179,17 +211,13 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     card: status === "ready" && selected ? mapCard(selected, from, now) : null,
     canSearch: (moved || search === "searching") && status !== "loading" && status !== "error",
     search,
-    size: { width: layout.width, height: layout.height },
-    anchor: onScreen(project(from.lat, from.lng, live)),
-    covered: { top: layout.top, bottom: layout.bottom },
+    target: placed.target,
+    zoom: { min: minMapZoom(view), max: maxMapZoom },
+    covered: { top, bottom },
     creditHeight: layout.credit,
     preview: preview?.name ?? null,
   };
 
-  const moveBy = (dx: number, dy: number) => {
-    setCenter(panView(view, dx, dy).center);
-    setMoved(true);
-  };
   const openListing = (id: string) => router.push({ pathname: "/listing/[id]", params: { id } });
   const actions: MapActions = {
     layout: (part) =>
@@ -198,15 +226,16 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
         const same = (Object.keys(next) as (keyof MapLayout)[]).every((k) => next[k] === old[k]);
         return same ? old : next;
       }),
-    drag: (dx, dy) => setDragBy({ dx, dy }),
-    dragEnd: (dx, dy) => {
-      setDragBy({ dx: 0, dy: 0 });
-      moveBy(dx, dy);
-    },
+    settle: (camera, byPerson) =>
+      setPlaced((old) =>
+        sameCamera(old.camera, camera) ? old : { ...old, camera, personMoves: old.personMoves + (byPerson ? 1 : 0) },
+      ),
     move: (direction) => {
-      const half = { x: size.width / 2, y: size.height / 2 };
+      const half = { x: view.width / 2, y: view.height / 2 };
       const by = { north: [0, half.y], south: [0, -half.y], east: [-half.x, 0], west: [half.x, 0] }[direction];
-      moveBy(by[0] ?? 0, by[1] ?? 0);
+      const { center } = panView(view, by[0] ?? 0, by[1] ?? 0);
+      const camera = cameraForView(center, placed.camera.zoom, frame);
+      setPlaced((old) => ({ ...sendTo(old, camera, false), personMoves: old.personMoves + 1 }));
     },
     // The first tap on a pin shows its card; a tap on the pin already shown opens it.
     tapPin: (id) => (id === selected?.id ? openListing(id) : setSelectedId(id)),
@@ -217,11 +246,12 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
       if (search === "searching") return;
       if (!searchArea) {
         setSearched({ view, listings: null });
-        setMoved(false);
+        setSearchedMoves(placed.personMoves);
         setSelectedId(null);
         return;
       }
       const asked = view;
+      const askedMoves = placed.personMoves;
       const ask = ++askNumber.current;
       setSearch("searching");
       searchArea(asked.center, searchKm(asked)).then(
@@ -229,7 +259,7 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
           if (ask !== askNumber.current) return;
           setSearched({ view: asked, listings });
           setSearch("idle");
-          setMoved(false);
+          setSearchedMoves(askedMoves);
           setSelectedId(null);
         },
         (error: unknown) => {
@@ -239,14 +269,7 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
         },
       );
     },
-    searchWider: () => {
-      askNumber.current += 1;
-      setSearch("idle");
-      setCenter({ lat: from.lat, lng: from.lng });
-      setSearched(null);
-      setMoved(false);
-      setSelectedId(null);
-    },
+    searchWider: () => startOnTown(true),
     openList: () => router.navigate("/"),
     openFilters: () => router.push("/quiz"),
     openCredit: (credit) => {

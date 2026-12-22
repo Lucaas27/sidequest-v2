@@ -1,11 +1,11 @@
 import { borderWidth, fontSize, radius, space } from "@app/ui";
 import { Body, Chip, Heading, Icon, LabelBadge, PrimaryButton, TextButton, useTheme } from "@app/ui/native";
 import { ChevronDown, LocateFixed, Repeat, RotateCw, Search, SlidersHorizontal } from "lucide-react-native";
-import { type ReactNode, useMemo, useRef, useState } from "react";
-import { Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Svg, { G, Path, Rect } from "react-native-svg";
-import { baseDrawing, baseTiles, type MapCard, type MapCredit, mapCredits } from "./map.logic";
+import { type MapCard, type MapCredit, mapCredits } from "./map.logic";
+import { StreetMap } from "./street-map";
 import { type MapActions, type MapPin, type MapScreenView, useMap } from "./use-map";
 
 // The Map tab, built to design/map.html (and its empty, loading and error versions). It only shows things;
@@ -115,33 +115,25 @@ export function MapScreen() {
 
 type Props = { view: MapScreenView; actions: MapActions };
 
-// The drawn town and the price pins. A drag moves the map; screen readers get move actions instead.
+// On the web the street map itself carries the name and moves with the arrow keys.
+const web = Platform.OS === "web";
+
+// The streets with the price pins standing on them. Screen readers get the map's name and its move actions from a plain
+// View under the streets: around them, it would hide the pins.
 function MapArea({ view, actions }: Props) {
   const theme = useTheme();
-  const latest = useRef(actions);
-  latest.current = actions;
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) + Math.abs(g.dy) > 4,
-        onPanResponderMove: (_e, g) => latest.current.drag(g.dx, g.dy),
-        onPanResponderRelease: (_e, g) => latest.current.dragEnd(g.dx, g.dy),
-        onPanResponderTerminate: (_e, g) => latest.current.dragEnd(g.dx, g.dy),
-      }),
-    [],
-  );
-  const { scale, origins } = baseTiles(view.anchor, view.size);
+  const label = `Map of ${view.area}`;
   return (
     <View
       style={StyleSheet.absoluteFill}
       onLayout={(e) => actions.layout({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
-      {...pan.panHandlers}
     >
       <View
         testID="map"
         style={StyleSheet.absoluteFill}
-        accessible
-        accessibilityLabel={`Map of ${view.area}`}
+        accessible={!web}
+        aria-hidden={web}
+        accessibilityLabel={label}
         accessibilityActions={[
           { name: "north", label: "Move map north" },
           { name: "south", label: "Move map south" },
@@ -152,73 +144,41 @@ function MapArea({ view, actions }: Props) {
           const name = e.nativeEvent.actionName;
           if (name === "north" || name === "south" || name === "east" || name === "west") actions.move(name);
         }}
-      >
-        <Svg width={view.size.width} height={view.size.height}>
-          <Rect width={view.size.width} height={view.size.height} fill={theme.mapLand} />
-          {origins.map((o) => (
-            <G key={`${o.x},${o.y}`} transform={`translate(${o.x} ${o.y}) scale(${scale})`}>
-              <TownBase />
-            </G>
-          ))}
-        </Svg>
-      </View>
-      {view.pins.map((pin) => (
-        <Pin key={pin.id} pin={pin} onPress={() => actions.tapPin(pin.id)} />
-      ))}
+      />
+      <StreetMap
+        theme={theme}
+        target={view.target}
+        minZoom={view.zoom.min}
+        maxZoom={view.zoom.max}
+        label={label}
+        markers={view.pins.map((pin) => ({
+          id: pin.id,
+          lat: pin.lat,
+          lng: pin.lng,
+          onTop: pin.selected,
+          node: <Pin pin={pin} onPress={() => actions.tapPin(pin.id)} />,
+        }))}
+        onSettle={actions.settle}
+      />
     </View>
   );
 }
 
-// The simple town drawing from design/map.html: parks, the river, main roads and streets.
-function TownBase() {
-  const theme = useTheme();
-  return (
-    <>
-      <Rect width={baseDrawing.width} height={baseDrawing.height} fill={theme.mapLand} />
-      <Path d="M250 120h130v140H250z" fill={theme.mapPark} />
-      <Path d="M20 560c40-30 110-20 120 30s-60 80-110 60-40-60-10-90z" fill={theme.mapPark} />
-      <Path
-        d="M-20 470C80 430 140 520 220 480S340 400 430 440"
-        fill="none"
-        stroke={theme.mapWater}
-        strokeWidth={26}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M0 300H400M180 0V800M0 680L400 600"
-        fill="none"
-        stroke={theme.mapMajorRoad}
-        strokeWidth={14}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M0 180H400M0 390H400M80 0V800M300 0V800M0 80L400 260M120 800L260 400M0 740H400M240 300V480"
-        fill="none"
-        stroke={theme.mapRoad}
-        strokeWidth={8}
-        strokeLinecap="round"
-      />
-    </>
-  );
-}
-
-// A price pill whose bottom middle sits on the listing's spot.
-const pinBox = { width: 160, height: 44 };
-
+// A price pill whose bottom middle stands on the listing's spot. The part that takes taps is taller than the pill and no
+// wider, so it does not cover the pins beside it.
 function Pin({ pin, onPress }: { pin: MapPin; onPress: () => void }) {
   const theme = useTheme();
   const colour = pin.selected ? theme.onPrimary : pin.free ? theme.secondary : theme.text;
   return (
-    <View
-      pointerEvents="box-none"
-      style={[styles.pinBox, { left: pin.x - pinBox.width / 2, top: pin.y - pinBox.height }]}
+    <Pressable
+      testID="map-pin"
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={pin.label}
+      accessibilityState={{ selected: pin.selected }}
+      style={styles.pinTap}
     >
-      <Pressable
-        testID="map-pin"
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={pin.label}
-        accessibilityState={{ selected: pin.selected }}
+      <View
         style={[
           styles.pin,
           pin.selected
@@ -229,8 +189,8 @@ function Pin({ pin, onPress }: { pin: MapPin; onPress: () => void }) {
         <Text style={[styles.pinText, { color: colour }, pin.selected ? { fontSize: fontSize.md } : null]}>
           {pin.text}
         </Text>
-      </Pressable>
-    </View>
+      </View>
+    </Pressable>
   );
 }
 
@@ -404,13 +364,7 @@ const styles = StyleSheet.create({
   area: { flex: 1, fontWeight: "600" },
   bleed: { marginHorizontal: -space[4], flexGrow: 0 },
   scroller: { paddingHorizontal: space[4], gap: space[2] },
-  pinBox: {
-    position: "absolute",
-    width: pinBox.width,
-    height: pinBox.height,
-    alignItems: "center",
-    justifyContent: "flex-end",
-  },
+  pinTap: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "flex-end" },
   pin: {
     minWidth: 44,
     minHeight: 32,
