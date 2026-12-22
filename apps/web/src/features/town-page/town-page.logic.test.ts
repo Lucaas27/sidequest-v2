@@ -114,9 +114,23 @@ test("finds no pick in any other address, or in one with bad percent-encoding", 
   }
 });
 
+test("keeps a page with other store links apart", () => {
+  const appStore = "https://apps.apple.com/gb/app/sample/id1?uo=4";
+  const now = new Date("2026-12-18T12:00:00Z");
+  const soon = townPageCacheKey("leeds", now, { appStore: null, googlePlay: null });
+  const listed = townPageCacheKey("leeds", now, { appStore, googlePlay: null });
+  expect(listed).not.toBe(soon);
+  expect(new URL(listed).searchParams.get("appStore")).toBe(appStore);
+});
+
 test("keeps one page per town per UK calendar day", () => {
-  expect(townPageCacheKey("leeds", new Date("2026-12-18T23:59:00Z"))).toBe("https://town-pages/v3/leeds/2026-12-18");
-  expect(townPageCacheKey("leeds", new Date("2026-07-01T23:05:00Z"))).toBe("https://town-pages/v3/leeds/2026-07-02");
+  const none = { appStore: null, googlePlay: null };
+  expect(townPageCacheKey("leeds", new Date("2026-12-18T23:59:00Z"), none)).toBe(
+    "https://town-pages/v3/leeds/2026-12-18",
+  );
+  expect(townPageCacheKey("leeds", new Date("2026-07-01T23:05:00Z"), none)).toBe(
+    "https://town-pages/v3/leeds/2026-07-02",
+  );
   expect(townCountCacheKey("leeds", new Date("2026-07-01T23:05:00Z"))).toBe(
     "https://town-pages/v1/count/leeds/2026-07-02",
   );

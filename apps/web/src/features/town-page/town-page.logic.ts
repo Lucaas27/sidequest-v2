@@ -8,7 +8,7 @@ import {
   type Town,
   toUkDateTime,
 } from "@app/shared";
-import { type SiteCard, siteCard } from "../../site/site.logic";
+import { type SiteCard, type StoreLinks, siteCard } from "../../site/site.logic";
 
 // The rules for a town page, such as "What's on in Leeds this weekend".
 
@@ -143,8 +143,11 @@ export function pickFromPath(pathname: string): { townSlug: string; id: string }
 
 // Where a built town page is kept: one copy per town per UK calendar day, so the first visit each day builds it
 // fresh. Bump the version when the page markup changes, so old copies are not served.
-export function townPageCacheKey(slug: string, now: Date): string {
-  return `https://town-pages/v3/${slug}/${ukDate(now)}`;
+// A page also has its store links in its key, so a new link shows as soon as it is found.
+export function townPageCacheKey(slug: string, now: Date, links: StoreLinks): string {
+  const listed = Object.entries(links).flatMap(([store, link]) => (link ? [[store, link]] : []));
+  const key = `https://town-pages/v3/${slug}/${ukDate(now)}`;
+  return listed.length > 0 ? `${key}?${new URLSearchParams(listed)}` : key;
 }
 
 // The UK date of `now`, as YYYY-MM-DD.
