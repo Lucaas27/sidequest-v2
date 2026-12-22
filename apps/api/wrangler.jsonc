@@ -7,8 +7,8 @@
   // Workers Logs: the factory reads errors and mail quota from here.
   "observability": { "enabled": true },
   "vars": {
-    // Sign-in is switched off until the owner turns it on.
-    "AUTH_ENABLED": "false",
+    // Sign-in is on for staging. The live app has its own switch, in wrangler.production.jsonc.
+    "AUTH_ENABLED": "true",
     // The Viator key in staging is for Viator's test service. Remove this line when a live key arrives.
     "VIATOR_BASE_URL": "https://api.sandbox.viator.com/partner"
   },
