@@ -1,6 +1,7 @@
 import { defaultPhoneState, type Listing, pickTown, sampleListings, toUkDateTime } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { Linking, StyleSheet } from "react-native";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
 
 // The real app/ folder, so the Map tab is tested inside the real tabs and root layout with the sample data.
@@ -117,6 +118,52 @@ test("List goes back to Explore", async () => {
   expect(await screen.findByRole("header", { name: "What’s on tonight" })).toBeTruthy();
 });
 
+// Who supplies the map, and the site each name opens.
+const credits = [
+  ["OpenFreeMap", "https://openfreemap.org"],
+  ["OpenMapTiles", "https://www.openmaptiles.org"],
+  ["Data from OpenStreetMap", "https://www.openstreetmap.org/copyright"],
+] as const;
+
+async function expectCredits() {
+  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  expect(screen.getAllByRole("link")).toHaveLength(credits.length);
+  for (const [name, url] of credits) {
+    await fireEvent.press(screen.getByRole("link", { name }));
+    expect(openURL).toHaveBeenLastCalledWith(url);
+  }
+}
+
+test("the map credit shows above the card, and each name opens its site", async () => {
+  await openMap();
+  await expectCredits();
+});
+
+test("a credit site that cannot be opened is only a warning", async () => {
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  jest.spyOn(Linking, "openURL").mockRejectedValue(new Error("no browser"));
+  await openMap();
+  await fireEvent.press(screen.getByRole("link", { name: "OpenFreeMap" }));
+  expect(warn).toHaveBeenCalledWith("Could not open the map credit.", expect.any(Error));
+});
+
+test("the credit sits 4 above the card, and the buttons move up when it wraps", async () => {
+  await openMap();
+  await move("north");
+  const bottomOf = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).bottom;
+  const measured = (id: string, height: number) =>
+    fireEvent(screen.getByTestId(id), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 300, height } } });
+  await measured("map-sheet", 200);
+  await measured("map-credit", 24);
+  expect(bottomOf("map-credit-place")).toBe(204);
+  expect(bottomOf("map-search")).toBe(232);
+  expect(bottomOf("map-locate")).toBe(234);
+  await measured("map-credit", 104);
+  expect(bottomOf("map-credit-place")).toBe(204);
+  expect(bottomOf("map-search")).toBe(312);
+  expect(bottomOf("map-locate")).toBe(314);
+});
+
 describe("with a server address", () => {
   // On right now, so the Today chip shows it whatever the real clock says.
   const onNow = (l: Listing, extra: Partial<Listing> = {}): Listing => ({
@@ -231,18 +278,21 @@ describe("developer screen", () => {
     await openState("empty");
     expect(await screen.findByRole("header", { name: "Nothing in this area" })).toBeTruthy();
     expect(screen.getByText("Developer preview: empty")).toBeTruthy();
+    await expectCredits();
   });
 
   test("opens the loading version", async () => {
     await openState("loading");
     expect(await screen.findByText("Searching this area…")).toBeTruthy();
     expect(screen.queryAllByTestId("map-pin")).toHaveLength(0);
+    await expectCredits();
   });
 
   test("opens the error version, and Try again goes back to real data", async () => {
     await openState("error");
     expect(await screen.findByRole("header", { name: "The map couldn’t load results" })).toBeTruthy();
     expect(screen.getByText("Check your connection and try again.")).toBeTruthy();
+    await expectCredits();
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("7 sidequests in this area")).toBeTruthy();
   });

@@ -5,7 +5,7 @@ import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { G, Path, Rect } from "react-native-svg";
-import { baseDrawing, baseTiles, type MapCard } from "./map.logic";
+import { baseDrawing, baseTiles, type MapCard, type MapCredit, mapCredits } from "./map.logic";
 import { type MapActions, type MapPin, type MapScreenView, useMap } from "./use-map";
 
 // The Map tab, built to design/map.html (and its empty, loading and error versions). It only shows things;
@@ -13,7 +13,9 @@ import { type MapActions, type MapPin, type MapScreenView, useMap } from "./use-
 export function MapScreen() {
   const { view, actions } = useMap();
   const theme = useTheme();
-  const sheetHeight = view.covered.bottom;
+  // From the bottom up: the card, the credit, then the buttons, with the same small gap between each.
+  const creditBottom = view.covered.bottom + creditGap;
+  const buttonsBottom = creditBottom + view.creditHeight + creditGap;
   return (
     <View style={[styles.screen, { backgroundColor: theme.mapLand }]}>
       <MapArea view={view} actions={actions} />
@@ -65,7 +67,7 @@ export function MapScreen() {
         </ScrollView>
       </SafeAreaView>
       {view.canSearch ? (
-        <View style={[styles.searchArea, { bottom: sheetHeight + space[4] }]} pointerEvents="box-none">
+        <View testID="map-search" style={[styles.searchArea, { bottom: buttonsBottom }]} pointerEvents="box-none">
           {view.search === "failed" ? (
             <View
               accessibilityLiveRegion="polite"
@@ -84,18 +86,23 @@ export function MapScreen() {
         </View>
       ) : null}
       <Pressable
+        testID="map-locate"
         onPress={actions.searchWider}
         accessibilityRole="button"
         accessibilityLabel="Back to the town centre"
         style={[
           styles.iconButton,
           styles.locate,
-          { bottom: sheetHeight + space[4] + 2, backgroundColor: theme.card, borderColor: theme.line },
+          { bottom: buttonsBottom + 2, backgroundColor: theme.card, borderColor: theme.line },
         ]}
       >
         <Icon icon={LocateFixed} />
       </Pressable>
+      <View testID="map-credit-place" style={[styles.creditPlace, { bottom: creditBottom }]} pointerEvents="box-none">
+        <Credit actions={actions} />
+      </View>
       <View
+        testID="map-sheet"
         onLayout={(e) => actions.layout({ bottom: e.nativeEvent.layout.height })}
         style={[styles.sheet, { backgroundColor: theme.card, borderColor: theme.line }]}
       >
@@ -227,6 +234,40 @@ function Pin({ pin, onPress }: { pin: MapPin; onPress: () => void }) {
   );
 }
 
+// Who supplies the map: 'OpenFreeMap © OpenMapTiles' and 'Data from OpenStreetMap', wrapping when the text is large.
+function Credit({ actions }: { actions: MapActions }) {
+  const theme = useTheme();
+  const link = (credit: MapCredit, label: string = credit.name) => (
+    <Pressable
+      onPress={() => actions.openCredit(credit)}
+      accessibilityRole="link"
+      accessibilityLabel={label}
+      hitSlop={creditSlop}
+      style={styles.creditLink}
+    >
+      <Body size="xs" tone="secondary" style={styles.creditText}>
+        {label}
+      </Body>
+    </Pressable>
+  );
+  return (
+    <View
+      testID="map-credit"
+      onLayout={(e) => actions.layout({ credit: e.nativeEvent.layout.height })}
+      style={[styles.credit, { backgroundColor: theme.card }]}
+    >
+      <View style={styles.creditPair}>
+        {link(mapCredits.openFreeMap)}
+        <Body size="xs" tone="secondary" style={styles.creditText}>
+          {" © "}
+        </Body>
+        {link(mapCredits.openMapTiles)}
+      </View>
+      {link(mapCredits.openStreetMap, `Data from ${mapCredits.openStreetMap.name}`)}
+    </View>
+  );
+}
+
 // The bottom sheet: the count and chosen card, or the empty, loading or error version.
 function Sheet({ view, actions }: Props) {
   const theme = useTheme();
@@ -340,6 +381,11 @@ function Message({ title, body, children }: { title: string; body: string; child
   );
 }
 
+// The gap under and over the credit. Its links can be tapped that far outside their words, and its rows and links are
+// twice that apart, so no two tap areas overlap and none reaches a button or the card.
+const creditGap = space[1];
+const creditSlop = { top: creditGap, bottom: creditGap, left: creditGap, right: creditGap };
+
 const styles = StyleSheet.create({
   // A drag with a mouse (web) moves the map instead of selecting its words.
   screen: { flex: 1, overflow: "hidden", userSelect: "none" },
@@ -394,6 +440,20 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   locate: { position: "absolute", right: space[4] },
+  creditPlace: { position: "absolute", left: space[4], right: space[4], alignItems: "flex-start" },
+  // Fully round on one line; the card's corner once it wraps, so the corners stay clear of the words.
+  credit: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 2 * creditGap,
+    rowGap: 2 * creditGap,
+    maxWidth: "100%",
+    paddingHorizontal: space[3],
+    borderRadius: radius.card,
+  },
+  creditPair: { flexDirection: "row", flexWrap: "wrap", rowGap: 2 * creditGap, flexShrink: 1 },
+  creditLink: { flexShrink: 1 },
+  creditText: { lineHeight: 24, textDecorationLine: "underline" },
   sheet: {
     position: "absolute",
     left: 0,

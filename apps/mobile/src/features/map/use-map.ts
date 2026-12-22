@@ -19,10 +19,11 @@ import {
 } from "@app/shared";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Linking } from "react-native";
 import { setScreenPreview, useScreenPreview } from "../../dev/screen-preview";
 import { useListings } from "../../store/listings";
 import { usePhoneState } from "../../store/phone-state";
-import { countText, type MapCard, mapCard, searchKm } from "./map.logic";
+import { countText, type MapCard, type MapCredit, mapCard, searchKm } from "./map.logic";
 
 export type MapStatus = "loading" | "error" | "empty" | "ready";
 // Where 'Search this area' is: nothing asked, an ask on its way, or the last ask failed (the map keeps its pins).
@@ -58,11 +59,13 @@ export type MapScreenView = {
   anchor: { x: number; y: number };
   // How much of the map the top bar and the bottom card cover.
   covered: { top: number; bottom: number };
+  // How tall the map credit is, which grows when its words wrap, so the buttons can sit above it.
+  creditHeight: number;
   preview: string | null;
 };
 
-// Where things sit on screen: the map area, and how much of its top and bottom the bars cover.
-export type MapLayout = { width: number; height: number; top: number; bottom: number };
+// Where things sit on screen: the map area, how much of its top and bottom the bars cover, and the credit's height.
+export type MapLayout = { width: number; height: number; top: number; bottom: number; credit: number };
 
 export type MapActions = {
   layout: (part: Partial<MapLayout>) => void;
@@ -77,6 +80,7 @@ export type MapActions = {
   searchWider: () => void;
   openList: () => void;
   openFilters: () => void;
+  openCredit: (credit: MapCredit) => void;
   retry: () => void;
 };
 
@@ -98,7 +102,7 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     [townListings, filters, from, now],
   );
 
-  const [layout, setLayout] = useState<MapLayout>({ ...defaultMapSize, top: 0, bottom: 0 });
+  const [layout, setLayout] = useState<MapLayout>({ ...defaultMapSize, top: 0, bottom: 0, credit: 0 });
   // The view is the part of the map left uncovered, so 'what is in view' is what a person can see.
   const size = { width: layout.width, height: Math.max(1, layout.height - layout.top - layout.bottom) };
   const [center, setCenter] = useState<LatLng>({ lat: from.lat, lng: from.lng });
@@ -178,6 +182,7 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     size: { width: layout.width, height: layout.height },
     anchor: onScreen(project(from.lat, from.lng, live)),
     covered: { top: layout.top, bottom: layout.bottom },
+    creditHeight: layout.credit,
     preview: preview?.name ?? null,
   };
 
@@ -244,6 +249,11 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     },
     openList: () => router.navigate("/"),
     openFilters: () => router.push("/quiz"),
+    openCredit: (credit) => {
+      Linking.openURL(credit.url).catch((error: unknown) => {
+        console.warn("Could not open the map credit.", error);
+      });
+    },
     // Trying again leaves a developer preview and asks the server again.
     retry: () => {
       setScreenPreview(null);

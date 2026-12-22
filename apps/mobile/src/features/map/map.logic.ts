@@ -47,6 +47,15 @@ export function mapCard(listing: Listing, from: LatLng, now: Date | string): Map
   };
 }
 
+// Who supplies the map, shown above the card in every state. Each name opens its site.
+export const mapCredits = {
+  openFreeMap: { name: "OpenFreeMap", url: "https://openfreemap.org" },
+  openMapTiles: { name: "OpenMapTiles", url: "https://www.openmaptiles.org" },
+  openStreetMap: { name: "OpenStreetMap", url: "https://www.openstreetmap.org/copyright" },
+} as const;
+
+export type MapCredit = (typeof mapCredits)[keyof typeof mapCredits];
+
 // The drawn town base (design/map.html) is 400 by 800 units. It is scaled to the map's width and repeated
 // so it always covers the map, and it moves with the town's centre so it follows a drag like the pins do.
 export const baseDrawing = { width: 400, height: 800 };
