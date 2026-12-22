@@ -31,6 +31,10 @@ const appVersion = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(process.env.APP_VERSION ??
 const appName = staging ? `${displayName} (staging)` : displayName;
 const appId = staging ? `${bundleId}.staging` : bundleId;
 
+// The blue behind the Loop mark: brandColors.cobalt in packages/ui. Written out because Expo reads this file on its own;
+// app-config.test.ts checks that the two match.
+const cobalt = "#2347C9";
+
 const config: ExpoConfig = {
   name: appName,
   slug,
@@ -40,15 +44,25 @@ const config: ExpoConfig = {
   version: appVersion,
   orientation: "portrait",
   userInterfaceStyle: "automatic",
+  // Every icon is drawn by store/make-icons.mjs. Change the script and run it again instead of editing a picture.
+  icon: "./assets/icon.png",
   // The app uses only standard HTTPS, so it declares no non-exempt encryption. Without this Apple holds every build at
   // "Missing Compliance" and it cannot be sent to review.
   // usesAppleSignIn turns on Sign in with Apple for the app.
   ios: { bundleIdentifier: appId, usesAppleSignIn: true, config: { usesNonExemptEncryption: false } },
-  android: { package: appId },
+  android: {
+    package: appId,
+    adaptiveIcon: {
+      foregroundImage: "./assets/adaptive-foreground.png",
+      monochromeImage: "./assets/adaptive-monochrome.png",
+      backgroundColor: cobalt,
+    },
+  },
   plugins: [
     "expo-router",
     // Saved reminders are local notifications the phone schedules itself; nothing is pushed from our server.
-    "expo-notifications",
+    // Android shows only the shape of the icon, in this colour; without one it shows a plain square.
+    ["expo-notifications", { icon: "./assets/notification-icon.png", color: cobalt }],
     // Keeps the sign-in session in the phone's keychain.
     "expo-secure-store",
     // The Continue with Apple window on iPhones. Google opens in the phone's browser window and needs nothing here.
