@@ -19,6 +19,12 @@ export function accountRoute(config: AccountRouteConfig) {
       c.set("userId", who.userId);
       await next();
     })
+    .delete("/account", async (c) => {
+      // Deletes the person for good. Sessions, sign-in accounts and the kept copy go with the user row through
+      // ON DELETE CASCADE, so the cookie stops working and the same email later starts a new, empty account.
+      await config.database.prepare('DELETE FROM "user" WHERE "id" = ?').bind(c.get("userId")).run();
+      return c.json({ deleted: true }, 200, noStore);
+    })
     .get("/account/state", async (c) => {
       const row = await config.database
         .prepare('SELECT "state" FROM "account_state" WHERE "userId" = ?')
