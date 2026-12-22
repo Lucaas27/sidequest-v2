@@ -1,4 +1,5 @@
 import {
+  dailyFreePicks,
   distanceKm,
   distanceText,
   inUk,
@@ -122,6 +123,14 @@ function labelsFor(listing: Listing): Badge[] {
   );
   if (listing.outdoor) labels.push({ text: "Outdoors" });
   return labels;
+}
+
+// What a details page says when today's free picks are used up.
+export function lockedText(now: Date | string): { title: string; body: string } {
+  return {
+    title: `You’ve seen today’s ${dailyFreePicks(now)} free picks`,
+    body: "A free account shows you everything. Picks reset at midnight.",
+  };
 }
 
 export function detailsView(listing: Listing, now: Date | string, from: LatLng): DetailsView {

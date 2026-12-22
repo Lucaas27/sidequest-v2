@@ -9,6 +9,7 @@ import {
   shownTownSlug,
   type Town,
   toUkDateTime,
+  ukDate,
   ukTowns,
 } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -96,6 +97,8 @@ function SampleListings({ children }: { children: ReactNode }) {
 }
 
 const none: Listing[] = [];
+// How often to look whether a new day has started.
+const dayCheckMs = 30_000;
 
 async function readKept(townSlug: string): Promise<Listing[] | null> {
   try {
@@ -141,6 +144,14 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
   const [seen, setSeen] = useState<ReadonlyMap<string, Listing>>(new Map());
   const [failedFor, setFailedFor] = useState<string | null>(null);
   const [now, setNow] = useState(() => toUkDateTime(new Date()));
+  // The app can stay open for days, so 'now' moves on when a new UK day starts: the days and the free picks follow it.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const at = new Date();
+      setNow((was) => (ukDate(was) === ukDate(at) ? was : toUkDateTime(at)));
+    }, dayCheckMs);
+    return () => clearInterval(timer);
+  }, []);
   const [attempt, setAttempt] = useState(0);
   const refresh = useCallback(() => setAttempt((n) => n + 1), []);
 

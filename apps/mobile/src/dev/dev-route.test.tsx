@@ -62,10 +62,10 @@ test("the developer screen shows the shared pieces and can switch them to dark",
   expect(screen.getByTestId("scheme-dark").props.accessibilityState).toMatchObject({ selected: true });
 });
 
-test("the developer screen opens Details in its full, empty, loading and error states", async () => {
+test("the developer screen opens Details in its full, empty, loading, error and locked states", async () => {
   mockEnabled.mockReturnValue(true);
   await render(<DevRoute />);
-  for (const state of ["full", "empty", "loading", "error"]) {
+  for (const state of ["full", "empty", "loading", "error", "locked"]) {
     await fireEvent.press(screen.getByText(`Details: ${state}`));
   }
   const pushed = mockPush.mock.calls.map(([to]) => to.params);
@@ -74,6 +74,7 @@ test("the developer screen opens Details in its full, empty, loading and error s
     { id: "dev-gone-listing" },
     { id: "lds-ghosts-lantern-walk", state: "loading" },
     { id: "lds-ghosts-lantern-walk", state: "error" },
+    { id: "lds-ghosts-lantern-walk", state: "locked" },
   ]);
 });
 
