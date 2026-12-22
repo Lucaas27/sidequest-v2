@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { expect } from "vitest";
 import { createApp } from "../src/index.ts";
 import { createFakeMailer } from "../src/mailer/fake.ts";
+import { nextAddress } from "./addresses.ts";
 
 export const base = "http://localhost";
 // The test Worker's settings with sign-in switched on.
@@ -11,10 +12,12 @@ export const on = { ...env, AUTH_ENABLED: "true", BETTER_AUTH_SECRET: "test-secr
 export async function signedIn(email: string) {
   const mailer = createFakeMailer();
   const app = createApp(on, { mailer });
+  // Each sign-in is a different person somewhere else, so the limit on sign-in requests never counts them together.
+  const address = nextAddress();
   const post = (path: string, body: object) =>
     app.request(`${base}${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin: base },
+      headers: { "content-type": "application/json", origin: base, "cf-connecting-ip": address },
       body: JSON.stringify(body),
     });
   expect((await post("/api/auth/email-otp/send-verification-otp", { email, type: "sign-in" })).status).toBe(200);
