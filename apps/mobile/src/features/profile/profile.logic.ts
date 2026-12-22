@@ -63,6 +63,8 @@ export function codeDigits(text: string): string {
   return text.replace(/\D/g, "").slice(0, 6);
 }
 
+const offlineText = "You’re offline, or we can’t be reached. Check your connection and try again.";
+
 function problemText({ step, problem }: SignInForm): string | null {
   switch (problem) {
     case null:
@@ -76,7 +78,7 @@ function problemText({ step, problem }: SignInForm): string | null {
     case "wrong_code":
       return "That code didn’t work. Check it, or get a new one if it’s more than 5 minutes old.";
     case "no_network":
-      return "You’re offline, or we can’t be reached. Check your connection and try again.";
+      return offlineText;
     case "too_many_tries":
       return step === "email"
         ? "Too many tries. Wait a minute and try again."
@@ -193,4 +195,59 @@ export type SignInPreview = keyof typeof signInPreviews;
 
 export function signInPreview(name: string | undefined): SignInPreview | null {
   return name !== undefined && Object.hasOwn(signInPreviews, name) ? (name as SignInPreview) : null;
+}
+
+// Deleting the account: the sheet asks once, then waits for the server. An AuthError is why the last try did not work.
+export type DeleteStep = "ask" | "deleting" | AuthError;
+
+function deleteProblem(step: DeleteStep): string | null {
+  switch (step) {
+    case "ask":
+    case "deleting":
+      return null;
+    case "no_network":
+      return offlineText;
+    case "too_many_tries":
+      return "Too many tries. Wait a minute and try again.";
+    default:
+      return "We couldn’t delete your account. Try again in a moment. If it still doesn’t work, sign out, sign in again and then try.";
+  }
+}
+
+export type DeleteSheetView = {
+  title: string;
+  lines: string[];
+  error: string | null;
+  // The main button, and the quieter one under it, which is gone once the account is being deleted.
+  button: string;
+  back: string | null;
+};
+
+export function deleteSheet(step: DeleteStep): DeleteSheetView {
+  const deleting = step === "deleting";
+  return {
+    title: "Delete your account?",
+    lines: [
+      "This deletes your Sidequest account for good. You can’t undo it.",
+      "The things you’ve saved and chosen stay on this phone.",
+    ],
+    error: deleteProblem(step),
+    button: deleting ? "Deleting…" : "Delete account",
+    back: deleting ? null : "Keep my account",
+  };
+}
+
+// The signed-in page for the developer screen (?account=...), whoever is really signed in. delete is the open sheet.
+export const previewEmail = "sam@example.com";
+export const accountPreviews = {
+  "signed-in": { delete: null },
+  delete: { delete: "ask" },
+  deleting: { delete: "deleting" },
+  "delete-no-network": { delete: "no_network" },
+  "delete-failed": { delete: "failed" },
+} satisfies Record<string, { delete: DeleteStep | null }>;
+export type AccountPreview = keyof typeof accountPreviews;
+
+export function accountPreview(name: string | undefined): AccountPreview | null {
+  return name !== undefined && Object.hasOwn(accountPreviews, name) ? (name as AccountPreview) : null;
 }

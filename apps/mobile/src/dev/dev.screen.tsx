@@ -79,6 +79,15 @@ const signInStates = [
   { label: "signed in", signIn: "signed-in" },
 ] as const;
 
+// Profile as a signed-in person sees it, and the sheet that asks before deleting the account. Nothing is really deleted.
+const accountStates = [
+  { label: "signed in", account: "signed-in" },
+  { label: "delete account", account: "delete" },
+  { label: "deleting", account: "deleting" },
+  { label: "delete, no network", account: "delete-no-network" },
+  { label: "delete failed", account: "delete-failed" },
+] as const;
+
 // Every state Explore can be opened in: fake listings (empty, few, many), loading and error.
 const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   ...devStates.map((state) => ({
@@ -93,7 +102,7 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
 // The Map tab opens in the same states (design/map-*.html): fake listings, loading and error.
 const mapPreviews = explorePreviews;
 
-// Which update is running, then jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states, Saved and Profile with reminders off, the sign-in sheet in each of its states, and the wait after tapping the emailed link. Below it, every shared phone piece.
+// Which update is running, then jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states, Saved and Profile with reminders off, Profile signed in, the sign-in sheet in each of its states, and the wait after tapping the emailed link. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   const theme = useTheme();
@@ -157,6 +166,11 @@ export function DevScreen() {
       <Pressable onPress={() => router.push({ pathname: "/profile", params: { reminders: "off" } })}>
         <Text style={row}>Profile: reminders off</Text>
       </Pressable>
+      {accountStates.map(({ label, account }) => (
+        <Pressable key={label} onPress={() => router.push({ pathname: "/profile", params: { account } })}>
+          <Text style={row}>Profile: {label}</Text>
+        </Pressable>
+      ))}
       {signInStates.map(({ label, signIn }) => (
         <Pressable key={label} onPress={() => router.push({ pathname: "/profile", params: { signIn } })}>
           <Text style={row}>Profile sign-in: {label}</Text>

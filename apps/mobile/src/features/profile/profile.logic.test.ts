@@ -2,6 +2,7 @@ import { defaultFilters } from "@app/shared";
 import {
   aboutLinks,
   codeDigits,
+  deleteSheet,
   emptySignIn,
   linkedForm,
   linkResult,
@@ -122,4 +123,12 @@ test("a link that did not work is never hidden behind coming soon or who is sign
   // Tapping a used link again, when it already signed this person in, is not a problem.
   const again = { ...emptySignIn, ...link, step: "code", problem: "wrong_code" } as const;
   expect(signInSheet(signedIn, again).lines).toEqual(["You’re using sam@example.com."]);
+});
+
+test("the delete sheet asks, waits, and says what went wrong", () => {
+  expect(deleteSheet("ask")).toMatchObject({ error: null, button: "Delete account", back: "Keep my account" });
+  expect(deleteSheet("deleting")).toMatchObject({ error: null, button: "Deleting…", back: null });
+  const words = (["no_network", "too_many_tries", "failed"] as const).map((step) => deleteSheet(step));
+  expect(new Set(words.map((w) => w.error)).size).toBe(3);
+  for (const w of words) expect(w).toMatchObject({ button: "Delete account", back: "Keep my account" });
 });
