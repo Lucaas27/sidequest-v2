@@ -22,7 +22,8 @@ export const PhoneState = z.object({
     .refine((m) => new Set(m).size === m.length, "moods must not repeat")
     .default(() => []),
   familyFirst: z.boolean().default(false),
-  // The weekly email of picks for the chosen town; on until the person turns it off.
+  // Not used any more: the weekly email choice is kept on the server (see weekly-email.ts). It stays so older phones still
+  // sync.
   weeklyEmail: z.boolean().default(true),
   // Listing details opened on one UK day ('YYYY-MM-DD'), for the free picks count.
   openedToday: z
