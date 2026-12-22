@@ -139,8 +139,11 @@ A wrong code on any route that takes one counts. Once the count is reached the f
 out again: a new code request makes a random one that is mailed to nobody. A new review has a new code, so it starts at 0.
 
 Sign-in requests are limited for each client address, read from Cloudflare's `cf-connecting-ip` and counted in the D1 table
-`rateLimit` (migration `0006_rate_limit.sql`): 5 emailed codes and 10 tries at a code, then a wait of 10 minutes. The
-numbers are in `apps/api/src/auth/auth.ts`, and the phone's message names the 10 minutes, so change both together. Without
+`rateLimit` (migration `0006_rate_limit.sql`): 5 emailed codes and 10 tries at a code, then a wait of 10 minutes. One
+address also gets at most 15 emailed codes a day, counted in `emailed_code_days` (migration `0007_emailed_code_days.sql`),
+where each day's first request clears the days before. The day starts at midnight UTC, like Resend's. 15 stays under the
+20 emails that are left once the weekly email has used its 80, so think of both when changing `WEEKLY_EMAIL_DAILY_CAP`.
+The numbers are in `apps/api/src/auth/auth.ts`, and the phone's message names the 10 minutes, so change both together. Without
 `BETTER_AUTH_SECRET` sign-in stays off, also on your own machine: pass one to `wrangler dev` with `--env-file`.
 
 ## Store listing

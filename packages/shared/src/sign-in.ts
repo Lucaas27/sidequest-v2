@@ -9,6 +9,9 @@ export const SignInOptions = z.object({
 });
 export type SignInOptions = z.infer<typeof SignInOptions>;
 
+// The error code the API answers with, beside a 429, when one internet address has had all its sign-in emails for today.
+export const tooManyEmailsToday = "TOO_MANY_EMAILS_TODAY";
+
 // GET /api/auth/get-session on the API: the signed-in person, or null. Only what the phone reads is kept.
 export const SessionReply = z.object({ user: z.object({ email: z.email() }) }).nullable();
 export type SessionReply = z.infer<typeof SessionReply>;
