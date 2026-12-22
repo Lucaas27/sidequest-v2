@@ -39,7 +39,8 @@ test("asks for location only while the app is in use, and says why in plain word
   expect(location?.[1].locationAlwaysAndWhenInUsePermission).toBe(false);
 });
 
-test("carries the notifications module, so saved reminders can come on the phone", () => {
+test("carries the notifications module without push, which the app's signing profile does not allow", () => {
   const { plugins } = configWith(undefined) as { plugins?: unknown[] };
-  expect(plugins).toContain("expo-notifications");
+  // Asking for push makes Apple refuse the build until the profile is made again with the push capability.
+  expect(plugins).toContainEqual(["expo-notifications", { enableRemoteNotifications: false }]);
 });

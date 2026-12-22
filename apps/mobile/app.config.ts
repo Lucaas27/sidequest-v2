@@ -47,7 +47,8 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     // Saved reminders are local notifications the phone schedules itself; nothing is pushed from our server.
-    "expo-notifications",
+    // Without this the build asks Apple for push, which the signing profile does not have, and fails.
+    ["expo-notifications", { enableRemoteNotifications: false }],
     [
       "expo-location",
       {
