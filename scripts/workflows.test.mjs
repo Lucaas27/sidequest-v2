@@ -1217,3 +1217,10 @@ test("store-review.yml reports the review state even when the reviewer code coul
   const failed = out({ ACTION: "submit", LISTING: "failure" });
   assert.match(failed, /^ok=false$/m);
 });
+
+test("every phone build that is sent to Apple gets a new build number", () => {
+  // Apple refuses an upload whose version and build number it already has.
+  const eas = JSON.parse(readFileSync(new URL("../apps/mobile/eas.json", import.meta.url), "utf8"));
+  assert.equal(eas.cli.appVersionSource, "remote");
+  for (const profile of ["staging", "production"]) assert.equal(eas.build[profile].autoIncrement, true, profile);
+});
