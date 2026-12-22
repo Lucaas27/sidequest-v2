@@ -1,4 +1,7 @@
 // The only file that imports Better Auth. Everything else talks to this module.
+
+import { signInPageUrl } from "@app/shared";
+import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins";
@@ -33,6 +36,8 @@ async function codeKeyFor(secret: string, code: string): Promise<string> {
   return [...new Uint8Array(mac)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+export const defaultAppScheme = "sidequest-v2";
+
 export type Auth = { handler(request: Request): Promise<Response> };
 
 type Credentials = { clientId?: string; clientSecret?: string };
@@ -47,6 +52,8 @@ export type AuthOptions = {
   apple?: Credentials & { appBundleIdentifier?: string };
   google?: Credentials;
   reviewCode?: string;
+  // The phone app's own address scheme, trusted as an origin. Defaults to sidequest-v2.
+  appScheme?: string;
 };
 
 function signInIsOff(): Auth {
@@ -85,6 +92,7 @@ export function createAuth(options: AuthOptions): Auth {
   };
   // Set by the hook below before a code is made, because generating one cannot wait for the database.
   let fixedCodeOff = false;
+  const appScheme = options.appScheme ?? defaultAppScheme;
   return betterAuth({
     database: options.database,
     secret: options.secret,
@@ -92,7 +100,7 @@ export function createAuth(options: AuthOptions): Auth {
     // No passwords: people sign in with Apple, Google or an emailed code.
     emailAndPassword: { enabled: false },
     socialProviders: { ...(apple && { apple }), ...(google && { google }) },
-    trustedOrigins: ["https://appleid.apple.com"],
+    trustedOrigins: ["https://appleid.apple.com", `${appScheme}://`, `${appScheme}://*`],
     hooks: {
       // Once the cap is reached the fixed code neither signs in nor is handed out again.
       before: createAuthMiddleware(async (ctx) => {
@@ -121,15 +129,26 @@ export function createAuth(options: AuthOptions): Auth {
         generateOTP({ email }) {
           return reviewCode && isReviewer(email) && !fixedCodeOff ? reviewCode : undefined;
         },
-        async sendVerificationOTP({ email, otp }) {
+        async sendVerificationOTP({ email, otp }, ctx) {
           if (isReviewer(email)) return;
+          // The link goes back to the address that was asked, so staging mails staging links.
+          const origin = ctx?.request ? new URL(ctx.request.url).origin : new URL(options.baseURL ?? "").origin;
+          const link = signInPageUrl(origin, { email, code: otp });
           await options.mailer.send({
             to: email,
-            subject: "Your sign-in code",
-            text: `Your sign-in code is ${otp}. It expires in 5 minutes.`,
+            subject: "Sign in to Sidequest",
+            text: [
+              "Tap this link on your phone to sign in to Sidequest:",
+              link,
+              "",
+              `Or type this code in the app: ${otp}`,
+              "",
+              "The link and code work for 5 minutes. If you did not ask to sign in, you can ignore this email.",
+            ].join("\n"),
           });
         },
       }),
+      expo(),
     ],
   });
 }
