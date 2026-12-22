@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lastMarker, lastProductionMarker } from "./last-marker.mjs";
+import { buildFailed, lastMarker, lastProductionMarker } from "./last-marker.mjs";
 import { productionMarker } from "./production-marker.mjs";
 import { releaseMarker } from "./release-marker.mjs";
 
@@ -57,4 +57,15 @@ test("--production keeps only the Actions bot's successful release markers with 
 test("--production finds nothing when no release has succeeded", () => {
   assert.equal(lastProductionMarker([c(1, "a", bot, { kind: "build", ok: true, fingerprint: "s" })]), null);
   assert.equal(lastProductionMarker([]), null);
+});
+
+test("buildFailed looks at the newest build of that same fingerprint, by the Actions bot only", () => {
+  const failed = c(1, "a", bot, { kind: "build", ok: false, fingerprint: "f1" });
+  assert.equal(buildFailed([failed], "f1"), true);
+  assert.equal(buildFailed([failed], "f2"), false);
+  assert.equal(buildFailed([], "f1"), false);
+  assert.equal(buildFailed([c(1, "a", "someone", { kind: "build", ok: false, fingerprint: "f1" })], "f1"), false);
+  // A later good build clears it; a run that built nothing does not.
+  assert.equal(buildFailed([failed, c(2, "b", bot, { kind: "build", ok: true, fingerprint: "f1" })], "f1"), false);
+  assert.equal(buildFailed([failed, c(2, "b", bot, { kind: "none", ok: false, fingerprint: "f1" })], "f1"), true);
 });

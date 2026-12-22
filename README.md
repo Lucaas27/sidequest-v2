@@ -159,6 +159,9 @@ the approval message says why, the ID is the placeholder `EAS_PROJECT_ID_PLACEHO
    iOS distribution certificate and the staging and production provisioning profiles with the key
    (`scripts/ios-signing.mjs`; a build cannot make the first ones itself). The next staging run builds the app and
    sends it to TestFlight. If the signing setup did not run, start "Set up iOS signing" from the Actions tab.
+   Builds run on GitHub's Macs (`eas build --local` in the `phone_build` job), so they do not use up Expo's monthly
+   builds; that is free while this repository is public. When a build fails, later merges with the same app setup do not
+   repeat it. Fix the cause, then run the Staging workflow by hand.
    Before each build, `scripts/submit-profile.mjs` looks up the App Store Connect app by bundle ID and puts its ID
    and the key in the `eas.json` submit profile, which Expo needs to send a build without asking.
 
