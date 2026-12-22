@@ -115,8 +115,8 @@ test("finds no pick in any other address, or in one with bad percent-encoding", 
 });
 
 test("keeps one page per town per UK calendar day", () => {
-  expect(townPageCacheKey("leeds", new Date("2026-12-18T23:59:00Z"))).toBe("https://town-pages/v3/leeds/2026-12-18");
-  expect(townPageCacheKey("leeds", new Date("2026-07-01T23:05:00Z"))).toBe("https://town-pages/v3/leeds/2026-07-02");
+  expect(townPageCacheKey("leeds", new Date("2026-12-18T23:59:00Z"))).toBe("https://town-pages/v4/leeds/2026-12-18");
+  expect(townPageCacheKey("leeds", new Date("2026-07-01T23:05:00Z"))).toBe("https://town-pages/v4/leeds/2026-07-02");
   expect(townCountCacheKey("leeds", new Date("2026-07-01T23:05:00Z"))).toBe(
     "https://town-pages/v1/count/leeds/2026-07-02",
   );

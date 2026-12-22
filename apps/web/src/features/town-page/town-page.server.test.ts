@@ -150,7 +150,7 @@ test("says nothing is listed when the weekend has no listings, and keeps that pa
   expect(response.status).toBe(200);
   expect((await read(response)).body.textContent).toContain("Nothing listed for this weekend yet.");
   expect([...kept.keys()]).toEqual([
-    "https://town-pages/v3/leeds/2026-12-18",
+    "https://town-pages/v4/leeds/2026-12-18",
     "https://town-pages/v1/count/leeds/2026-12-18",
   ]);
 });
@@ -211,7 +211,7 @@ test("serves a second visit on the same UK day from the cache without asking the
   const first = await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date("2026-12-18T09:00:00Z") });
   const second = await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date("2026-12-18T23:30:00Z") });
   expect(asks).toHaveLength(1);
-  expect(pageKeys(kept)).toEqual(["https://town-pages/v3/leeds/2026-12-18"]);
+  expect(pageKeys(kept)).toEqual(["https://town-pages/v4/leeds/2026-12-18"]);
   expect(second.status).toBe(200);
   expect(await second.text()).toBe(await first.text());
 });
@@ -226,10 +226,10 @@ test("builds the page again on a new UK day", async () => {
   await handleTownPage(page("/whats-on/leeds"), { api, cache, now: new Date("2026-06-19T23:30:00Z") });
   expect(asks).toHaveLength(4);
   expect(pageKeys(kept)).toEqual([
-    "https://town-pages/v3/leeds/2026-12-18",
-    "https://town-pages/v3/leeds/2026-12-19",
-    "https://town-pages/v3/leeds/2026-06-19",
-    "https://town-pages/v3/leeds/2026-06-20",
+    "https://town-pages/v4/leeds/2026-12-18",
+    "https://town-pages/v4/leeds/2026-12-19",
+    "https://town-pages/v4/leeds/2026-06-19",
+    "https://town-pages/v4/leeds/2026-06-20",
   ]);
 });
 
@@ -290,7 +290,7 @@ test("answers the weekend count of each tile town, building the pages it does no
   expect(body.counts.leeds).toBeGreaterThan(0);
   expect(asks).toHaveLength(3);
   // The pages were built the same way as a visit, so a visit now comes from the cache.
-  expect(kept.has("https://town-pages/v3/leeds/2026-12-18")).toBe(true);
+  expect(kept.has("https://town-pages/v4/leeds/2026-12-18")).toBe(true);
   await handleTownPage(page("/whats-on/leeds"), { api, cache, now });
   expect(asks).toHaveLength(3);
   expect(kept.has("https://town-pages/v1/counts/2026-12-18")).toBe(true);
