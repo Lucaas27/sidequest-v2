@@ -46,6 +46,8 @@ const config: ExpoConfig = {
   android: { package: appId },
   plugins: [
     "expo-router",
+    // Saved reminders are local notifications the phone schedules itself; nothing is pushed from our server.
+    "expo-notifications",
     [
       "expo-location",
       {

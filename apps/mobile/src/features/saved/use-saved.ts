@@ -1,9 +1,10 @@
-import { origin, savedGroups } from "@app/shared";
+import { origin, remindersOffText, savedGroups } from "@app/shared";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { useListings } from "../../store/listings";
 import { withSaved } from "../../store/listings.logic";
 import { usePhoneState } from "../../store/phone-state";
+import { useReminders } from "../../store/reminders";
 import { type SavedView, savedView } from "./saved.logic";
 
 export type SavedStatus = "full" | "empty" | "loading" | "error";
@@ -21,14 +22,19 @@ export const mockupSavedIds = [
 export type Saved = {
   status: SavedStatus;
   view: SavedView;
+  // The note under the heading when the phone refuses notifications, else null.
+  remindersOff: string | null;
+  openSettings: () => void;
   openListing: (id: string) => void;
   openExplore: () => void;
   openProfile: () => void;
   retry: () => void;
 };
 
-export function useSaved(devState: SavedDevState | null = null): Saved {
+// remindersOffForced: the developer screen shows the refused-notifications note (?reminders=off).
+export function useSaved(devState: SavedDevState | null = null, remindersOffForced = false): Saved {
   const router = useRouter();
+  const reminders = useReminders();
   const { state, ready } = usePhoneState();
   const { listings, town, now, status: listingsStatus, refresh, saved } = useListings();
   // 'Try again' clears a forced state; a new forced state from the developer screen shows again.
@@ -58,6 +64,8 @@ export function useSaved(devState: SavedDevState | null = null): Saved {
   return {
     status,
     view,
+    remindersOff: remindersOffForced || reminders.permission === "off" ? remindersOffText : null,
+    openSettings: reminders.openSettings,
     openListing: (id) => router.push({ pathname: "/listing/[id]", params: { id } }),
     openExplore: () => router.navigate("/"),
     openProfile: () => router.navigate("/profile"),

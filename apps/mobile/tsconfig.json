@@ -5,5 +5,5 @@
     "lib": ["es2022"],
     "types": ["jest"]
   },
-  "include": ["app", "src", "app.config.ts"]
+  "include": ["app", "src", "app.config.ts", "jest.setup.ts"]
 }

@@ -1,16 +1,20 @@
 import { borderWidth, radius, space } from "@app/ui";
 import { Body, FilterSheet, Heading, Icon, InfoSheet, PrimaryButton, TownSheet, useTheme } from "@app/ui/native";
+import { useLocalSearchParams } from "expo-router";
 import { Check, ChevronRight } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { devEnabled } from "../../dev/dev-enabled";
 import { DevLink } from "../../dev/dev-link";
+import { RemindersOffNote } from "../../ui/reminders-off-note";
 import { accountsSoonLines, benefits, moneyLines } from "./profile.logic";
 import { useProfile } from "./use-profile";
 
 // Profile, built to design/profile.html. It only shows things; the words and taps come from useProfile.
 export function ProfileScreen() {
-  const { view, actions } = useProfile();
+  const params = useLocalSearchParams<{ reminders?: string }>();
+  const { view, actions } = useProfile(params.reminders === "off" && devEnabled());
   const theme = useTheme();
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: theme.background }}>
@@ -69,8 +73,13 @@ export function ProfileScreen() {
             note="Before each saved sidequest starts"
             value={view.reminder}
             onPress={actions.openReminders}
-            last
+            last={!view.remindersOff}
           />
+          {view.remindersOff ? (
+            <View style={styles.offNote}>
+              <RemindersOffNote text={view.remindersOff} onOpenSettings={actions.openSettings} />
+            </View>
+          ) : null}
         </Section>
 
         <Section title="About">
@@ -241,5 +250,6 @@ const styles = StyleSheet.create({
   rowText: { flex: 1 },
   value: { textAlign: "right" },
   faded: { opacity: 0.6 },
+  offNote: { marginHorizontal: -space[3], marginVertical: space[3] },
   dev: { marginTop: space[6], alignItems: "center" },
 });

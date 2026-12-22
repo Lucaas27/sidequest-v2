@@ -38,3 +38,8 @@ test("asks for location only while the app is in use, and says why in plain word
   // No background location: the app never asks to follow someone around.
   expect(location?.[1].locationAlwaysAndWhenInUsePermission).toBe(false);
 });
+
+test("carries the notifications module, so saved reminders can come on the phone", () => {
+  const { plugins } = configWith(undefined) as { plugins?: unknown[] };
+  expect(plugins).toContain("expo-notifications");
+});

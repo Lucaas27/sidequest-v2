@@ -42,6 +42,8 @@ export type Listings = {
   searchArea: ((point: LatLng, km: number) => Promise<Listing[]>) | null;
   // A copy of each saved listing still on hand, even one the latest reply no longer holds (another town, or gone).
   saved: Listing[];
+  // False until the copies of saved listings kept on the phone have been read, so \`saved\` may still be missing some.
+  savedReady: boolean;
 };
 
 const ListingsContext = createContext<Listings | null>(null);
@@ -76,7 +78,18 @@ function SampleListings({ children }: { children: ReactNode }) {
   // The sample Friday is in Leeds, so a phone that has not picked a town keeps Leeds (the default townSlug).
   const town = townFor(state.townSlug, towns);
   const value = useMemo<Listings>(
-    () => ({ listings, towns, town, now: sampleNow, status: "ready", refresh, byId, searchArea: null, saved }),
+    () => ({
+      listings,
+      towns,
+      town,
+      now: sampleNow,
+      status: "ready",
+      refresh,
+      byId,
+      searchArea: null,
+      saved,
+      savedReady: true,
+    }),
     [listings, towns, town, refresh, byId, saved],
   );
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
@@ -214,7 +227,18 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
   const savedById = useMemo(() => new Map((keptSaved ?? none).map((l) => [l.id, l])), [keptSaved]);
   const byId = useCallback((id: string) => seen.get(id) ?? savedById.get(id) ?? null, [seen, savedById]);
   const value = useMemo<Listings>(
-    () => ({ listings: shown ?? none, towns, town, now, status, refresh, byId, searchArea, saved: saved ?? none }),
+    () => ({
+      listings: shown ?? none,
+      towns,
+      town,
+      now,
+      status,
+      refresh,
+      byId,
+      searchArea,
+      saved: saved ?? none,
+      savedReady: saved !== null,
+    }),
     [shown, towns, town, now, status, refresh, byId, searchArea, saved],
   );
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;

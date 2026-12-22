@@ -1,6 +1,8 @@
 import { matchesDay } from "./days.logic.ts";
-import { inUk } from "./format.logic.ts";
-import type { Listing } from "./listing.ts";
+import { distanceText, inUk } from "./format.logic.ts";
+import type { LatLng, Listing } from "./listing.ts";
+import { distanceKm } from "./place.logic.ts";
+import type { Reminder } from "./reminder.ts";
 
 // The Saved tab: which saved listings go under which heading, and when each reminder comes. UK time throughout.
 
@@ -95,3 +97,35 @@ export function startsInText(listing: Pick<Listing, "start">, now: Date | string
   const hours = Math.round(minutes / 60);
   return `Starts in ${hours} hour${hours === 1 ? "" : "s"}`;
 }
+
+// 'Starts at 19:00' on the day of the reminder, 'Starts tomorrow at 08:30' for one moved to the evening before.
+function startsText(start: Date, at: Date): string {
+  const s = inUk(start);
+  const ahead = s.dayNumber - inUk(at).dayNumber;
+  const day =
+    ahead === 0 ? "" : ahead === 1 ? " tomorrow" : ` ${shortDays[s.weekday]} ${s.day} ${shortMonths[s.month - 1]}`;
+  return `Starts${day} at ${s.time}`;
+}
+
+// The reminders the phone should have for the saved listings, soonest first: one per listing with a start whose
+// reminder time is still ahead. The body reads 'Starts at 19:00 · 0.8 km', with the distance only when `from` is given.
+export function reminderPlan(
+  saved: readonly Listing[],
+  hours: number,
+  now: Date | string,
+  from: LatLng | null = null,
+): Reminder[] {
+  const nowDate = toDate(now);
+  const plan: Reminder[] = [];
+  for (const listing of saved) {
+    const at = reminderAt(listing, hours);
+    if (listing.start === null || at === null || at <= nowDate) continue;
+    const starts = startsText(new Date(listing.start), at);
+    const body = from ? `${starts} · ${distanceText(distanceKm(from, listing))}` : starts;
+    plan.push({ id: listing.id, at: at.toISOString(), title: listing.title, body });
+  }
+  return plan.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+// The note on Profile and Saved when the phone refuses notifications, so reminders cannot come.
+export const remindersOffText = "Reminders are off. Notifications for Sidequest are turned off on this phone.";
