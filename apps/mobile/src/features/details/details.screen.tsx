@@ -21,9 +21,10 @@ import { devEnabled } from "../../dev/dev-enabled";
 import type { DetailsView } from "./details.logic";
 import { type Details, type DetailsDevState, useDetails } from "./use-details";
 
-const devStates: readonly string[] = ["empty", "loading", "error"];
+const devStates: readonly string[] = ["locked", "empty", "loading", "error"];
 
 // Details for one listing, built to design/details.html and its empty, loading and error states.
+// The locked state has no mockup; it uses the same photo, title and button.
 export function DetailsScreen() {
   const params = useLocalSearchParams<{ id: string; state?: string }>();
   const devState =
@@ -34,6 +35,8 @@ export function DetailsScreen() {
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: theme.background }}>
       {details.status === "full" && details.view ? (
         <Full details={details} view={details.view} />
+      ) : details.status === "locked" && details.view ? (
+        <Locked details={details} view={details.view} />
       ) : details.status === "loading" ? (
         <Loading />
       ) : details.status === "error" ? (
@@ -90,35 +93,61 @@ function RoundButton({
   );
 }
 
+// The photo with Back on it, and any other round button beside it.
+function Hero({ photo, onBack, children }: { photo: string; onBack: () => void; children?: ReactNode }) {
+  const theme = useTheme();
+  const [photoFailed, setPhotoFailed] = useState(false);
+  return (
+    <View style={[styles.hero, { backgroundColor: theme.quiet }]}>
+      {!photoFailed ? (
+        <Image
+          source={{ uri: photo }}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+          onError={() => setPhotoFailed(true)}
+          accessible={false}
+        />
+      ) : null}
+      <View style={styles.heroBar}>
+        <RoundButton icon={ChevronLeft} label="Back" onPress={onBack} />
+        {children}
+      </View>
+    </View>
+  );
+}
+
+function Locked({ details, view }: { details: Details; view: DetailsView }) {
+  const theme = useTheme();
+  return (
+    <ScrollView contentContainerStyle={{ paddingBottom: space[6] }}>
+      <Hero photo={view.photo} onBack={details.back} />
+      <View style={styles.info}>
+        <Heading>{view.title}</Heading>
+        <View testID="details-locked" style={[styles.locked, { backgroundColor: theme.quiet }]}>
+          <Heading level={2}>{details.locked.title}</Heading>
+          <Body tone="secondary">{details.locked.body}</Body>
+          <PrimaryButton label="Join free" block onPress={details.joinFree} />
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
 function Full({ details, view }: { details: Details; view: DetailsView }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const [photoFailed, setPhotoFailed] = useState(false);
-  const photo = view.photo;
   return (
     <>
       <ScrollView contentContainerStyle={{ paddingBottom: space[6] }}>
-        <View style={[styles.hero, { backgroundColor: theme.quiet }]}>
-          {!photoFailed ? (
-            <Image
-              source={{ uri: photo }}
-              style={StyleSheet.absoluteFill}
-              resizeMode="cover"
-              onError={() => setPhotoFailed(true)}
-              accessible={false}
-            />
-          ) : null}
-          <View style={styles.heroBar}>
-            <RoundButton icon={ChevronLeft} label="Back" onPress={details.back} />
-            <RoundButton
-              testID="details-save"
-              icon={Heart}
-              label={details.saved ? "Saved" : "Save"}
-              on={details.saved}
-              onPress={details.toggleSave}
-            />
-          </View>
-        </View>
+        <Hero photo={view.photo} onBack={details.back}>
+          <RoundButton
+            testID="details-save"
+            icon={Heart}
+            label={details.saved ? "Saved" : "Save"}
+            on={details.saved}
+            onPress={details.toggleSave}
+          />
+        </Hero>
         <View style={styles.info}>
           {view.labels.length > 0 ? (
             <View style={styles.labels}>
@@ -295,6 +324,7 @@ const styles = StyleSheet.create({
   strong: { fontWeight: "700" },
   shrink: { flexShrink: 1 },
   grow: { flex: 1 },
+  locked: { borderRadius: radius.card, padding: space[4], gap: space[3] },
   weather: { flexDirection: "row", gap: space[4], alignItems: "center", borderRadius: radius.card, padding: space[4] },
   weatherIcon: { width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
   temp: { fontFamily: headingFont, fontSize: fontSize.xxl, fontWeight: "600", lineHeight: fontSize.xxl },

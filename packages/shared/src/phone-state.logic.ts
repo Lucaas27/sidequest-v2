@@ -28,21 +28,25 @@ export function setFilters(state: PhoneState, filters: Filters): PhoneState {
 }
 
 // The UK calendar day as 'YYYY-MM-DD'. Days split at midnight UK time.
-function ukDate(now: Date | string): string {
+export function ukDate(now: Date | string): string {
   const { dayNumber } = inUk(typeof now === "string" ? new Date(now) : now);
   return new Date(dayNumber * 86_400_000).toISOString().slice(0, 10);
 }
 
 // Notes that a listing's details were opened. Each listing counts once a day; a new UK day starts the list again.
 export function recordOpened(state: PhoneState, id: string, now: Date | string): PhoneState {
-  const date = ukDate(now);
-  const ids = state.openedToday.date === date ? state.openedToday.ids : [];
-  return { ...state, openedToday: { date, ids: ids.includes(id) ? ids : [...ids, id] } };
+  const ids = openedTodayIds(state, now);
+  return { ...state, openedToday: { date: ukDate(now), ids: ids.includes(id) ? ids : [...ids, id] } };
+}
+
+// The listings whose details were opened today.
+export function openedTodayIds(state: PhoneState, now: Date | string): string[] {
+  return state.openedToday.date === ukDate(now) ? state.openedToday.ids : [];
 }
 
 // How many listing details were opened today, for freePicksLeft.
 export function openedTodayCount(state: PhoneState, now: Date | string): number {
-  return state.openedToday.date === ukDate(now) ? state.openedToday.ids.length : 0;
+  return openedTodayIds(state, now).length;
 }
 
 // The reminder choices on Profile: this many hours before a saved listing starts.
