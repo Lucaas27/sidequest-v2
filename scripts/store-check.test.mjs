@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { bookingFeeText } from "../packages/shared/src/format.logic.ts";
+import { dailyFreePicks } from "../packages/shared/src/free-limit.logic.ts";
 import { checkStore, readPngSize } from "./store-check.mjs";
 
 const starting = () =>
@@ -15,8 +17,55 @@ const withInfo = (patch) => {
   return config;
 };
 
-test("the template's own file passes", () => {
+test("the listing in the repository passes", () => {
   assert.deepEqual(checkStore(starting(), good), []);
+});
+test("the title and subtitle are the approved ones and fit Apple's 30 characters", () => {
+  const { title, subtitle } = starting().apple.info["en-GB"];
+  assert.equal(title, "Sidequest: What's On Near Me");
+  assert.equal(subtitle, "Events & activities");
+  assert.ok(title.length <= 30 && subtitle.length <= 30);
+});
+test("the description says who takes the booking and the fee, in the app's own words", () => {
+  const { description } = starting().apple.info["en-GB"];
+  const [opens, ...fee] = bookingFeeText("skiddle").split(/(?<=\.) /);
+  assert.ok(description.includes(opens.replace("Skiddle’s", "Skiddle’s or Viator’s")), opens);
+  assert.ok(description.includes(fee.join(" ")), fee.join(" "));
+});
+test("the description and the review notes give the real number of free picks a day", () => {
+  const { info, review } = starting().apple;
+  const friday = dailyFreePicks("2026-12-18T12:00:00Z");
+  const saturday = dailyFreePicks("2026-12-19T12:00:00Z");
+  const limit = `Without an account you can open ${friday} picks a day, or ${saturday} a day on Saturdays and Sundays.`;
+  assert.ok(info["en-GB"].description.includes(limit), limit);
+  assert.ok(review.notes.includes(limit), limit);
+});
+test("the listing never names another app store, which Apple refuses", () => {
+  assert.doesNotMatch(JSON.stringify(starting()), /google play|android/i);
+});
+test("no keyword repeats a word of the title or subtitle", () => {
+  const { title, subtitle, keywords } = starting().apple.info["en-GB"];
+  const words = (text) => text.toLowerCase().match(/[a-z']+/g) ?? [];
+  const used = new Set(words(`${title} ${subtitle}`));
+  assert.deepEqual(
+    keywords.flatMap(words).filter((word) => used.has(word)),
+    [],
+  );
+});
+test("starter text left in any field fails and is named", () => {
+  for (const patch of [
+    { subtitle: "A short line about the app" },
+    { description: "Describe what the app does and who it is for." },
+    { description: "Go off script. describe what the APP does" },
+    { keywords: ["app"] },
+  ]) {
+    const found = checkStore(withInfo(patch), good);
+    assert.equal(found.length, 1, JSON.stringify(patch));
+    assert.match(found[0], /starter/);
+  }
+  const config = starting();
+  config.apple.review.notes = "Describe how to reach the main features.";
+  assert.match(checkStore(config, good).join(), /starter text: Describe how to reach the main features/);
 });
 const ready = { APP_IPHONE_67: shots(3) };
 test("a 31-character title or subtitle passes with 0 screenshots and fails with 3", () => {
@@ -105,7 +154,7 @@ test("readPngSize reads width then height after the signature", () => {
   assert.throws(() => readPngSize(png));
   assert.throws(() => readPngSize(Buffer.alloc(10)));
 });
-test("running the script on the template's file exits 0", () => {
+test("running the script on the listing in the repository exits 0", () => {
   const result = spawnSync(process.execPath, [fileURLToPath(new URL("./store-check.mjs", import.meta.url))], {
     encoding: "utf8",
   });
