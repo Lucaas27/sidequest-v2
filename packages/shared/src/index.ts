@@ -16,6 +16,7 @@ export * from "./quiz.logic.ts";
 export * from "./sample.ts";
 export * from "./sample-listings.ts";
 export * from "./saved.logic.ts";
+export * from "./sign-in.ts";
 export * from "./sections.logic.ts";
 export * from "./skiddle.ts";
 export * from "./town-counts.ts";
