@@ -24,6 +24,7 @@ export * from "./saved.logic.ts";
 export * from "./sections.logic.ts";
 export * from "./sign-in.ts";
 export * from "./skiddle.ts";
+export * from "./store-links.ts";
 export * from "./town-counts.ts";
 export * from "./towns.ts";
 export * from "./uk-time.logic.ts";

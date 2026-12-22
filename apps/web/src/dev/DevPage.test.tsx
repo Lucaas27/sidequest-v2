@@ -36,6 +36,15 @@ test("jump-to-state shows the store buttons as links once the app is in the stor
   expect(screen.getByRole("link", { name: "Get it on Google Play" })).toBeTruthy();
 });
 
+test("jump-to-state shows a town page once the app is in the stores", () => {
+  render(<DevPage mode="staging" />);
+  fireEvent.click(screen.getByText("Town page: in stores"));
+  expect(screen.getByRole("heading", { level: 1, name: "What's on in Leeds this weekend" })).toBeTruthy();
+  expect(screen.getAllByRole("article").length).toBeGreaterThan(3);
+  expect(screen.getByRole("link", { name: "Download on the App Store" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Get it on Google Play" })).toBeTruthy();
+});
+
 test("jump-to-state shows the Leeds town page full, empty and with an error", () => {
   render(<DevPage mode="staging" />);
   fireEvent.click(screen.getByText("Town page: full"));
