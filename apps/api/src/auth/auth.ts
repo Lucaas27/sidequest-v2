@@ -79,14 +79,25 @@ function signInIsOff(): Auth {
   };
 }
 
+// The phone apps' own bundle ids, live and staging. A token Apple makes on the phone names one of them as its audience.
+export const appBundleIds = ["co.uk.sidequest", "co.uk.sidequest.staging"];
+
+// Every audience an Apple token may carry: the given bundle id, both app bundle ids and the client id (web sign-in).
+export function appleAudience(apple: { clientId: string; appBundleIdentifier?: string }): string[] {
+  const all = [apple.appBundleIdentifier, ...appBundleIds, apple.clientId];
+  return [...new Set(all.filter((id): id is string => Boolean(id)))];
+}
+
+// A provider is on once its client id is set. The secret is only needed for the web flow, not for a phone's idToken.
 function provider<T extends Credentials>(credentials: T | undefined) {
-  const { clientId, clientSecret } = credentials ?? {};
-  return clientId && clientSecret ? { ...credentials, clientId, clientSecret } : undefined;
+  const clientId = credentials?.clientId;
+  return clientId ? { ...credentials, clientId } : undefined;
 }
 
 export function createAuth(options: AuthOptions): Auth {
   if (!options.enabled) return signInIsOff();
-  const apple = provider(options.apple);
+  const appleOn = provider(options.apple);
+  const apple = appleOn && { ...appleOn, audience: appleAudience(appleOn) };
   const google = provider(options.google);
   // The code exists only while a review is pending, and the account holds only
   // sample data. Anything but six digits is ignored, so a bad value cannot open it.

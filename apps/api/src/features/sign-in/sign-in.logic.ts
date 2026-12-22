@@ -14,7 +14,8 @@ export function signInOptions(env: SignInEnv, hasMailer: boolean): SignInOptions
   return {
     enabled,
     email: enabled && hasMailer,
-    apple: enabled && Boolean(env.APPLE_CLIENT_ID && env.APPLE_CLIENT_SECRET),
-    google: enabled && Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    // A client id is enough: the phone's idToken is checked against it, the secret is only for the web flow.
+    apple: enabled && Boolean(env.APPLE_CLIENT_ID),
+    google: enabled && Boolean(env.GOOGLE_CLIENT_ID),
   };
 }
