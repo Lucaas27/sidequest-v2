@@ -432,6 +432,26 @@ test("both production wrangler configs name the sidequest-v2 production resource
   assert.ok(existsSync(new URL("../apps/web/wrangler.production.jsonc", import.meta.url)));
 });
 
+test("both web wrangler configs serve the same paths from the Worker, each bound to its own API", () => {
+  const read = (path) =>
+    parse(readFileSync(new URL(`../apps/${path}`, import.meta.url), "utf8").replace(/^\s*\/\/.*$/gm, ""));
+  const pairs = [
+    ["web/wrangler.jsonc", "api/wrangler.jsonc"],
+    ["web/wrangler.production.jsonc", "api/wrangler.production.jsonc"],
+  ];
+  const [staging, production] = pairs.map(([web, api]) => {
+    const config = read(web);
+    assert.deepEqual(config.services, [{ binding: "API", service: read(api).name }], web);
+    assert.equal(config.assets?.binding, "ASSETS", web);
+    return config;
+  });
+  assert.equal(staging.main, "src/worker.ts");
+  assert.equal(production.main, staging.main);
+  assert.ok(staging.assets.run_worker_first.length > 0);
+  assert.deepEqual(production.assets.run_worker_first, staging.assets.run_worker_first);
+  assert.equal(production.services[0].service, "sidequest-v2-api-production");
+});
+
 test("both api wrangler configs switch Workers Logs on", () => {
   for (const f of ["wrangler.jsonc", "wrangler.production.jsonc"]) {
     const api = readFileSync(new URL(`../apps/api/${f}`, import.meta.url), "utf8");
