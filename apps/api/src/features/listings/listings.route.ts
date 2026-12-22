@@ -20,7 +20,8 @@ export type ListingsRouteOptions = {
   key: string | undefined;
   affiliateTag: string;
   // Viator access key and address. Without a key (or without these options) Viator is 'off'.
-  viator?: { key: string | undefined; baseUrl: string };
+  // limitMs is how long Viator may take before it counts as failed; tests use a short one.
+  viator?: { key: string | undefined; baseUrl: string; limitMs?: number };
   fetch: typeof globalThis.fetch;
   cache: Cache;
   now: () => Date;
@@ -64,7 +65,13 @@ export function listingsRoute(options: ListingsRouteOptions) {
     const [skiddle, tours] = await Promise.all([
       fromSource("Skiddle", options.key, (k) => fetchSkiddle(query, { ...options, key: k, now })),
       fromSource("Viator", viator?.key, (k) =>
-        fetchViator(query, { key: k, baseUrl: viator?.baseUrl ?? "", fetch: options.fetch, now }),
+        fetchViator(query, {
+          key: k,
+          baseUrl: viator?.baseUrl ?? "",
+          fetch: options.fetch,
+          now,
+          limitMs: viator?.limitMs,
+        }),
       ),
     ]);
     // After the providers: a weather failure only leaves listings without a forecast.
