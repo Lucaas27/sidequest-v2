@@ -1,8 +1,8 @@
 import { themeFor } from "@app/ui";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Pressable, StyleSheet, Text } from "react-native";
-import { mapCamera } from "../../test/maplibre.fake";
-import { mapStyle } from "./map-style.logic";
+import { mapCamera, mapStreets } from "../../test/maplibre.fake";
+import { mapStyle, streetLayerIds } from "./map-style.logic";
 import { StreetMap } from "./street-map";
 import type { StreetMapProps } from "./street-map.types";
 
@@ -18,6 +18,8 @@ const props = (over: Partial<StreetMapProps> = {}): StreetMapProps => ({
   markers: [],
   covered: false,
   onSettle: () => {},
+  onStreets: () => {},
+  onCannotDraw: () => {},
   ...over,
 });
 
@@ -145,4 +147,70 @@ test("while covered, it stays the same map but takes no taps and is hidden from 
   });
   await rerender(<StreetMap {...props()} />);
   expect(map()).toBe(before);
+});
+
+describe("noticing that streets have arrived", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+  const wait = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
+
+  test("asks the map once a second for anything drawn from map data, says so once, and stops asking", async () => {
+    mapStreets.arrived = false;
+    const onStreets = jest.fn();
+    const { rerender } = await render(<StreetMap {...props({ onStreets })} />);
+    await wait(3000);
+    expect(mapStreets.asked).toEqual(Array(3).fill({ layers: streetLayerIds(mapStyle(themeFor("light"))) }));
+    expect(onStreets).not.toHaveBeenCalled();
+
+    mapStreets.arrived = true;
+    await wait(1000);
+    expect(onStreets).toHaveBeenCalledTimes(1);
+    // Neither time nor a new theme starts the questions again.
+    await rerender(<StreetMap {...props({ onStreets, theme: themeFor("dark") })} />);
+    await wait(5000);
+    expect(mapStreets.asked).toHaveLength(4);
+    expect(onStreets).toHaveBeenCalledTimes(1);
+  });
+
+  test("never asks while a question is unanswered", async () => {
+    let answer: (found: unknown[]) => void = () => {};
+    mapStreets.answer = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    await render(<StreetMap {...props()} />);
+    await wait(5000);
+    expect(mapStreets.asked).toHaveLength(1);
+    await act(async () => answer([]));
+    await wait(1000);
+    expect(mapStreets.asked).toHaveLength(2);
+  });
+
+  test("a question that fails means nothing yet", async () => {
+    mapStreets.answer = () => Promise.reject(new Error("the map is not ready"));
+    const onStreets = jest.fn();
+    await render(<StreetMap {...props({ onStreets })} />);
+    await wait(2000);
+    expect(mapStreets.asked).toHaveLength(2);
+    expect(onStreets).not.toHaveBeenCalled();
+    mapStreets.answer = null;
+    await wait(1000);
+    expect(onStreets).toHaveBeenCalledTimes(1);
+  });
+
+  test("a map that is gone asks nothing more, and its late answer is ignored", async () => {
+    let answer: (found: unknown[]) => void = () => {};
+    mapStreets.answer = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
+    const onStreets = jest.fn();
+    const { unmount } = await render(<StreetMap {...props({ onStreets })} />);
+    await wait(1000);
+    await unmount();
+    await act(async () => answer([{}]));
+    await wait(5000);
+    expect(mapStreets.asked).toHaveLength(1);
+    expect(onStreets).not.toHaveBeenCalled();
+  });
 });

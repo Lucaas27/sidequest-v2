@@ -19,4 +19,8 @@ export type StreetMapProps = {
   covered: boolean;
   /** Called each time the map comes to rest. */
   onSettle: (camera: MapCamera, byPerson: boolean) => void;
+  /** Map data has arrived. Called once per mounted map. */
+  onStreets: () => void;
+  /** This browser cannot draw the map. Never called on phones. */
+  onCannotDraw: () => void;
 };

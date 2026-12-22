@@ -22,9 +22,9 @@ import {
   viewFromCamera,
   zoomFor,
 } from "@app/shared";
-import { useRouter } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Linking } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AccessibilityInfo, AppState, Linking, Platform } from "react-native";
 import { setScreenPreview, useScreenPreview } from "../../dev/screen-preview";
 import { useListings } from "../../store/listings";
 import { usePhoneState } from "../../store/phone-state";
@@ -34,7 +34,11 @@ import {
   type MapCredit,
   type MapDirection,
   mapCard,
+  mapWaitMs,
+  nextStreets,
   nextZoom,
+  type StreetsEvent,
+  type StreetsState,
   sameCamera,
   searchKm,
   stepText,
@@ -61,6 +65,8 @@ export type MapScreenView = {
   status: MapStatus;
   // The streets can't load, so a message covers the map. Never with status "error", which has its own message.
   noMap: boolean;
+  // Goes up with each new try at loading the streets.
+  attempt: number;
   area: string;
   day: { chip: DayChip; label: string };
   pills: FilterSummary;
@@ -88,6 +94,9 @@ export type MapActions = {
   layout: (part: Partial<MapLayout>) => void;
   // The map came to rest, moved by a person or by the app.
   settle: (camera: MapCamera, byPerson: boolean) => void;
+  // What the street map reports: its first map data, or that this browser cannot draw it.
+  streetsArrived: () => void;
+  cannotDraw: () => void;
   // For screen readers: move half a screen, or zoom by 1. Each says what happened.
   move: (direction: MapDirection) => void;
   zoom: (direction: ZoomDirection) => void;
@@ -148,6 +157,34 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
   const moved = placed.personMoves !== searchedMoves;
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  const [streets, setStreets] = useState<{ state: StreetsState; attempt: number }>({ state: "waiting", attempt: 1 });
+  const tellStreets = useCallback((event: StreetsEvent) => {
+    setStreets((old) => {
+      const next = nextStreets(old.state, event);
+      return next === old.state ? old : { ...old, state: next };
+    });
+  }, []);
+
+  // The clock for the streets. It runs only while this tab is open and the app is in front, from zero each time.
+  const waiting = streets.state === "waiting";
+  useFocusEffect(
+    useCallback(() => {
+      if (!waiting) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stop = () => clearTimeout(timer);
+      const start = () => {
+        stop();
+        timer = setTimeout(() => tellStreets("timeUp"), mapWaitMs);
+      };
+      if (AppState.currentState !== "background" && AppState.currentState !== "inactive") start();
+      const sub = AppState.addEventListener("change", (s) => (s === "active" ? start() : stop()));
+      return () => {
+        stop();
+        sub.remove();
+      };
+    }, [waiting, tellStreets]),
+  );
+
   // Back to the whole town, with nothing searched or chosen.
   const startOnTown = (animate: boolean) => {
     askNumber.current += 1;
@@ -197,7 +234,15 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
           ? "empty"
           : "ready";
 
-  const noMap = preview?.kind === "listings" && preview.noMap === true && status !== "error";
+  const streetsFailed = streets.state === "failed";
+  const noMap = status !== "error" && (preview ? preview.kind === "listings" && preview.noMap === true : streetsFailed);
+
+  // iPhones do not read the message by themselves, as Android phones and browsers do.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said once, when the streets fail, if the message shows.
+  useEffect(() => {
+    if (streetsFailed && noMap && Platform.OS === "ios")
+      AccessibilityInfo.announceForAccessibility("The map can’t load");
+  }, [streetsFailed]);
 
   const pins: MapPin[] =
     status === "ready" && !noMap
@@ -221,6 +266,7 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
   const screenView: MapScreenView = {
     status,
     noMap,
+    attempt: streets.attempt,
     area: areaOf(searched?.view ?? view),
     day: { chip: filters.day, label: today?.label ?? filters.day },
     pills: filterSummary(filters),
@@ -255,6 +301,8 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
       setPlaced((old) =>
         sameCamera(old.camera, camera) ? old : { ...old, camera, personMoves: old.personMoves + (byPerson ? 1 : 0) },
       ),
+    streetsArrived: () => tellStreets("arrived"),
+    cannotDraw: () => tellStreets("cannotDraw"),
     move: (direction) => {
       const half = { x: view.width / 2, y: view.height / 2 };
       const by = { north: [0, half.y], south: [0, -half.y], east: [-half.x, 0], west: [half.x, 0] }[direction];
@@ -306,10 +354,15 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
         console.warn("Could not open the map credit.", error);
       });
     },
-    // Trying again leaves a developer preview and asks the server again.
+    // Trying again leaves a developer preview and asks again only for what failed. A new street map opens at the last
+    // target, so that is first set to where the person is looking.
     retry: () => {
       setScreenPreview(null);
-      refresh();
+      if (listingsStatus === "error") refresh();
+      if (streetsFailed) {
+        setStreets((old) => ({ state: nextStreets(old.state, "tryAgain"), attempt: old.attempt + 1 }));
+        setPlaced((old) => ({ ...old, ...sendTo(old, old.camera, false) }));
+      }
     },
   };
   return { view: screenView, actions };
