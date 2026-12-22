@@ -231,7 +231,10 @@ jobs:
           APP_VERSION: ${{ inputs.version }}
           # Inlined into the bundle by an update; the phone reports its errors to this address.
           EXPO_PUBLIC_API_URL: ${{ steps.api.outputs.url }}
+          # Public, and the same id the live API checks Google's tokens against. Without it the app has no Google button.
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_PRODUCTION_CLIENT_ID }}
         run: |
+          [ -n "$EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID" ] || unset EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID
           cd apps/mobile
           npx eas-cli update --branch production --message "v$VERSION" --non-interactive
       - name: Build the phone app and upload it
@@ -246,7 +249,14 @@ jobs:
           APP_STORE_CONNECT_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
           # Apple refuses a new build on a version it has already approved, so each build carries its release's version.
           APP_VERSION: ${{ inputs.version }}
+          # Without the address a fresh install would show sample listings until its first update.
+          EXPO_PUBLIC_API_URL: ${{ steps.api.outputs.url }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_PRODUCTION_CLIENT_ID }}
         run: |
+          # EAS Build bundles the app on its own servers, with the profile's env and not this shell's, so the version,
+          # the address and the Google id go into the profile of this throwaway checkout. Nothing is committed. It stops
+          # here when the address is missing.
+          node scripts/build-env.mjs production
           cd apps/mobile
           ASC_FILE="$RUNNER_TEMP/asc-key.p8"
           trap 'rm -f "$ASC_FILE"' EXIT
@@ -258,11 +268,6 @@ jobs:
           # A new native feature can need a permission from Apple that the signing profile lacks, and the build cannot add it
           # without a terminal. When nothing changed the profile still works, so a failure here does not stop the build.
           (cd ../.. && node scripts/ios-signing.mjs production) || echo "::warning::Apple's permissions could not be checked; the build uses the signing profile it has."
-          # EAS Build reads app.config.ts on its own servers, with the profile's env and not this shell's, so the version
-          # goes into the profile of this throwaway checkout. Nothing is committed.
-          [[ "$APP_VERSION" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]] || { echo "version does not look like 1.2.3."; exit 1; }
-          jq --arg v "$APP_VERSION" '.build.production.env.APP_VERSION = $v' eas.json > "$RUNNER_TEMP/eas.json"
-          cp "$RUNNER_TEMP/eas.json" eas.json
           npx eas-cli build --platform ios --profile production --non-interactive --auto-submit
       - name: Note a cancellation
         if: cancelled()

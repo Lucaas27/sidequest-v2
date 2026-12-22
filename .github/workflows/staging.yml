@@ -57,7 +57,7 @@ jobs:
           API=$(node scripts/names.mjs worker "sidequest-v2" api-staging)
           npx wrangler deploy --config "$CONFIG" 2>&1 | tee "$RUNNER_TEMP/api.log"
           URL=$(node scripts/release-facts.mjs worker-url "$API" < "$RUNNER_TEMP/api.log")
-          # Only the phone's error reports need this address, so a missing one must not stop staging.
+          # Only the phone needs this address, so a missing one must not stop staging.
           [ -n "$URL" ] || echo "::warning::The staging API address was not printed; the phone will not report errors."
           echo "url=$URL" >> "$GITHUB_OUTPUT"
       - name: Build and deploy the web app
@@ -130,7 +130,8 @@ jobs:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
           KIND: ${{ steps.decide.outputs.kind }}
-          # Inlined into the bundle by an update; the phone reports its errors to this address.
+          # Inlined into the bundle by an update, and written into eas.json for a build. The phone gets its listings from
+          # this address and reports its errors to it.
           EXPO_PUBLIC_API_URL: ${{ steps.api.outputs.url }}
           # Public, and the same id the staging API checks Google's tokens against. Without it the app has no Google button.
           EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -140,6 +141,9 @@ jobs:
           if [ "$KIND" = update ]; then
             npx eas-cli update --branch staging --message="$SUBJECT" --non-interactive
           else
+            # EAS Build bundles the app on its own servers and does not see this step's env, so the address and the
+            # Google id go into the profile of this throwaway checkout. Without an address it only warns.
+            (cd ../.. && node scripts/build-env.mjs staging)
             ASC_FILE="$RUNNER_TEMP/asc-key.p8"
             trap 'rm -f "$ASC_FILE"' EXIT
             printf %s "$APP_STORE_CONNECT_KEY" | base64 -d > "$ASC_FILE"
