@@ -1,17 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
   areaName,
+  cameraForView,
   defaultMapSize,
   inView,
+  type MapFrame,
   type MapView,
   mapPxPerKm,
+  maxMapZoom,
+  minMapZoom,
   panView,
   pinBoxHeight,
   pinBoxWidth,
   pinText,
   project,
+  pxPerKmAt,
   spreadPins,
   viewAround,
+  viewFromCamera,
+  zoomFor,
 } from "./map.logic.ts";
 import { sampleListings, sampleTowns } from "./sample-listings.ts";
 
@@ -198,5 +205,170 @@ describe("spreadPins", () => {
   it("sizes a pin by its text, at least a 44 point touch target", () => {
     expect(pinBoxWidth("£8")).toBe(44);
     expect(pinBoxWidth("From £12")).toBeGreaterThan(pinBoxWidth("£14"));
+  });
+});
+
+// A phone's map with a short top bar and a tall bottom card: 390 by 480 points are left uncovered.
+const frame: MapFrame = { width: 390, height: 800, top: 100, bottom: 220 };
+
+describe("pxPerKmAt and zoomFor", () => {
+  it("puts the usual scale at Leeds at about zoom 13.2", () => {
+    expect(zoomFor(mapPxPerKm, leeds.lat)).toBeCloseTo(13.2, 1);
+    expect(pxPerKmAt(13.2, leeds.lat)).toBeCloseTo(203.6, 1);
+  });
+
+  it("fits the whole equator in 512 points at zoom 0", () => {
+    expect(pxPerKmAt(0, 0) * 40075.017).toBeCloseTo(512);
+  });
+
+  it("doubles the scale with each zoom, and shows more points per km further north", () => {
+    expect(pxPerKmAt(14, leeds.lat) / pxPerKmAt(13, leeds.lat)).toBeCloseTo(2);
+    expect(pxPerKmAt(13, 60) / pxPerKmAt(13, 0)).toBeCloseTo(2);
+  });
+
+  it("turns a scale back into the same zoom", () => {
+    for (const lat of [-33.9, 0, 50.4, 57.1]) {
+      for (const zoom of [8, 13.2, 18]) expect(zoomFor(pxPerKmAt(zoom, lat), lat)).toBeCloseTo(zoom, 8);
+    }
+  });
+});
+
+describe("viewFromCamera and cameraForView", () => {
+  it("gives the size of the uncovered part and the scale at its centre", () => {
+    const seen = viewFromCamera({ center: leeds, zoom: 13.2 }, frame);
+    expect(seen).toMatchObject({ width: 390, height: 480 });
+    expect(seen.pxPerKm).toBe(pxPerKmAt(13.2, seen.center.lat));
+  });
+
+  it("looks at the camera's own centre when the bars are even", () => {
+    const seen = viewFromCamera({ center: leeds, zoom: 13.2 }, { ...frame, top: 150, bottom: 150 });
+    expect(seen.center.lat).toBeCloseTo(leeds.lat, 9);
+    expect(seen.center.lng).toBe(leeds.lng);
+  });
+
+  it("puts the camera's centre half the difference between the bars away, straight up or down", () => {
+    // The middle of the whole map is 400 points down; the uncovered part starts under the top bar.
+    for (const bars of [frame, { ...frame, top: 220, bottom: 100 }]) {
+      for (const zoom of [10, 13.2, 17]) {
+        const camera = { center: { lat: leeds.lat, lng: leeds.lng }, zoom };
+        const point = project(camera.center.lat, camera.center.lng, viewFromCamera(camera, bars));
+        expect(point.x).toBeCloseTo(195);
+        expect(Math.abs(point.y + bars.top - 400)).toBeLessThan(0.5);
+      }
+    }
+  });
+
+  it("sees further north than the camera when the bottom card is the taller one", () => {
+    expect(viewFromCamera({ center: leeds, zoom: 13.2 }, frame).center.lat).toBeGreaterThan(leeds.lat);
+    expect(cameraForView(leeds, 13.2, frame).center.lat).toBeLessThan(leeds.lat);
+  });
+
+  it("comes back to the same centre and zoom, with uneven bars and at any zoom", () => {
+    for (const bars of [frame, { ...frame, top: 300, bottom: 20 }]) {
+      for (const zoom of [8, 10.5, 13.2, maxMapZoom]) {
+        const camera = cameraForView(leeds, zoom, bars);
+        const seen = viewFromCamera(camera, bars);
+        expect(camera.zoom).toBe(zoom);
+        expect(seen.center.lat).toBeCloseTo(leeds.lat, 9);
+        expect(seen.center.lng).toBeCloseTo(leeds.lng, 9);
+
+        const back = cameraForView(viewFromCamera({ center: leeds, zoom }, bars).center, zoom, bars);
+        expect(back.center.lat).toBeCloseTo(leeds.lat, 9);
+        expect(back.center.lng).toBeCloseTo(leeds.lng, 9);
+      }
+    }
+  });
+
+  it("keeps the height at 1 or more when the bars cover the whole map", () => {
+    const covered = { width: 390, height: 300, top: 100, bottom: 220 };
+    expect(viewFromCamera({ center: leeds, zoom: 13.2 }, covered).height).toBe(1);
+  });
+});
+
+describe("how far the map zooms", () => {
+  const halfDiagonalKm = (v: MapView) => Math.hypot(v.width, v.height) / 2 / v.pxPerKm;
+  const sizes = [
+    { width: 320, height: 300 },
+    { width: 390, height: 480 },
+    { width: 1024, height: 1100 },
+  ];
+  const at = (lat: number, size: { width: number; height: number }, zoom: number): MapView => ({
+    center: { lat, lng: leeds.lng },
+    ...size,
+    pxPerKm: pxPerKmAt(zoom, lat),
+  });
+
+  it("zooms out until the corners are 50 km from the middle, and never further", () => {
+    for (const lat of [50.4, leeds.lat, 57.1]) {
+      for (const size of sizes) {
+        const lowest = minMapZoom(at(lat, size, 13.2));
+        expect(halfDiagonalKm(at(lat, size, lowest))).toBeCloseTo(50, 6);
+        expect(halfDiagonalKm(at(lat, size, lowest + 0.01))).toBeLessThan(50);
+        expect(halfDiagonalKm(at(lat, size, lowest - 0.01))).toBeGreaterThan(50);
+      }
+    }
+  });
+
+  it("does not depend on how far in the map is now", () => {
+    const size = { width: 390, height: 480 };
+    expect(minMapZoom(at(leeds.lat, size, 17))).toBe(minMapZoom(at(leeds.lat, size, 9)));
+  });
+
+  it("zooms in to 18, and the usual zoom is between the two ends", () => {
+    expect(maxMapZoom).toBe(18);
+    const usual = zoomFor(mapPxPerKm, leeds.lat);
+    expect(minMapZoom(viewAround(leeds))).toBeLessThan(usual);
+    expect(usual).toBeLessThan(maxMapZoom);
+  });
+});
+
+describe("what is in view at each zoom", () => {
+  // Places at a known distance from the middle. 1 km is 1/111.2 of a degree of latitude.
+  const away = (id: string, northKm: number, eastKm: number) => ({
+    id,
+    lat: leeds.lat + northKm / 111.2,
+    lng: leeds.lng + eastKm / (111.2 * Math.cos((leeds.lat * Math.PI) / 180)),
+  });
+  const places = [
+    away("50 m east", 0, 0.05),
+    away("500 m north", 0.5, 0),
+    away("1.1 km north", 1.1, 0),
+    away("1.1 km east", 0, 1.1),
+    away("10 km north", 10, 0),
+    away("10 km east", 0, 10),
+    away("30 km north", 30, 0),
+  ];
+  const seenAt = (center: { lat: number; lng: number }, zoom: number) =>
+    viewFromCamera(cameraForView(center, zoom, frame), frame);
+  const idsAt = (zoom: number) => inView(places, seenAt(leeds, zoom)).map((p) => p.id);
+
+  it("counts places many km away when zoomed out", () => {
+    expect(idsAt(10)).toEqual(["50 m east", "500 m north", "1.1 km north", "1.1 km east", "10 km north"]);
+  });
+
+  it("counts places about 1 km away at the usual zoom", () => {
+    expect(idsAt(13.2)).toEqual(["50 m east", "500 m north", "1.1 km north"]);
+  });
+
+  it("counts only the nearest street when zoomed in", () => {
+    expect(idsAt(17)).toEqual(["50 m east"]);
+  });
+
+  it("leaves out a place that is on the map but under the bottom card", () => {
+    // 300 points below the middle of the uncovered part, which ends 240 points below it.
+    const hidden = away("hidden", -300 / pxPerKmAt(13.2, leeds.lat), 0);
+    expect(inView([hidden], seenAt(leeds, 13.2))).toEqual([]);
+  });
+
+  it("names the area in the middle at every zoom", () => {
+    const listings = sampleListings();
+    const kirkstall = listings.find((l) => l.area === "Kirkstall");
+    if (!kirkstall) throw new Error("no sample listing in Kirkstall");
+    const nowhere = { lat: leeds.lat + 1, lng: leeds.lng };
+    for (const zoom of [10, 13.2, 17]) {
+      expect(areaName(seenAt(leeds, zoom), leeds, listings)).toBe("Leeds city centre");
+      expect(areaName(seenAt(kirkstall, zoom), leeds, listings)).toBe("Kirkstall");
+      expect(areaName(seenAt(nowhere, zoom), leeds, listings)).toBe("Leeds");
+    }
   });
 });

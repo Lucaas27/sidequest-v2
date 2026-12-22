@@ -27,6 +27,62 @@ export function project(lat: number, lng: number, view: MapView): ScreenPoint {
   return { x: view.width / 2 + eastKm * view.pxPerKm, y: view.height / 2 - northKm * view.pxPerKm };
 }
 
+// The middle of the whole map, including the part under the bars, and how far it is zoomed in. The map libraries use this.
+export type MapCamera = { center: LatLng; zoom: number };
+// The whole map's size in points, and how much of its top and bottom the bars cover.
+export type MapFrame = { width: number; height: number; top: number; bottom: number };
+
+// The street map draws the whole world 512 points wide at zoom 0, and twice as wide with each zoom.
+const worldPx = (zoom: number) => 512 * 2 ** zoom;
+const equatorKm = 40075.017;
+const toRadians = (deg: number) => (deg * Math.PI) / 180;
+
+// The scale at a zoom. It depends on the latitude, because the street map stretches places away from the equator.
+export function pxPerKmAt(zoom: number, lat: number): number {
+  return worldPx(zoom) / (equatorKm * Math.cos(toRadians(lat)));
+}
+
+// The zoom that gives a scale: the other way round from pxPerKmAt.
+export function zoomFor(pxPerKm: number, lat: number): number {
+  return Math.log2((pxPerKm * equatorKm * Math.cos(toRadians(lat))) / 512);
+}
+
+// The point a number of screen points straight below another. It uses the street map's own (Mercator) stretching, so
+// going down and back up ends on the same spot at any zoom.
+function pointBelow(from: LatLng, px: number, zoom: number): LatLng {
+  const y = Math.asinh(Math.tan(toRadians(from.lat))) - (px * 2 * Math.PI) / worldPx(zoom);
+  return { lat: (Math.atan(Math.sinh(y)) * 180) / Math.PI, lng: from.lng };
+}
+
+// How far the middle of the uncovered part is below the middle of the whole map, in points.
+const uncoveredOffset = (frame: MapFrame) => (frame.top - frame.bottom) / 2;
+
+// What a person can see for a camera: the part of the map the bars leave uncovered.
+export function viewFromCamera(camera: MapCamera, frame: MapFrame): MapView {
+  const center = pointBelow(camera.center, uncoveredOffset(frame), camera.zoom);
+  return {
+    center,
+    width: frame.width,
+    height: Math.max(1, frame.height - frame.top - frame.bottom),
+    pxPerKm: pxPerKmAt(camera.zoom, center.lat),
+  };
+}
+
+// The camera that puts a point in the middle of the uncovered part.
+export function cameraForView(center: LatLng, zoom: number, frame: MapFrame): MapCamera {
+  return { center: pointBelow(center, -uncoveredOffset(frame), zoom), zoom };
+}
+
+// The server looks at most this far from the middle (ListingsQuery), so the map never shows more than that.
+const maxHalfDiagonalKm = 50;
+// As far in as the map goes: single buildings.
+export const maxMapZoom = 18;
+
+// As far out as the map may go: the corners of the uncovered part are then 50 km from its middle.
+export function minMapZoom(view: MapView): number {
+  return zoomFor(Math.hypot(view.width, view.height) / 2 / maxHalfDiagonalKm, view.center.lat);
+}
+
 // The view the map opens on: centred on the town, at the usual scale.
 export function viewAround(town: LatLng, size: { width: number; height: number } = defaultMapSize): MapView {
   return { center: { lat: town.lat, lng: town.lng }, width: size.width, height: size.height, pxPerKm: mapPxPerKm };
