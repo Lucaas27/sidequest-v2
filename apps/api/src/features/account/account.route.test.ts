@@ -25,13 +25,14 @@ async function signedIn(email: string) {
     .getSetCookie()
     .map((c) => c.split(";")[0])
     .join("; ");
-  const ask = (method: string, body?: unknown) =>
-    app.request(`${base}/account/state`, {
+  const call = (method: string, path: string, body?: unknown) =>
+    app.request(`${base}${path}`, {
       method,
       headers: { cookie, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
     });
-  return { app, ask };
+  const ask = (method: string, body?: unknown) => call(method, "/account/state", body);
+  return { app, ask, call, cookie };
 }
 
 const [a, b] = sampleListings();
@@ -115,5 +116,74 @@ describe("/account/state", () => {
       'SELECT COUNT(*) AS n FROM "account_state" WHERE "userId" NOT IN (SELECT "id" FROM "user")',
     ).first<{ n: number }>();
     expect(left?.n).toBe(0);
+  });
+});
+
+describe("DELETE /account", () => {
+  const userId = async (email: string) =>
+    (await env.DB.prepare('SELECT "id" FROM "user" WHERE "email" = ?').bind(email).first<{ id: string }>())?.id;
+  const count = async (table: string, email: string) =>
+    (
+      await env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM "${table}" WHERE "userId" IN (SELECT "id" FROM "user" WHERE "email" = ?)`,
+      )
+        .bind(email)
+        .first<{ n: number }>()
+    )?.n;
+
+  it("refuses without signing in", async () => {
+    const app = createApp(on, { mailer: createFakeMailer() });
+    const res = await app.request(`${base}/account`, { method: "DELETE" });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "sign_in_needed" });
+  });
+
+  it("removes the person, signs them out and drops their kept copy", async () => {
+    const email = "deleter@example.com";
+    const { ask, call, app, cookie } = await signedIn(email);
+    expect((await ask("PUT", copy)).status).toBe(200);
+    const id = (await userId(email)) ?? "";
+    expect(id).toBeTruthy();
+
+    const res = await call("DELETE", "/account");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({ deleted: true });
+
+    expect(await ask("GET")).toHaveProperty("status", 401);
+    const session = await app.request(`${base}/api/auth/get-session`, { headers: { cookie } });
+    expect(await session.json()).toBeNull();
+    for (const table of ["user", "session", "account", "account_state"]) {
+      const column = table === "user" ? "id" : "userId";
+      const left = await env.DB.prepare(`SELECT COUNT(*) AS n FROM "${table}" WHERE "${column}" = ?`)
+        .bind(id)
+        .first<{ n: number }>();
+      expect([table, left?.n]).toEqual([table, 0]);
+    }
+    // A second delete with the old cookie is refused: the session is gone.
+    expect((await call("DELETE", "/account")).status).toBe(401);
+  });
+
+  it("lets the same email sign up again as a new, empty account", async () => {
+    const email = "comeback@example.com";
+    const first = await signedIn(email);
+    await first.ask("PUT", copy);
+    const oldId = await userId(email);
+    expect((await first.call("DELETE", "/account")).status).toBe(200);
+
+    const again = await signedIn(email);
+    expect((await again.ask("GET")).status).toBe(404);
+    const newId = await userId(email);
+    expect(newId).toBeTruthy();
+    expect(newId).not.toBe(oldId);
+    expect(await count("account_state", email)).toBe(0);
+  });
+
+  it("leaves other people alone", async () => {
+    const stay = await signedIn("stayer@example.com");
+    await stay.ask("PUT", copy);
+    const go = await signedIn("goer@example.com");
+    expect((await go.call("DELETE", "/account")).status).toBe(200);
+    expect(await (await stay.ask("GET")).json()).toEqual(copy);
   });
 });
