@@ -392,6 +392,11 @@ describe("signing in with Apple or Google", () => {
     expect([...sessions.values()]).toEqual(["sam@example.com"]);
     await press("Done");
     expect(screen.getByRole("header", { name: "Profile" })).toBeTruthy();
+    expect(await screen.findByText("Signed in as sam@example.com")).toBeTruthy();
+    expect(screen.queryByTestId("sheet")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete my account" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign in or join free" })).toBeNull();
   });
 
   test.each(ways)("cancelling %s leaves the sheet as it was", async (_way, name) => {
