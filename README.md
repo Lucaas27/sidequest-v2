@@ -144,6 +144,8 @@ out again: a new code request makes a random one that is mailed to nobody. A new
 
 The file never holds the privacy and support addresses, contact details or demo sign-in: the launch workflow adds them to a temporary copy at push time. `npm run check` runs `scripts/store-check.mjs`, which fails when the keywords over 100, the description over 4000, the iPhone screenshots are not 0 or 3 to 10 PNG files of exactly 1290x2796, one of those added fields is present, any of the template's starter text is left, or any value contains an `@` other than `app-review@example.com`. The title and subtitle must be 30 characters or fewer once screenshots are listed.
 
+`apps/mobile/store/google-play/` holds what Google Play asks for, to copy into Play Console by hand: `listing.json` (title, short and full descriptions, category and picture paths, relative to `apps/mobile`), `icon.png`, the banner `feature-graphic.png`, six pictures in `screenshots/`, and `content-rating.md` with the content rating, target age and ads answers. `make-screenshots.mjs` makes both stores' pictures and `make-icons.mjs` makes the icon and the banner. `npm run check` runs `scripts/play-check.mjs`, which fails when a text is over Google's limit, a picture has the wrong size or kind, there are not 4 to 8 screenshots, or the listing contains an `@` or names Apple.
+
 ## First phone build
 
 The phone app needs an Expo project. The factory creates it with its Expo token when the product is approved and

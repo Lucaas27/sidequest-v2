@@ -1,0 +1,38 @@
+{
+  "language": "en-GB",
+  "title": "Sidequest: What's On Near Me",
+  "shortDescription": "Find events, tours and things to do near you, tonight or this weekend",
+  "fullDescription": "Go off script.\n\nSidequest shows you something good to do near you, tonight or this weekend, without a long search. Pick your town, how much time you have, your budget and your mood, and get a short list of events and experiences with photos, times, prices and distances.\n\nFind something that fits\n• Choose today, tomorrow, this weekend, a day of the week, or things that happen every week.\n• Filter by time, budget, mood and distance.\n• Look for labels such as Free, Family, Accessible / relaxed and Adults only.\n• Not sure? Tap Help me choose and answer three quick questions.\n\nSee it on a map\nSee the same picks on a map, then move it and search the area you’re looking at.\n\nSave it for later\nTap the heart to save a sidequest. Your phone can remind you before it starts.\n\nBook with the provider\nEvents come from Skiddle, and tours and experiences come from Viator. You book and pay on their sites, not in Sidequest. Booking opens Skiddle’s or Viator’s site. Sidequest may earn a small fee if you book. Your price stays the same.\n\nFree to use\nWithout an account you can open 3 picks a day, or 6 a day on Saturdays and Sundays. A free account lets you see every pick, keeps your saved list on all your devices, and can send you a weekly email of picks for your town every Thursday. The email is off until you turn it on.\n\nSidequest covers towns and cities across the UK and is made for adults. Some events are for ages 18 and over or serve alcohol, so check the age guidance before you book.",
+  "category": "Events",
+  "icon": "store/google-play/icon.png",
+  "featureGraphic": {
+    "file": "store/google-play/feature-graphic.png",
+    "altText": "The Sidequest name and logo on blue, with the words Go off script."
+  },
+  "screenshots": [
+    {
+      "file": "store/google-play/screenshots/1-explore.png",
+      "altText": "Explore: tonight’s events in Leeds, with day and filter buttons and photo cards."
+    },
+    {
+      "file": "store/google-play/screenshots/2-quiz.png",
+      "altText": "The quiz: question 1 of 3, which helps you choose something to do."
+    },
+    {
+      "file": "store/google-play/screenshots/3-map.png",
+      "altText": "The Map tab: prices of nearby events in Leeds, with a lantern walk picked."
+    },
+    {
+      "file": "store/google-play/screenshots/4-details.png",
+      "altText": "Details of a lantern walk in Leeds, with its photo, time and price."
+    },
+    {
+      "file": "store/google-play/screenshots/5-saved.png",
+      "altText": "The Saved tab: a list of events kept for later."
+    },
+    {
+      "file": "store/google-play/screenshots/6-dark.png",
+      "altText": "Details of a late jazz night, shown in dark mode."
+    }
+  ]
+}
