@@ -48,6 +48,8 @@ const config: ExpoConfig = {
     "expo-router",
     // Saved reminders are local notifications the phone schedules itself; nothing is pushed from our server.
     "expo-notifications",
+    // Keeps the sign-in session in the phone's keychain.
+    "expo-secure-store",
     [
       "expo-location",
       {

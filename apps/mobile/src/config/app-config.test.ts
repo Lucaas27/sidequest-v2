@@ -43,3 +43,8 @@ test("carries the notifications module, so saved reminders can come on the phone
   const { plugins } = configWith(undefined) as { plugins?: unknown[] };
   expect(plugins).toContain("expo-notifications");
 });
+
+test("carries the secure store module, so a sign-in is kept safely on the phone", () => {
+  const { plugins } = configWith(undefined) as { plugins?: unknown[] };
+  expect(plugins).toContain("expo-secure-store");
+});

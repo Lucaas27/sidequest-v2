@@ -1,0 +1,132 @@
+import { KeptAccount, type SignInOptions } from "@app/shared";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import * as auth from "../auth/auth";
+import { type AccountStatus, accountStatus, keptAccountKey, settleAccount } from "./account.logic";
+
+export type { AuthError } from "../auth/auth";
+
+export type Account = {
+  status: AccountStatus;
+  // The signed-in address, else null.
+  email: string | null;
+  // Which ways to sign in the server offers, or null before it has answered (or with no server address).
+  options: SignInOptions | null;
+  // False until the server has answered, or the phone has given up and used what it kept.
+  checked: boolean;
+  // Each gives null when it worked, or why it did not.
+  sendLink: (email: string) => Promise<auth.AuthError | null>;
+  signInWithCode: (email: string, code: string) => Promise<auth.AuthError | null>;
+  signOut: () => Promise<auth.AuthError | null>;
+};
+
+const AccountContext = createContext<Account | null>(null);
+
+async function readKept(): Promise<KeptAccount | null> {
+  try {
+    const raw = await AsyncStorage.getItem(keptAccountKey);
+    if (!raw) return null;
+    const kept = KeptAccount.safeParse(JSON.parse(raw));
+    return kept.success ? kept.data : null;
+  } catch (error: unknown) {
+    console.warn("Could not read the kept account.", error);
+    return null;
+  }
+}
+
+function keep(account: KeptAccount | null) {
+  if (!account) return;
+  AsyncStorage.setItem(keptAccountKey, JSON.stringify(account)).catch((error: unknown) => {
+    console.warn("Could not keep the account on the phone.", error);
+  });
+}
+
+// The one place screens learn whether someone is signed in. Without a server address (EXPO_PUBLIC_API_URL)
+// accounts are off and nothing is asked over the network.
+export function AccountProvider({ children }: { children: ReactNode }) {
+  const [account, setAccount] = useState<KeptAccount | null>(null);
+  // Read here, not once at load, so tests can set it. Metro writes the value in when it bundles.
+  const hasServer = Boolean(process.env.EXPO_PUBLIC_API_URL);
+  const [checked, setChecked] = useState(!hasServer);
+  const current = useRef<KeptAccount | null>(null);
+  // Set once the person signs in or out here; it wins over an answer to the check at start that comes later.
+  const chosen = useRef<{ email: string | null } | null>(null);
+
+  const settle = useCallback((next: KeptAccount | null) => {
+    current.current = next;
+    setAccount(next);
+    keep(next);
+  }, []);
+
+  useEffect(() => {
+    if (!hasServer) return;
+    let cancelled = false;
+    (async () => {
+      const kept = await readKept();
+      if (cancelled) return;
+      // What was kept shows straight away, so a slow server does not make a signed-in person look signed out.
+      if (kept && !chosen.current) {
+        current.current = kept;
+        setAccount(kept);
+      }
+      const options = await auth.signInOptions();
+      const known = options.ok ? options.value : null;
+      const email = known?.enabled ? await auth.session() : null;
+      if (cancelled) return;
+      const answer = chosen.current ? chosen.current.email : email?.ok ? email.value : undefined;
+      settle(settleAccount(kept, known, answer === undefined ? { known: false } : { known: true, value: answer }));
+      setChecked(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [hasServer, settle]);
+
+  const sendLink = useCallback(async (email: string) => {
+    const sent = await auth.sendLink(email);
+    return sent.ok ? null : sent.error;
+  }, []);
+
+  const signInWithCode = useCallback(
+    async (email: string, code: string) => {
+      const signedIn = await auth.signInWithCode(email, code);
+      if (!signedIn.ok) return signedIn.error;
+      chosen.current = { email: signedIn.value.email };
+      const options = current.current?.options;
+      if (options) settle({ options, email: signedIn.value.email });
+      return null;
+    },
+    [settle],
+  );
+
+  const signOut = useCallback(async () => {
+    const out = await auth.signOut();
+    // The phone forgets its session either way, so it is signed out even if the server did not hear.
+    chosen.current = { email: null };
+    const options = current.current?.options;
+    if (options) settle({ options, email: null });
+    return out.ok ? null : out.error;
+  }, [settle]);
+
+  const value = useMemo<Account>(() => {
+    const options = account?.options ?? null;
+    const email = account?.email ?? null;
+    const status = accountStatus(options, email);
+    return {
+      status,
+      email: status === "signed-in" ? email : null,
+      options,
+      checked,
+      sendLink,
+      signInWithCode,
+      signOut,
+    };
+  }, [account, checked, sendLink, signInWithCode, signOut]);
+  return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
+}
+
+export function useAccount(): Account {
+  const account = useContext(AccountContext);
+  if (!account) throw new Error("useAccount must be used inside AccountProvider");
+  return account;
+}

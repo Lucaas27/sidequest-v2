@@ -7,6 +7,8 @@ import { PHONE_STATE_KEY } from "../../store/phone-state";
 const appDir = "./app";
 
 let fetchSpy: jest.SpyInstance;
+// The calls for listings only; the app also asks the server whether sign-in is on.
+const listingCalls = () => fetchSpy.mock.calls.filter(([url]) => String(url).includes("/listings?"));
 
 beforeEach(async () => {
   jest.restoreAllMocks();
@@ -343,7 +345,7 @@ describe("with a server address", () => {
     await renderRouter(appDir, { initialUrl: "/" });
     expect(await screen.findByText("Finding sidequests near London…")).toBeTruthy();
     expect(screen.getByLabelText("Change town, now London")).toBeTruthy();
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(listingCalls()).toHaveLength(1);
   });
 
   test("with no network and nothing kept, says so, and Try again asks the server again", async () => {
@@ -359,6 +361,6 @@ describe("with a server address", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("header", { name: "What’s on tonight" })).toBeTruthy();
     expect(screen.queryByRole("header", { name: "We couldn’t load what’s on" })).toBeNull();
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(listingCalls()).toHaveLength(2);
   });
 });
