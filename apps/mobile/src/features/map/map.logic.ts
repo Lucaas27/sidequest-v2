@@ -4,8 +4,11 @@ import {
   type LatLng,
   type Listing,
   labelText,
+  type MapCamera,
   type MapView,
   priceText,
+  project,
+  pxPerKmAt,
   whenText,
 } from "@app/shared";
 import type { Badge } from "@app/ui/native";
@@ -22,6 +25,14 @@ export function countText(count: number): string {
 export function searchKm(view: MapView): number {
   const halfDiagonalKm = Math.hypot(view.width, view.height) / 2 / view.pxPerKm;
   return Math.min(50, Math.max(1, Math.ceil(halfDiagonalKm * 10) / 10));
+}
+
+// Whether two camera places look the same on screen: the middles under one point apart and the zoom all but equal. The
+// map rounds a little when it comes to rest, so its answer to the app's own move is never exactly what was asked.
+export function sameCamera(a: MapCamera, b: MapCamera): boolean {
+  const seen: MapView = { center: a.center, width: 0, height: 0, pxPerKm: pxPerKmAt(a.zoom, a.center.lat) };
+  const apart = project(b.center.lat, b.center.lng, seen);
+  return Math.hypot(apart.x, apart.y) < 1 && Math.abs(a.zoom - b.zoom) < 0.01;
 }
 
 export type MapCard = {
@@ -55,25 +66,3 @@ export const mapCredits = {
 } as const;
 
 export type MapCredit = (typeof mapCredits)[keyof typeof mapCredits];
-
-// The drawn town base (design/map.html) is 400 by 800 units. It is scaled to the map's width and repeated
-// so it always covers the map, and it moves with the town's centre so it follows a drag like the pins do.
-export const baseDrawing = { width: 400, height: 800 };
-
-export function baseTiles(
-  anchor: { x: number; y: number },
-  size: { width: number; height: number },
-): { scale: number; origins: { x: number; y: number }[] } {
-  const scale = size.width / baseDrawing.width;
-  const w = baseDrawing.width * scale;
-  const h = baseDrawing.height * scale;
-  if (!(w > 0 && h > 0)) return { scale, origins: [] };
-  const mod = (n: number, m: number) => ((n % m) + m) % m;
-  const startX = mod(anchor.x - size.width / 2, w) - w;
-  const startY = mod(anchor.y - size.height / 2, h) - h;
-  const origins: { x: number; y: number }[] = [];
-  for (let y = startY; y < size.height; y += h) {
-    for (let x = startX; x < size.width; x += w) origins.push({ x, y });
-  }
-  return { scale, origins };
-}

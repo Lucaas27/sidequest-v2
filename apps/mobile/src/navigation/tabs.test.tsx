@@ -42,7 +42,7 @@ test("the active tab is soft pink in dark mode", async () => {
 
 test("/map shows the map of the chosen town", async () => {
   await renderRouter(appDir, { initialUrl: "/map" });
-  expect(await screen.findByLabelText("Map of Leeds city centre")).toBeTruthy();
+  expect((await screen.findByTestId("map")).props.accessibilityLabel).toBe("Map of Leeds city centre");
 });
 
 test.each([

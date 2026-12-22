@@ -1,5 +1,5 @@
-import { sampleListings, sampleNow } from "@app/shared";
-import { baseTiles, countText, mapCard, searchKm } from "./map.logic";
+import { maxMapZoom, pxPerKmAt, sampleListings, sampleNow } from "@app/shared";
+import { countText, mapCard, sameCamera, searchKm } from "./map.logic";
 
 const leeds = { lat: 53.7997, lng: -1.5492 };
 const lantern = sampleListings().find((l) => l.id === "lds-ghosts-lantern-walk");
@@ -29,36 +29,6 @@ test("an undated listing says its date is to be confirmed", () => {
   expect(mapCard(undated, leeds, sampleNow).when).toBe("Date to be confirmed");
 });
 
-test("the drawn base is laid in tiles that always cover the map, moving with the town centre", () => {
-  const size = { width: 400, height: 700 };
-  const centred = baseTiles({ x: 200, y: 350 }, size);
-  expect(centred.scale).toBe(1);
-  expect(centred.origins).toContainEqual({ x: 0, y: 0 });
-  for (const anchor of [
-    { x: 200, y: 350 },
-    { x: 731, y: -2045 },
-    { x: -333, y: 999 },
-  ]) {
-    const { origins, scale } = baseTiles(anchor, size);
-    const w = 400 * scale;
-    const h = 800 * scale;
-    // Every corner of the map sits inside some tile.
-    for (const [cx, cy] of [
-      [0, 0],
-      [size.width, 0],
-      [0, size.height],
-      [size.width, size.height],
-    ]) {
-      expect(
-        origins.some((o) => o.x <= (cx ?? 0) && (cx ?? 0) <= o.x + w && o.y <= (cy ?? 0) && (cy ?? 0) <= o.y + h),
-      ).toBe(true);
-    }
-  }
-  // Dragging 30 points right moves the tiles 30 points right.
-  const moved = baseTiles({ x: 230, y: 350 }, size);
-  expect(moved.origins).toContainEqual({ x: 30, y: 0 });
-});
-
 test("an area search reaches the corners of the view: half its diagonal in km, rounded up to 0.1", () => {
   const view = { center: leeds, width: 390, height: 480, pxPerKm: 200 };
   // The diagonal is about 618 points, so half of it is about 1.55 km.
@@ -66,4 +36,17 @@ test("an area search reaches the corners of the view: half its diagonal in km, r
   // The server takes 1 to 50 km.
   expect(searchKm({ ...view, width: 100, height: 100 })).toBe(1);
   expect(searchKm({ ...view, pxPerKm: 1 })).toBe(50);
+});
+
+test("two camera places are the same when the map would look the same, at any zoom", () => {
+  for (const zoom of [8, 13.2, maxMapZoom]) {
+    const camera = { center: leeds, zoom };
+    // How many degrees north one point on screen is here.
+    const point = 1 / pxPerKmAt(zoom, leeds.lat) / 111.2;
+    const north = (points: number) => ({ center: { ...leeds, lat: leeds.lat + points * point }, zoom });
+    expect(sameCamera(camera, north(0.4))).toBe(true);
+    expect(sameCamera(camera, north(3))).toBe(false);
+    expect(sameCamera(camera, { ...camera, zoom: zoom + 0.001 })).toBe(true);
+    expect(sameCamera(camera, { ...camera, zoom: zoom - 0.05 })).toBe(false);
+  }
 });
