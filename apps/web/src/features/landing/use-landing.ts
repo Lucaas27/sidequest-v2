@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { StoreLinks } from "../../site/site.logic";
 import { allTownLinks, countedTiles, landingCards, townTiles } from "./landing.logic";
 import { landingCss } from "./landing.styles";
-import { useStoreLink } from "./use-store-link";
+import { useStoreLinks } from "./use-store-link";
 import { useTownCounts } from "./use-town-counts";
 
 const sample = sampleListings();
@@ -14,6 +14,7 @@ const sample = sampleListings();
 export function useLanding({
   listings = sample,
   countsUrl,
+  linksUrl,
   bundleId,
   links,
   country,
@@ -21,12 +22,13 @@ export function useLanding({
 }: {
   listings?: Listing[] | null;
   countsUrl?: string;
+  linksUrl?: string;
   bundleId: string;
   links: StoreLinks;
   country: string;
   fetcher?: typeof fetch;
 }) {
-  const appStore = useStoreLink(bundleId, links.appStore, country, fetcher);
+  const storeLinks = useStoreLinks({ bundleId, setByHand: links, country, url: linksUrl, fetcher });
   const counts = useTownCounts(countsUrl, fetcher);
   const page = useMemo(() => {
     const towns = ukTowns();
@@ -37,5 +39,5 @@ export function useLanding({
       css: landingCss(),
     };
   }, [listings, countsUrl, counts]);
-  return { ...page, links: { appStore, googlePlay: links.googlePlay } };
+  return { ...page, links: storeLinks };
 }

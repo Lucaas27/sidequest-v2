@@ -1,3 +1,4 @@
+import type { StoreLinksReply } from "@app/shared";
 import { colors, darkColors } from "@app/ui";
 import { render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
@@ -276,4 +277,68 @@ test("still links every tile to its town, without numbers, when the counts canno
     );
     unmount();
   }
+});
+
+// Answers the site's own store links address with `links` and Apple's lookup with `apple`.
+function linksFetcher(links: () => Response | Promise<Response>, apple: unknown = { resultCount: 0, results: [] }) {
+  return vi.fn(async (input: RequestInfo | URL) =>
+    String(input) === "/whats-on/store-links.json" ? links() : Response.json(apple),
+  );
+}
+const withLinksUrl = (fetcher: typeof fetch, links: StoreLinksReply = none) => (
+  <LandingScreen
+    name="Sidequest"
+    bundleId="com.example.sample"
+    links={links}
+    linksUrl="/whats-on/store-links.json"
+    fetcher={fetcher}
+  />
+);
+
+test("shows the store links the site found, for both stores, without asking Apple", async () => {
+  const fetcher = linksFetcher(() => Response.json({ appStore: url, googlePlay: playUrl }));
+  render(withLinksUrl(fetcher));
+  expect((await screen.findByRole("link", { name: "Download on the App Store" })).getAttribute("href")).toBe(url);
+  expect(screen.getByRole("link", { name: "Get it on Google Play" }).getAttribute("href")).toBe(playUrl);
+  expect(fetcher.mock.calls.map(([input]) => String(input))).toEqual(["/whats-on/store-links.json"]);
+});
+
+test("says coming soon when the site found the app in neither store, without asking Apple", async () => {
+  const fetcher = linksFetcher(() => Response.json(none));
+  render(withLinksUrl(fetcher));
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(screen.getByRole("button", { name: "Coming soon on the App Store" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Coming soon on Google Play" })).toBeTruthy();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test("asks Apple itself when the site's store links cannot be read", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const failures: (() => Response | Promise<Response>)[] = [
+    () => Promise.reject(new Error("offline")),
+    () => new Response("boom", { status: 503 }),
+    () => new Response("<!doctype html>"),
+    () => Response.json({ appStore: "javascript:alert(1)", googlePlay: null }),
+  ];
+  for (const failure of failures) {
+    const fetcher = linksFetcher(failure, { resultCount: 1, results: [{ trackViewUrl: url }] });
+    const { unmount } = render(withLinksUrl(fetcher));
+    expect((await screen.findByRole("link", { name: "Download on the App Store" })).getAttribute("href")).toBe(url);
+    expect(screen.getByRole("button", { name: "Coming soon on Google Play" })).toBeTruthy();
+    unmount();
+  }
+  warn.mockRestore();
+});
+
+test("a link set by hand wins over the one the site found, and with both set nothing is asked", async () => {
+  const byHand = "https://apps.apple.com/gb/app/by-hand/id1";
+  const fetcher = linksFetcher(() => Response.json({ appStore: url, googlePlay: playUrl }));
+  const { unmount } = render(withLinksUrl(fetcher, { appStore: byHand, googlePlay: null }));
+  await screen.findByRole("link", { name: "Get it on Google Play" });
+  expect(screen.getByRole("link", { name: "Download on the App Store" }).getAttribute("href")).toBe(byHand);
+  unmount();
+  fetcher.mockClear();
+  render(withLinksUrl(fetcher, { appStore: byHand, googlePlay: playUrl }));
+  expect(fetcher).not.toHaveBeenCalled();
 });

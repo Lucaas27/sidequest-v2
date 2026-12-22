@@ -770,7 +770,7 @@ test("release.yml stops before the build when the address is missing or the vers
 test("staging.yml warns and still builds when the address is missing", () => {
   const { status, output, sent } = runBuildStep("staging", { EXPO_PUBLIC_API_URL: "" });
   assert.equal(status, 0, output);
-  assert.match(output, /::warning::/);
+  assert.match(output, /::warning::The staging API address is missing/);
   assert.deepEqual(sent, { APP_VARIANT: "staging" });
 });
 
@@ -1326,4 +1326,18 @@ test("every phone build that is sent to Apple gets a new build number", () => {
   const eas = JSON.parse(readFileSync(new URL("../apps/mobile/eas.json", import.meta.url), "utf8"));
   assert.equal(eas.cli.appVersionSource, "remote");
   for (const profile of ["staging", "production"]) assert.equal(eas.build[profile].autoIncrement, true, profile);
+});
+
+test("a phone build first brings Apple's permissions and signing up to date, and builds even if that fails", () => {
+  for (const [file, profile] of [
+    ["staging.yml", "staging"],
+    ["release.yml", "production"],
+  ]) {
+    const text = readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), "utf8");
+    const sync = text.indexOf(`node scripts/ios-signing.mjs ${profile}) ||`);
+    const build = text.indexOf(`npx eas-cli build --platform ios --profile ${profile}`);
+    assert.ok(sync > 0, file);
+    assert.ok(build > sync, file);
+    assert.match(text.slice(sync, build), /::warning::/);
+  }
 });

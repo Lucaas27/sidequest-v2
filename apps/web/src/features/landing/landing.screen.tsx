@@ -14,10 +14,12 @@ export function LandingScreen({
   country = "gb",
   listings,
   countsUrl,
+  linksUrl,
   fetcher,
 }: {
   name: string;
   bundleId: string;
+  // Store links set by hand, which win; null for a store the page should find itself.
   links: StoreLinks;
   // The App Store country asked about, as Apple spells it: "gb" is the UK.
   country?: string;
@@ -26,9 +28,11 @@ export function LandingScreen({
   // Where the real weekend counts are read from (the live site's /town-counts.json); the tiles count the listings
   // above when left out.
   countsUrl?: string;
+  // Where the store links the site found are read from; when left out, the page asks Apple itself.
+  linksUrl?: string;
   fetcher?: typeof fetch;
 }) {
-  const page = useLanding({ listings, countsUrl, bundleId, links, country, fetcher });
+  const page = useLanding({ listings, countsUrl, linksUrl, bundleId, links, country, fetcher });
 
   return (
     <div className="site lp">
