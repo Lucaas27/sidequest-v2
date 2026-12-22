@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { createFakeMailer } from "../mailer/fake.ts";
-import { createAuth, reviewerEmail } from "./auth.ts";
+import { appleAudience, createAuth, reviewerEmail } from "./auth.ts";
 
 const base = "http://localhost:8787";
 
@@ -91,6 +91,69 @@ describe("auth switched on", () => {
       }),
     );
     expect(res.status).toBeGreaterThanOrEqual(400);
+  });
+
+  describe("Apple and Google from the phone", () => {
+    // A token that is not a JWT at all, so checking it never reaches Apple's or Google's keys.
+    const socialSignIn = (auth: ReturnType<typeof createAuth>, provider: string) =>
+      auth.handler(
+        new Request(`${base}/api/auth/sign-in/social`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: base },
+          body: JSON.stringify({ provider, idToken: { token: "not-a-real-token" } }),
+        }),
+      );
+    const answer = async (res: Response) => ({
+      status: res.status,
+      code: ((await res.json()) as { code?: string }).code,
+    });
+
+    it("refuses Apple and Google when none of their details are set", async () => {
+      const auth = createAuth(options(createFakeMailer()));
+      for (const provider of ["apple", "google"]) {
+        expect(await answer(await socialSignIn(auth, provider))).toEqual({ status: 404, code: "PROVIDER_NOT_FOUND" });
+      }
+    });
+
+    it("refuses a provider that has only a secret", async () => {
+      const auth = createAuth({
+        ...options(createFakeMailer()),
+        apple: { clientSecret: "apple-secret" },
+        google: { clientSecret: "google-secret" },
+      });
+      for (const provider of ["apple", "google"]) {
+        expect(await answer(await socialSignIn(auth, provider))).toEqual({ status: 404, code: "PROVIDER_NOT_FOUND" });
+      }
+    });
+
+    it("checks the phone's token once a client id is set, and refuses a bad one", async () => {
+      const auth = createAuth({
+        ...options(createFakeMailer()),
+        apple: { clientId: "co.uk.sidequest.signin", appBundleIdentifier: "co.uk.sidequest" },
+        google: { clientId: "google-id.apps.googleusercontent.com" },
+      });
+      for (const provider of ["apple", "google"]) {
+        expect(await answer(await socialSignIn(auth, provider))).toEqual({ status: 401, code: "INVALID_TOKEN" });
+      }
+    });
+
+    it("takes Apple tokens made for the live app, the staging app and the client id", () => {
+      expect(appleAudience({ clientId: "co.uk.sidequest.signin" })).toEqual([
+        "co.uk.sidequest",
+        "co.uk.sidequest.staging",
+        "co.uk.sidequest.signin",
+      ]);
+      expect(appleAudience({ clientId: "web-id", appBundleIdentifier: "co.uk.other" })).toEqual([
+        "co.uk.other",
+        "co.uk.sidequest",
+        "co.uk.sidequest.staging",
+        "web-id",
+      ]);
+      expect(appleAudience({ clientId: "co.uk.sidequest", appBundleIdentifier: "co.uk.sidequest" })).toEqual([
+        "co.uk.sidequest",
+        "co.uk.sidequest.staging",
+      ]);
+    });
   });
 
   describe("Apple's reviewer", () => {

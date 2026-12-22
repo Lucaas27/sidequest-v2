@@ -21,13 +21,34 @@ describe("signInOptions", () => {
     }
   });
 
-  it("offers email only with a mailer, and Apple or Google only with both their id and secret", () => {
+  it("offers email only with a mailer", () => {
     expect(signInOptions(everything, true)).toEqual({ enabled: true, email: true, apple: true, google: true });
-    expect(signInOptions({ AUTH_ENABLED: "true", APPLE_CLIENT_ID: "x", GOOGLE_CLIENT_SECRET: "y" }, false)).toEqual({
+    expect(signInOptions(everything, false).email).toBe(false);
+  });
+
+  it("says Apple and Google are off when none of their details are set", () => {
+    expect(signInOptions({ AUTH_ENABLED: "true" }, true)).toEqual({
       enabled: true,
-      email: false,
+      email: true,
       apple: false,
       google: false,
     });
+  });
+
+  it("says Apple or Google is on once its client id is set, even without a secret", () => {
+    expect(signInOptions({ AUTH_ENABLED: "true", APPLE_CLIENT_ID: "x" }, true)).toMatchObject({
+      apple: true,
+      google: false,
+    });
+    expect(signInOptions({ AUTH_ENABLED: "true", GOOGLE_CLIENT_ID: "y" }, true)).toMatchObject({
+      apple: false,
+      google: true,
+    });
+  });
+
+  it("does not count a secret without its client id", () => {
+    expect(
+      signInOptions({ AUTH_ENABLED: "true", APPLE_CLIENT_SECRET: "x", GOOGLE_CLIENT_SECRET: "y" }, true),
+    ).toMatchObject({ apple: false, google: false });
   });
 });
