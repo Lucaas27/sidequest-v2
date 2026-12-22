@@ -42,3 +42,15 @@ test("the front page tiles show the weekend counts the site serves at /town-coun
   expect(await screen.findByText("12 sidequests this weekend")).toBeTruthy();
   expect(fetch.mock.calls.map(([input]) => String(input))).toContain("/town-counts.json");
 });
+
+test("the front page shows the store links the site serves at /whats-on/store-links.json", async () => {
+  const googlePlay = "https://play.google.com/store/apps/details?id=com.example.sample";
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+    String(input) === "/whats-on/store-links.json"
+      ? Response.json({ appStore: null, googlePlay })
+      : Response.json({ counts: {} }),
+  );
+  render(<App path="/" mode="production" />);
+  const link = await screen.findByRole("link", { name: "Get it on Google Play" });
+  expect(link.getAttribute("href")).toBe(googlePlay);
+});

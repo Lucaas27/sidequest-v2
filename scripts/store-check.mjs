@@ -11,6 +11,13 @@ const SHOT_WIDTH = 1290;
 const SHOT_HEIGHT = 2796;
 const FORBIDDEN_REVIEW = ["firstName", "lastName", "phone", "email", "demoUsername", "demoPassword"];
 const FORBIDDEN_INFO = ["privacyPolicyUrl", "supportUrl"];
+// What the app template puts in the file until someone writes the real listing. Capitals do not matter.
+const STARTER_TEXT = [
+  "A short line about the app",
+  "Describe what the app does",
+  "Describe how to reach the main features",
+];
+const STARTER_KEYWORDS = "app";
 
 // Reads the size from the PNG header: 8 signature bytes, then width and height at bytes 16 to 23.
 export function readPngSize(bytes) {
@@ -82,7 +89,15 @@ export function checkStore(config, readImageSize = defaultReadImageSize, baseDir
   for (const key of FORBIDDEN_INFO) {
     if (key in info) problems.push(`info.${key} must not be committed; the workflow adds it.`);
   }
+  if (keywords.trim().toLowerCase() === STARTER_KEYWORDS) {
+    problems.push(`The keywords are still the starter ones: ${STARTER_KEYWORDS}`);
+  }
   for (const text of strings(config)) {
+    for (const starter of STARTER_TEXT) {
+      if (text.toLowerCase().includes(starter.toLowerCase())) {
+        problems.push(`The listing still has starter text: ${starter}`);
+      }
+    }
     if (text.split(REVIEWER_EMAIL).join("").includes("@")) {
       problems.push(`A value contains an "@" (only ${REVIEWER_EMAIL} is allowed): ${text.slice(0, 40)}`);
     }

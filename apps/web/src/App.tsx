@@ -29,6 +29,7 @@ export function App({
       links={storeLinks}
       country={storeCountry}
       countsUrl="/town-counts.json"
+      linksUrl="/whats-on/store-links.json"
     />
   );
 }

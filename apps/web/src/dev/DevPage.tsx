@@ -25,16 +25,19 @@ const noLinks = { appStore: null, googlePlay: null };
 const notLive: typeof fetch = async () => new Response(JSON.stringify({ resultCount: 0, results: [] }));
 
 // The town page for Leeds, where the fake listings are, at the sample "now" (Friday 18 December 2026).
-type TownDevState = TownPageState | "not found";
-const townStates: TownDevState[] = ["full", "empty", "error", "not found"];
+type TownDevState = TownPageState | "in stores" | "not found";
+const townStates: TownDevState[] = ["full", "empty", "error", "in stores", "not found"];
 const fakeForTown: Record<TownPageState, DevState> = { full: "many", empty: "empty", error: "empty" };
 
 function DevTownPage({ state }: { state: TownDevState }) {
   if (state === "not found") return <TownNotFound />;
   const town = townFromSlug("leeds", ukTowns());
   if (!town) return null;
-  const cards = townPageListings(listingsForState(fakeForTown[state]), town, sampleNow);
-  return <TownPage town={town} cards={cards} text={townPageText(town, sampleNow)} links={noLinks} state={state} />;
+  const inStores = state === "in stores";
+  const pageState = inStores ? "full" : state;
+  const cards = townPageListings(listingsForState(fakeForTown[pageState]), town, sampleNow);
+  const links = inStores ? liveLinks : noLinks;
+  return <TownPage town={town} cards={cards} text={townPageText(town, sampleNow)} links={links} state={pageState} />;
 }
 
 // A pick's page for the first fake listing, in Leeds.
