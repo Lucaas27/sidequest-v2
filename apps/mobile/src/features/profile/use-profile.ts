@@ -7,6 +7,7 @@ import {
   filterSummary,
   pickTown,
   reminderChoices,
+  remindersOffText,
   setFamilyFirst,
   setFilters,
   setReminderHours,
@@ -19,6 +20,7 @@ import { Linking } from "react-native";
 import { useListings } from "../../store/listings";
 import { useMyLocation } from "../../store/location";
 import { usePhoneState } from "../../store/phone-state";
+import { useReminders } from "../../store/reminders";
 import { aboutLinks, moodsText, reminderText, weeklyEmailText } from "./profile.logic";
 
 // The filter groups Profile changes (time and the day stay on Explore), plus the reminder hours.
@@ -45,6 +47,8 @@ export type ProfileView = {
   weeklyEmail: boolean;
   weeklyEmailNote: string;
   reminder: string;
+  // The note under Saved reminders when the phone refuses notifications, else null.
+  remindersOff: string | null;
   hasLinks: { privacy: boolean; help: boolean };
   townSheet: { open: boolean; towns: TownChoice[] };
   filterSheet: { open: boolean; title: string; groups: FilterGroup[] };
@@ -64,14 +68,17 @@ export type ProfileActions = {
   setWeeklyEmail: (on: boolean) => void;
   openReminders: () => void;
   chooseReminder: (value: string) => void;
+  openSettings: () => void;
   openMoney: () => void;
   openPrivacy: () => void;
   openHelp: () => void;
   closeSheet: () => void;
 };
 
-export function useProfile(): { view: ProfileView; actions: ProfileActions } {
+// remindersOffForced: the developer screen shows the refused-notifications note (?reminders=off).
+export function useProfile(remindersOffForced = false): { view: ProfileView; actions: ProfileActions } {
   const { state, update } = usePhoneState();
+  const reminders = useReminders();
   const { towns, town } = useListings();
   const location = useMyLocation();
   const [sheet, setSheet] = useState<OpenSheet>({ kind: "none" });
@@ -90,6 +97,7 @@ export function useProfile(): { view: ProfileView; actions: ProfileActions } {
     weeklyEmail: state.weeklyEmail,
     weeklyEmailNote: weeklyEmailText(),
     reminder: reminderText(state.reminderHours),
+    remindersOff: remindersOffForced || reminders.permission === "off" ? remindersOffText : null,
     hasLinks: { privacy: links.privacy !== null, help: links.help !== null },
     townSheet: { open: sheet.kind === "town", towns: townChoices(towns, location.point, town?.slug ?? "") },
     filterSheet: {
@@ -131,6 +139,7 @@ export function useProfile(): { view: ProfileView; actions: ProfileActions } {
     setWeeklyEmail: (on) => update((s) => setWeeklyEmail(s, on)),
     openReminders: () => setSheet({ kind: "reminder" }),
     chooseReminder: (value) => update((s) => setReminderHours(s, Number(value))),
+    openSettings: reminders.openSettings,
     openMoney: () => setSheet({ kind: "money" }),
     openPrivacy: () => {
       if (links.privacy) void Linking.openURL(links.privacy);

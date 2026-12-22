@@ -126,3 +126,6 @@ export function reminderPlan(
   }
   return plan.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
+
+// The note on Profile and Saved when the phone refuses notifications, so reminders cannot come.
+export const remindersOffText = "Reminders are off. Notifications for Sidequest are turned off on this phone.";

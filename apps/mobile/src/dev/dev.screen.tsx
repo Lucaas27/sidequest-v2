@@ -81,7 +81,7 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
 // The Map tab opens in the same states (design/map-*.html): fake listings, loading and error.
 const mapPreviews = explorePreviews;
 
-// Which update is running, then jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states. Below it, every shared phone piece.
+// Which update is running, then jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states, and Saved and Profile with reminders off. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   const theme = useTheme();
@@ -138,6 +138,13 @@ export function DevScreen() {
           <Text style={row}>Saved: {state}</Text>
         </Pressable>
       ))}
+      {/* The note shown when the phone refuses notifications, whatever this phone allows. */}
+      <Pressable onPress={() => router.push({ pathname: "/saved", params: { reminders: "off" } })}>
+        <Text style={row}>Saved: reminders off</Text>
+      </Pressable>
+      <Pressable onPress={() => router.push({ pathname: "/profile", params: { reminders: "off" } })}>
+        <Text style={row}>Profile: reminders off</Text>
+      </Pressable>
       <Pieces />
     </ScrollView>
   );

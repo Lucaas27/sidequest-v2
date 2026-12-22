@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { devEnabled } from "../../dev/dev-enabled";
+import { RemindersOffNote } from "../../ui/reminders-off-note";
 import type { SavedCard } from "./saved.logic";
 import { type Saved, type SavedDevState, useSaved } from "./use-saved";
 
@@ -13,10 +14,10 @@ const devStates: readonly string[] = ["full", "empty", "loading", "error"];
 
 // Saved, built to design/saved.html and its empty, loading and error versions. The words come from useSaved.
 export function SavedScreen() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; reminders?: string }>();
   const devState =
     params.state && devStates.includes(params.state) && devEnabled() ? (params.state as SavedDevState) : null;
-  const saved = useSaved(devState);
+  const saved = useSaved(devState, params.reminders === "off" && devEnabled());
   const theme = useTheme();
   const sub =
     saved.status === "loading"
@@ -34,6 +35,11 @@ export function SavedScreen() {
           <Body size="sm" tone="secondary">
             {sub}
           </Body>
+          {saved.remindersOff ? (
+            <View style={styles.offNote}>
+              <RemindersOffNote text={saved.remindersOff} onOpenSettings={saved.openSettings} />
+            </View>
+          ) : null}
         </View>
         <SavedBody saved={saved} />
       </ScrollView>
@@ -205,6 +211,7 @@ function Message({
 const styles = StyleSheet.create({
   page: { paddingHorizontal: space[4], paddingBottom: space[7] },
   head: { paddingTop: space[2], paddingBottom: space[4], gap: space[1] },
+  offNote: { marginTop: space[2] },
   bold: { fontWeight: "700" },
   soon: { borderRadius: radius.card, padding: space[4], gap: space[3] },
   soonText: { gap: space[1] },
