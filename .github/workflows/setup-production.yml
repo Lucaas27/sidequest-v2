@@ -129,6 +129,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          SKIDDLE_API_KEY: ${{ secrets.SKIDDLE_API_KEY }}
+          SKIDDLE_AFFILIATE_TAG: ${{ secrets.SKIDDLE_AFFILIATE_TAG }}
+          VIATOR_PRODUCTION_API_KEY: ${{ secrets.VIATOR_PRODUCTION_API_KEY }}
+          APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
+          GOOGLE_PRODUCTION_CLIENT_ID: ${{ secrets.GOOGLE_PRODUCTION_CLIENT_ID }}
         run: |
           API=$(node scripts/names.mjs worker "sidequest-v2" api-production)
           # Any failure here stops the run: an unreadable list must never look like "no secrets".
@@ -143,6 +149,38 @@ jobs:
             printf %s "$RESEND_API_KEY" | npx wrangler secret put RESEND_API_KEY --name "$API" > /dev/null
           else
             echo "RESEND_API_KEY is not set; email stays switched off."
+          fi
+          if [ -n "$MAIL_FROM" ]; then
+            printf %s "$MAIL_FROM" | npx wrangler secret put MAIL_FROM --name "$API" > /dev/null
+          else
+            echo "MAIL_FROM is not set; Resend's test sender reaches only the owner."
+          fi
+          if [ -n "$SKIDDLE_API_KEY" ]; then
+            printf %s "$SKIDDLE_API_KEY" | npx wrangler secret put SKIDDLE_API_KEY --name "$API" > /dev/null
+          else
+            echo "SKIDDLE_API_KEY is not set; Skiddle events stay off."
+          fi
+          if [ -n "$SKIDDLE_AFFILIATE_TAG" ]; then
+            printf %s "$SKIDDLE_AFFILIATE_TAG" | npx wrangler secret put SKIDDLE_AFFILIATE_TAG --name "$API" > /dev/null
+          else
+            echo "SKIDDLE_AFFILIATE_TAG is not set; Skiddle links carry no affiliate tag."
+          fi
+          # VIATOR_API_KEY in the repository is a test key, so the live key has its own name there.
+          if [ -n "$VIATOR_PRODUCTION_API_KEY" ]; then
+            printf %s "$VIATOR_PRODUCTION_API_KEY" | npx wrangler secret put VIATOR_API_KEY --name "$API" > /dev/null
+          else
+            echo "VIATOR_PRODUCTION_API_KEY is not set; Viator experiences stay off."
+          fi
+          if [ -n "$APPLE_CLIENT_ID" ]; then
+            printf %s "$APPLE_CLIENT_ID" | npx wrangler secret put APPLE_CLIENT_ID --name "$API" > /dev/null
+          else
+            echo "APPLE_CLIENT_ID is not set; Sign in with Apple stays off."
+          fi
+          # A Google iPhone client belongs to one bundle ID, so the live app has its own.
+          if [ -n "$GOOGLE_PRODUCTION_CLIENT_ID" ]; then
+            printf %s "$GOOGLE_PRODUCTION_CLIENT_ID" | npx wrangler secret put GOOGLE_CLIENT_ID --name "$API" > /dev/null
+          else
+            echo "GOOGLE_PRODUCTION_CLIENT_ID is not set; Sign in with Google stays off."
           fi
       - name: Build and deploy the web app, only on the run that created the database
         id: web

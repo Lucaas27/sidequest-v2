@@ -6,9 +6,12 @@
   "compatibility_flags": ["nodejs_compat"],
   // Workers Logs: the factory reads errors and mail quota from here.
   "observability": { "enabled": true },
+  // The weekly email, every 2 minutes on Thursday mornings. These hours are UTC and cover 8am to noon UK time in both
+  // summer and winter; the code checks the UK hours itself. Keep it the same as in wrangler.jsonc.
+  "triggers": { "crons": ["*/2 7-11 * * THU"] },
   "vars": {
-    // Sign-in is switched off until the owner turns it on.
-    "AUTH_ENABLED": "false"
+    // Sign-in is on for the live app. Viator's address is left out on purpose: without it the live service is used.
+    "AUTH_ENABLED": "true"
   },
   "d1_databases": [
     {

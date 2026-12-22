@@ -35,8 +35,9 @@ unless `APP_VARIANT` is `staging` or `development`, and `devEnabled()` is off by
 - `setup-production.yml`: started by the factory only when the owner taps Set up production (safe to run again). It
   takes the input `marker_sha`, a main-branch commit that gets the result marker, and refuses anything else. It makes
   the production database and bucket, deploys the API (and the web app) once with `wrangler.production.jsonc`, sets
-  `BETTER_AUTH_SECRET` once (never overwritten) and `RESEND_API_KEY` when present, then leaves a `setup` production
-  marker on `marker_sha`. Only the run that creates the database deploys; a second run never deploys (use Release) but still sets the secrets. If a first run stopped after creating the database and before deploying, run it again with `redeploy` ticked; the factory never sets it. Production runs on `workers.dev` addresses with sign-in off.
+  `BETTER_AUTH_SECRET` once (never overwritten), copies the live keys that are present (see "Keys for real listings" and
+  "Emails and the weekly picks") and says in its log which are missing, then leaves a `setup` production
+  marker on `marker_sha`. Only the run that creates the database deploys; a second run never deploys (use Release) but still sets the secrets. If a first run stopped after creating the database and before deploying, run it again with `redeploy` ticked; the factory never sets it. Production runs on `workers.dev` addresses with sign-in on.
 - `release.yml`: started by the factory only when the owner taps Release. Inputs `sha` (a full main-branch commit; it is
   checked out and also gets the marker) and `version` (like `1.2.3`), both checked first. It runs `npm run check`,
   builds the web app, records a restore point (the database bookmark and its time, and the running API and web Worker
@@ -88,6 +89,18 @@ Worker. Each one is optional: without it that source stays off and nothing fails
   (https://partnerresources.viator.com/) once your partner account is approved. Staging talks to Viator's sandbox, so
   use the sandbox key there.
 
+The live app gets its keys from the same place, when the owner taps Set up production again. It uses the same
+`SKIDDLE_API_KEY` and `SKIDDLE_AFFILIATE_TAG`. Two things have their own secret, so the test version keeps its own:
+
+- `VIATOR_PRODUCTION_API_KEY`: Viator's live key, from the same Partner Resource Center. It is stored on the live Worker
+  as `VIATOR_API_KEY`. The live app always talks to Viator's live service, which refuses the sandbox key.
+- `GOOGLE_PRODUCTION_CLIENT_ID`: the Google client for the live iPhone app. See "Sign in with Apple and Google on the
+  phone".
+
+The run's log, in the step "Set the Worker secrets", has one line for each key that is missing and what stays off
+without it. A second run changes only the keys. The live app's settings, such as sign-in and the Thursday schedule, go
+live with the next Release.
+
 ## Emails and the weekly picks
 
 Until a sender address is set, emails come from Resend's test address, and Resend delivers those only to the email
@@ -112,14 +125,18 @@ Two optional settings belong to the weekly send. They are plain values, not secr
 - `WEEKLY_EMAIL_DAILY_CAP`: the most weekly emails to send in one day. Without it the limit is 80, and `0` sends
   nothing. Keep it well below 100 on the free plan, so that sign-in codes can still go out.
 
-The live app does not send the weekly email. It still needs all of these. Changing a production settings or workflow
-file needs the owner's permission first.
+The live app sends the weekly email too. `apps/api/wrangler.production.jsonc` has the same Thursday schedule and has
+sign-in switched on, because people turn the email on from their account. To start it, the owner does this, in order:
 
-- the Thursday schedule in `apps/api/wrangler.production.jsonc`;
-- sign-in switched on (`AUTH_ENABLED` in the same file), because people turn the email on from their account;
-- the live provider keys, `SKIDDLE_API_KEY` and `VIATOR_API_KEY`, on the production Worker;
-- `MAIL_FROM` on the production Worker. `setup-production.yml` passes on `RESEND_API_KEY` but neither the sender address
-  nor the provider keys.
+1. Add the repository secrets `MAIL_FROM` and `RESEND_API_KEY`, as above, and the live keys in "Keys for real listings".
+2. Tap Set up production again. It copies them to the live Worker and its log says which are missing.
+3. Tap Release, which puts the schedule and sign-in live.
+
+The two optional settings go under `vars` in `apps/api/wrangler.production.jsonc` for the live app. Changing that file
+or a production workflow needs the owner's permission first.
+
+The live app and the test version use the same `RESEND_API_KEY`, so they share the 100 emails a day, and each counts its
+own 80 weekly emails. If many people get the email from both, lower `WEEKLY_EMAIL_DAILY_CAP` in one of them.
 
 ## Privacy and support pages, and the reviewer's sign-in
 
@@ -223,7 +240,7 @@ workspace's `typecheck` and `test`.
 
 Both API Worker configs set `"observability": {"enabled": true}`, so the factory can read errors from Workers Logs. The web Worker serves static assets only and has no script, so it is left alone. `POST /errors` takes phone error reports (JSON `message`, and optionally `stack`, `fatal`, `version`, `updateId`; at most 8 KB; 30 a minute per isolate, and every request counts toward that cap, valid or not) and logs one `phone-error` line. The route has no login, so anyone who knows the API address can add a bounded line of plain text (at most 200 characters, 5 lines a message, one Slack message per app per 15 minutes) to the owner's Slack; it is never markup. After each Resend send the mailer logs a `resend-quota` line from Resend's daily and monthly quota headers.
 
-On the test version the API also runs by itself every 2 minutes on Thursday mornings (`triggers` in `apps/api/wrangler.jsonc`) and sends the weekly email from 08:00 to 11:59 UK time. Each run that did something logs one `weekly-email` line with the town, what happened and how many people, never an address. It stops at 80 people a week unless `WEEKLY_EMAIL_DAILY_CAP` under `vars` says otherwise; `0` sends nothing. The production config has no schedule. To try it on your machine, run `npx wrangler dev` in `apps/api` and open `/cdn-cgi/handler/scheduled?time=<milliseconds>` with the time of a Thursday morning.
+The API also runs by itself every 2 minutes on Thursday mornings (`triggers` in `apps/api/wrangler.jsonc` for the test version and `apps/api/wrangler.production.jsonc` for the live app) and sends the weekly email from 08:00 to 11:59 UK time. Each run that did something logs one `weekly-email` line with the town, what happened and how many people, never an address. It stops at 80 people a week unless `WEEKLY_EMAIL_DAILY_CAP` under `vars` says otherwise; `0` sends nothing. To try it on your machine, run `npx wrangler dev` in `apps/api` and open `/cdn-cgi/handler/scheduled?time=<milliseconds>` with the time of a Thursday morning.
 
 ## Phone errors
 
@@ -234,7 +251,7 @@ The phone app reports its JavaScript errors (`apps/mobile/src/errors/report.ts`)
 The sign-in sheet shows each button only when the API's `/sign-in/options` says it is on and the phone can do it.
 
 - Apple: iPhones only. `ios.usesAppleSignIn` in `app.config.ts` asks for the capability, so it needs a new store build.
-- Google: iPhones only for now. Make an OAuth client of type iOS in Google Cloud. The app reads its id from `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and the API reads it from `GOOGLE_CLIENT_ID`; both must be the same id, because the API refuses a token made for another. `staging.yml` gives the `GOOGLE_CLIENT_ID` repository secret to the `eas update` step. `release.yml` does not yet, so the live app has no Google button. As with the API address, a store build has the id only after its next update.
+- Google: iPhones only for now. Make an OAuth client of type iOS in Google Cloud. The app reads its id from `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and the API reads it from `GOOGLE_CLIENT_ID`; both must be the same id, because the API refuses a token made for another. `staging.yml` gives the `GOOGLE_CLIENT_ID` repository secret to the `eas update` step. The live app needs a client of its own, because an iOS client belongs to one bundle ID: `setup-production.yml` puts the `GOOGLE_PRODUCTION_CLIENT_ID` repository secret on the live Worker as `GOOGLE_CLIENT_ID`. `release.yml` does not give that id to the phone app yet, so the live app has no Google button. As with the API address, a store build has the id only after its next update.
 
 ## Unproven
 
