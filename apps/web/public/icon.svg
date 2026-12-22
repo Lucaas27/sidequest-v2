@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Sidequest</title>
+  <rect width="32" height="32" rx="8" fill="#2347C9"/>
+  <circle cx="23" cy="9.5" r="4" fill="#FF8A3D"/>
+  <path d="M7 25c5 0 3-7 9-7s4-6 9-5" stroke="#FFFFFF" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  <circle cx="7" cy="25" r="2" fill="#FFFFFF"/>
+</svg>

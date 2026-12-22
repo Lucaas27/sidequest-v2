@@ -144,7 +144,7 @@ export function pickFromPath(pathname: string): { townSlug: string; id: string }
 // Where a built town page is kept: one copy per town per UK calendar day, so the first visit each day builds it
 // fresh. Bump the version when the page markup changes, so old copies are not served.
 export function townPageCacheKey(slug: string, now: Date): string {
-  return `https://town-pages/v3/${slug}/${ukDate(now)}`;
+  return `https://town-pages/v4/${slug}/${ukDate(now)}`;
 }
 
 // The UK date of `now`, as YYYY-MM-DD.
