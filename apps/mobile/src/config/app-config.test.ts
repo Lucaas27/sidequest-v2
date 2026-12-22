@@ -1,3 +1,12 @@
+import { brandColors } from "@app/ui";
+
+// The phone app is type checked without Node's own types, so the few parts used here are named by hand.
+declare const __dirname: string;
+const { readFileSync } = require("node:fs") as { readFileSync: (path: string) => Uint8Array };
+const { readPngSize } = require("../../../../scripts/store-check.mjs") as {
+  readPngSize: (bytes: Uint8Array) => { width: number; height: number };
+};
+
 // The version the phone app carries comes from the release; Apple refuses a new build on an approved version.
 function configWith(version: string | undefined) {
   const before = process.env.APP_VERSION;
@@ -41,7 +50,7 @@ test("asks for location only while the app is in use, and says why in plain word
 
 test("carries the notifications module, so saved reminders can come on the phone", () => {
   const { plugins } = configWith(undefined) as { plugins?: unknown[] };
-  expect(plugins).toContain("expo-notifications");
+  expect(plugins?.map((p) => (Array.isArray(p) ? p[0] : p))).toContain("expo-notifications");
 });
 
 test("carries the secure store module, so a sign-in is kept safely on the phone", () => {
@@ -53,4 +62,42 @@ test("can use Sign in with Apple", () => {
   const { plugins, ios } = configWith(undefined) as { plugins?: unknown[]; ios?: { usesAppleSignIn?: boolean } };
   expect(plugins).toContain("expo-apple-authentication");
   expect(ios?.usesAppleSignIn).toBe(true);
+});
+
+type IconSettings = {
+  icon?: string;
+  android?: { adaptiveIcon?: { foregroundImage?: string; monochromeImage?: string; backgroundColor?: string } };
+  plugins?: unknown[];
+};
+
+// The colour type sits at byte 25 of a PNG: 2 is plain colour with no see-through channel, 6 is colour with one.
+function png(path: string | undefined) {
+  if (!path) throw new Error("no picture is set");
+  const bytes = readFileSync(`${__dirname}/../../${path}`);
+  return { ...readPngSize(bytes), colourType: bytes[25] };
+}
+
+test("the iPhone icon is a 1024 square with no see-through channel, which Apple would refuse", () => {
+  const { icon } = configWith(undefined) as IconSettings;
+  expect(png(icon)).toEqual({ width: 1024, height: 1024, colourType: 2 });
+});
+
+test("the Android icon has a see-through mark on cobalt, and a one-colour mark for themed icons", () => {
+  const adaptive = (configWith(undefined) as IconSettings).android?.adaptiveIcon;
+  expect(adaptive?.backgroundColor).toBe(brandColors.cobalt);
+  expect(png(adaptive?.foregroundImage)).toEqual({ width: 1024, height: 1024, colourType: 6 });
+  expect(png(adaptive?.monochromeImage)).toEqual({ width: 1024, height: 1024, colourType: 6 });
+});
+
+test("Android reminders have their own see-through icon, tinted cobalt", () => {
+  const { plugins } = configWith(undefined) as IconSettings;
+  const entry = plugins?.find((p) => Array.isArray(p) && p[0] === "expo-notifications") as
+    | [string, { icon?: string; color?: string }]
+    | undefined;
+  expect(entry?.[1].color).toBe(brandColors.cobalt);
+  expect(png(entry?.[1].icon)).toEqual({ width: 96, height: 96, colourType: 6 });
+});
+
+test("the Google Play icon is a 512 square with a see-through channel, which Google asks for", () => {
+  expect(png("./store/google-play/icon.png")).toEqual({ width: 512, height: 512, colourType: 6 });
 });
