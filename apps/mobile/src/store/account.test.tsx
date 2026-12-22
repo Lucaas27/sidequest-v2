@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
+import { keychain } from "../test/secure-store.fake";
 import { allOn, offline, server } from "../test/sign-in-server.fake";
 import { AccountProvider, useAccount } from "./account";
 
@@ -241,6 +242,68 @@ describe("with a server address", () => {
     await waitFor(() => expect(result.current.checked).toBe(true));
     expect(result.current.status).toBe("signed-in");
     expect(result.current.email).toBe("sam@example.com");
+  });
+
+  test("deleting the account signs the phone out, now and the next time it opens", async () => {
+    const { asked, sessions } = server();
+    await signedInBefore();
+    const { result, unmount } = await show();
+    await waitFor(() => expect(result.current.checked).toBe(true));
+    let error: unknown = "unset";
+    await act(async () => {
+      error = await result.current.deleteAccount();
+    });
+    expect(error).toBeNull();
+    expect(asked.filter((a) => a.method === "DELETE").map((a) => a.path)).toEqual(["/account"]);
+    expect(sessions.size).toBe(0);
+    expect(result.current.status).toBe("signed-out");
+    expect(result.current.options).toEqual(allOn);
+    expect([...keychain.items.values()].join()).not.toContain("token-");
+    await unmount();
+
+    const again = await show();
+    await waitFor(() => expect(again.result.current.checked).toBe(true));
+    expect(again.result.current.status).toBe("signed-out");
+  });
+
+  test("a deleted account stays deleted when the sign-out after it gets no answer", async () => {
+    const { fetchSpy } = server();
+    await signedInBefore();
+    const { result } = await show();
+    await waitFor(() => expect(result.current.checked).toBe(true));
+    const answer = fetchSpy.getMockImplementation() as typeof fetch;
+    fetchSpy.mockImplementation((input, init) =>
+      String(input).endsWith("/sign-out")
+        ? Promise.reject(new TypeError("Network request failed"))
+        : answer(input, init),
+    );
+    let error: unknown = "unset";
+    await act(async () => {
+      error = await result.current.deleteAccount();
+    });
+    expect(error).toBeNull();
+    expect(result.current.status).toBe("signed-out");
+    expect([...keychain.items.values()].join()).not.toContain("token-");
+  });
+
+  test.each([
+    ["no network", "no_network", () => Promise.reject(new TypeError("Network request failed"))],
+    ["a server error", "failed", async () => new Response("", { status: 500 })],
+    ["too many tries", "too_many_tries", async () => new Response("", { status: 429 })],
+  ])("with %s, deleting the account gives an error and stays signed in", async (_name, expected, reply) => {
+    const { fetchSpy, sessions } = server();
+    await signedInBefore();
+    const { result } = await show();
+    await waitFor(() => expect(result.current.checked).toBe(true));
+    fetchSpy.mockImplementation(reply);
+    let error: unknown = null;
+    await act(async () => {
+      error = await result.current.deleteAccount();
+    });
+    expect(error).toBe(expected);
+    expect(result.current.status).toBe("signed-in");
+    expect(result.current.email).toBe("sam@example.com");
+    expect(sessions.size).toBe(1);
   });
 
   test("signing out with the network gone still forgets the session on the phone", async () => {

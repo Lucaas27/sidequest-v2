@@ -45,6 +45,12 @@ export function server(options: SignInOptions = allOn) {
       if (token) sessions.delete(token);
       return json({ success: true }, 200, { "set-cookie": `${sessionCookie}=; Max-Age=0; Path=/` });
     }
+    if (pathname === "/account" && request.method === "DELETE") {
+      if (!email) return json({ error: "sign_in_needed" }, 401);
+      // Every session of that person goes with the account. Like the real server, the reply clears no cookie.
+      for (const [kept, owner] of sessions) if (owner === email) sessions.delete(kept);
+      return json({ deleted: true });
+    }
     return json({ error: "not_found" }, 404);
   });
   return { fetchSpy, asked, sessions };

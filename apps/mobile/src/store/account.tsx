@@ -18,6 +18,8 @@ export type Account = {
   sendLink: (email: string) => Promise<auth.AuthError | null>;
   signInWithCode: (email: string, code: string) => Promise<auth.AuthError | null>;
   signOut: () => Promise<auth.AuthError | null>;
+  // Deletes the account for good, then signs the phone out. When it did not work the person stays signed in.
+  deleteAccount: () => Promise<auth.AuthError | null>;
 };
 
 // What the server must offer when an emailed code has just worked and it has not said more yet.
@@ -109,14 +111,26 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     [settle],
   );
 
-  const signOut = useCallback(async () => {
-    const out = await auth.signOut();
-    // The phone forgets its session either way, so it is signed out even if the server did not hear.
+  // Only who is signed in changes; what the phone has saved and chosen stays.
+  const forget = useCallback(() => {
     chosen.current = { email: null };
     const options = current.current?.options;
     if (options) settle({ options, email: null });
-    return out.ok ? null : out.error;
   }, [settle]);
+
+  const signOut = useCallback(async () => {
+    const out = await auth.signOut();
+    // The phone forgets its session either way, so it is signed out even if the server did not hear.
+    forget();
+    return out.ok ? null : out.error;
+  }, [forget]);
+
+  const deleteAccount = useCallback(async () => {
+    const deleted = await auth.deleteAccount();
+    if (!deleted.ok) return deleted.error;
+    forget();
+    return null;
+  }, [forget]);
 
   const value = useMemo<Account>(() => {
     const options = account?.options ?? null;
@@ -130,8 +144,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       sendLink,
       signInWithCode,
       signOut,
+      deleteAccount,
     };
-  }, [account, checked, sendLink, signInWithCode, signOut]);
+  }, [account, checked, sendLink, signInWithCode, signOut, deleteAccount]);
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }
 
