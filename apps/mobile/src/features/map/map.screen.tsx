@@ -1,8 +1,26 @@
 import { borderWidth, fontSize, radius, space } from "@app/ui";
-import { Body, Chip, Heading, Icon, LabelBadge, PrimaryButton, TextButton, useTheme } from "@app/ui/native";
-import { ChevronDown, LocateFixed, Repeat, RotateCw, Search, SlidersHorizontal } from "lucide-react-native";
+import {
+  Body,
+  Chip,
+  Heading,
+  Icon,
+  LabelBadge,
+  PrimaryButton,
+  SecondaryButton,
+  TextButton,
+  useTheme,
+} from "@app/ui/native";
+import {
+  ChevronDown,
+  createLucideIcon,
+  LocateFixed,
+  Repeat,
+  RotateCw,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react-native";
 import { type ReactNode, useState } from "react";
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { type MapCard, type MapCredit, mapCredits } from "./map.logic";
 import { StreetMap } from "./street-map";
@@ -19,6 +37,7 @@ export function MapScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: theme.mapLand }]}>
       <MapArea view={view} actions={actions} />
+      {view.noMap ? <NoMap top={view.covered.top} bottom={buttonsBottom} /> : null}
       <SafeAreaView
         edges={["top"]}
         style={styles.top}
@@ -85,19 +104,21 @@ export function MapScreen() {
           </View>
         </View>
       ) : null}
-      <Pressable
-        testID="map-locate"
-        onPress={actions.searchWider}
-        accessibilityRole="button"
-        accessibilityLabel="Back to the town centre"
-        style={[
-          styles.iconButton,
-          styles.locate,
-          { bottom: buttonsBottom + 2, backgroundColor: theme.card, borderColor: theme.line },
-        ]}
-      >
-        <Icon icon={LocateFixed} />
-      </Pressable>
+      {view.noMap ? null : (
+        <Pressable
+          testID="map-locate"
+          onPress={actions.searchWider}
+          accessibilityRole="button"
+          accessibilityLabel="Back to the town centre"
+          style={[
+            styles.iconButton,
+            styles.locate,
+            { bottom: buttonsBottom + 2, backgroundColor: theme.card, borderColor: theme.line },
+          ]}
+        >
+          <Icon icon={LocateFixed} />
+        </Pressable>
+      )}
       <View testID="map-credit-place" style={[styles.creditPlace, { bottom: creditBottom }]} pointerEvents="box-none">
         <Credit actions={actions} />
       </View>
@@ -131,8 +152,9 @@ function MapArea({ view, actions }: Props) {
       <View
         testID="map"
         style={StyleSheet.absoluteFill}
-        accessible={!web}
-        aria-hidden={web}
+        pointerEvents={view.noMap ? "none" : "auto"}
+        accessible={!web && !view.noMap}
+        aria-hidden={web || view.noMap}
         accessibilityLabel={label}
         accessibilityActions={[
           { name: "north", label: "Move map north" },
@@ -162,8 +184,37 @@ function MapArea({ view, actions }: Props) {
           onTop: pin.selected,
           node: <Pin pin={pin} onPress={() => actions.tapPin(pin.id)} />,
         }))}
+        covered={view.noMap}
         onSettle={actions.settle}
       />
+    </View>
+  );
+}
+
+// The folded map from design/map-offline.html with a line across it. Lucide has no such icon.
+const MapCrossedOut = createLucideIcon("map-crossed-out", [
+  ["path", { d: "M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2z", key: "map" }],
+  ["path", { d: "M4 3l16 18", key: "line" }],
+]);
+
+// Lies over the whole map when the streets can't load. Its words stand in the middle of the part between the top bar
+// and the credit. A short screen has no room for the icon.
+function NoMap({ top, bottom }: { top: number; bottom: number }) {
+  const theme = useTheme();
+  const { height } = useWindowDimensions();
+  return (
+    <View
+      testID="map-no-map"
+      accessibilityLiveRegion="polite"
+      style={[styles.noMap, { backgroundColor: theme.mapLand, paddingTop: top, paddingBottom: bottom }]}
+    >
+      {height < 700 ? null : <Icon icon={MapCrossedOut} size={24} />}
+      <Heading level={2} style={styles.center}>
+        The map can’t load
+      </Heading>
+      <Body tone="secondary" style={[styles.center, styles.narrow]}>
+        Check your connection. You can still see what’s on in the list.
+      </Body>
     </View>
   );
 }
@@ -232,7 +283,8 @@ function Credit({ actions }: { actions: MapActions }) {
   );
 }
 
-// The bottom sheet: the count and chosen card, or the empty, loading or error version.
+// The bottom sheet: the count and chosen card, or the empty, loading or error version. Without a map, the count and
+// card come with a way to the list and another try, also when nothing is in the area.
 function Sheet({ view, actions }: Props) {
   const theme = useTheme();
   if (view.status === "loading") {
@@ -265,6 +317,22 @@ function Sheet({ view, actions }: Props) {
       </Message>
     );
   }
+  const card = view.card;
+  const miniCard = card ? <MiniCard card={card} onPress={() => actions.openListing(card.id)} /> : null;
+  if (view.noMap) {
+    return (
+      <>
+        <Body style={styles.bold}>{view.count}</Body>
+        {miniCard}
+        <View style={styles.noMapButtons}>
+          <SecondaryButton label="Try again" block={false} onPress={actions.retry} />
+          <View style={styles.restOfRow}>
+            <PrimaryButton label="See the list" block onPress={actions.openList} />
+          </View>
+        </View>
+      </>
+    );
+  }
   if (view.status === "empty") {
     return (
       <Message title="Nothing in this area" body="Zoom out or move the map, then search again.">
@@ -278,7 +346,7 @@ function Sheet({ view, actions }: Props) {
         <Body style={styles.bold}>{view.count}</Body>
         <TextButton label="List" onPress={actions.openList} />
       </View>
-      {view.card ? <MiniCard card={view.card} onPress={() => view.card && actions.openListing(view.card.id)} /> : null}
+      {miniCard}
     </>
   );
 }
@@ -368,6 +436,16 @@ const styles = StyleSheet.create({
   area: { flex: 1, fontWeight: "600" },
   bleed: { marginHorizontal: -space[4], flexGrow: 0 },
   scroller: { paddingHorizontal: space[4], gap: space[2] },
+  noMap: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space[2],
+    paddingHorizontal: space[6],
+  },
+  // The second button takes what is left of the row, or a row of its own when large text leaves no room.
+  noMapButtons: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
+  restOfRow: { flexGrow: 1 },
   pinTap: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "flex-end" },
   pin: {
     minWidth: 44,

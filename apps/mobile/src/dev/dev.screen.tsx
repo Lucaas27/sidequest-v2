@@ -107,8 +107,15 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   { label: "real data", preview: null },
 ];
 
-// The Map tab opens in the same states (design/map-*.html): fake listings, loading and error.
-const mapPreviews = explorePreviews;
+// The Map tab opens in the same states (design/map-*.html), and in one only it has: the streets that can’t load.
+const mapPreviews: typeof explorePreviews = [
+  ...explorePreviews.filter(({ preview }) => preview !== null),
+  {
+    label: "no map",
+    preview: { name: "no map", kind: "listings", listings: listingsForState("many"), noMap: true },
+  },
+  ...explorePreviews.filter(({ preview }) => preview === null),
+];
 
 // Which update is running, then jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states, Saved and Profile with reminders off, Profile signed in, its weekly email switch, the sign-in sheet in each of its states, and the wait after tapping the emailed link. Below it, every shared phone piece.
 export function DevScreen() {

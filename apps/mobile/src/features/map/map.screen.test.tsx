@@ -13,8 +13,9 @@ import {
   zoomFor,
 } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
-import { AccessibilityInfo, Linking, StyleSheet } from "react-native";
+import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
+import { AccessibilityInfo, Dimensions, Linking, StyleSheet } from "react-native";
+import { setScreenPreview } from "../../dev/screen-preview";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
 import { mapCamera } from "../../test/maplibre.fake";
 
@@ -567,5 +568,111 @@ describe("developer screen", () => {
   test("opens a version with fake listings", async () => {
     await openState("many");
     expect(screen.getAllByTestId("map-pin").length).toBeGreaterThan(1);
+  });
+
+  const noMapTitle = { name: "The map can’t load" };
+
+  test("opens the version without a map: the message, the count, the card and two buttons", async () => {
+    await openState("no map");
+    expect(await screen.findByRole("header", noMapTitle)).toBeTruthy();
+    expect(screen.getByText("Check your connection. You can still see what’s on in the list.")).toBeTruthy();
+    expect(screen.getByTestId("map-no-map").props.accessibilityLiveRegion).toBe("polite");
+    expect(screen.getByText(/^\d+ sidequests in this area$/)).toBeTruthy();
+    expect(screen.getByTestId("map-card")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "See the list" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "List" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Back to the town centre" })).toBeNull();
+    expect(screen.queryAllByTestId("map-pin", { includeHiddenElements: true })).toHaveLength(0);
+    // The search box and filters stay.
+    expect(screen.getByRole("button", { name: /, change filters$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Today" })).toBeTruthy();
+    await expectCredits();
+  });
+
+  test("without a map, the streets stay in place but out of reach, and a move does not offer a search", async () => {
+    await openState("no map");
+    await screen.findByRole("header", noMapTitle);
+    for (const id of ["map", "maplibre-map"]) {
+      expect(screen.queryByTestId(id)).toBeNull();
+      expect(screen.getByTestId(id, { includeHiddenElements: true })).toBeTruthy();
+    }
+    // The end of a drag that began before the message came.
+    await act(async () => {
+      screen.getByTestId("maplibre-map", { includeHiddenElements: true }).props.onRegionDidChange({
+        nativeEvent: { center: [-1.54, 53.805], zoom: usualZoom, userInteraction: true },
+      });
+    });
+    expect(searchButton()).toBeNull();
+  });
+
+  test("without a map, the message sits between the filters and the credit", async () => {
+    await openState("no map");
+    await screen.findByRole("header", noMapTitle);
+    await measured("map-sheet", 250);
+    await measured("map-credit", 24);
+    expect(StyleSheet.flatten(screen.getByTestId("map-no-map").props.style)).toMatchObject({ paddingBottom: 282 });
+  });
+
+  test("without a map, the icon is left out on a short screen", async () => {
+    const crossedMap = "M4 3l16 18";
+    const { window, screen: phone } = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
+    await openState("no map");
+    await screen.findByRole("header", noMapTitle);
+    expect(JSON.stringify(screen.toJSON())).toContain(crossedMap);
+    try {
+      await act(async () => Dimensions.set({ window: { ...window, width: 375, height: 667 }, screen: phone }));
+      expect(screen.getByRole("header", noMapTitle)).toBeTruthy();
+      expect(JSON.stringify(screen.toJSON())).not.toContain(crossedMap);
+    } finally {
+      await act(async () => Dimensions.set({ window, screen: phone }));
+    }
+  });
+
+  test("without a map, tapping the card opens the details", async () => {
+    await openState("no map");
+    await screen.findByRole("header", noMapTitle);
+    const title = within(screen.getByTestId("map-card")).getByText(/^Fake listing \d+$/);
+    await fireEvent.press(title);
+    expect(screen).toHavePathname(`/listing/${title.props.children.toLowerCase().replaceAll(" ", "-")}`);
+  });
+
+  test("without a map, See the list opens Explore", async () => {
+    await openState("no map");
+    await fireEvent.press(await screen.findByRole("button", { name: "See the list" }));
+    expect(screen).toHavePathname("/");
+  });
+
+  test("without a map, Try again goes back to the map and its 7 sample sidequests", async () => {
+    await openState("no map");
+    await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("7 sidequests in this area")).toBeTruthy();
+    expect(screen.queryByRole("header", noMapTitle)).toBeNull();
+    expect(screen.getByTestId("map")).toBeTruthy();
+    expect(pins()).toHaveLength(7);
+  });
+
+  test("without a map and with nothing in the area, the sheet says 0 sidequests and keeps both buttons", async () => {
+    await act(async () => setScreenPreview({ name: "no map", kind: "listings", listings: [], noMap: true }));
+    await renderRouter(appDir, { initialUrl: "/map" });
+    expect(await screen.findByText("0 sidequests in this area")).toBeTruthy();
+    expect(screen.getByRole("header", noMapTitle)).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "Nothing in this area" })).toBeNull();
+    expect(screen.queryByTestId("map-card")).toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "See the list" })).toBeTruthy();
+  });
+
+  test("the error version does not say that the map can’t load", async () => {
+    await openState("error");
+    expect(await screen.findByRole("header", { name: "The map couldn’t load results" })).toBeTruthy();
+    expect(screen.queryByRole("header", noMapTitle)).toBeNull();
+    expect(screen.getByRole("button", { name: "Back to the town centre" })).toBeTruthy();
+  });
+
+  test("only the Map has a version without a map", async () => {
+    await renderRouter(appDir, { initialUrl: "/dev" });
+    expect(screen.getByText("Map: no map")).toBeTruthy();
+    expect(screen.queryByText("Explore: no map")).toBeNull();
   });
 });

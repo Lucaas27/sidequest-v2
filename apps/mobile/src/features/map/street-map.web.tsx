@@ -18,7 +18,7 @@ setWorkerUrl("/maplibre-gl-worker.mjs");
 const place = ({ center, zoom }: MapCamera) => ({ center: [center.lng, center.lat] as [number, number], zoom });
 
 // The street map in the web preview. It fills the space it is given. street-map.tsx is the same for phones.
-export function StreetMap({ theme, target, minZoom, maxZoom, label, markers, onSettle }: StreetMapProps) {
+export function StreetMap({ theme, target, minZoom, maxZoom, label, markers, covered, onSettle }: StreetMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const colours = useMemo(() => mapStyle(theme), [theme]);
@@ -94,7 +94,8 @@ export function StreetMap({ theme, target, minZoom, maxZoom, label, markers, onS
   return (
     <View style={{ flex: 1, backgroundColor: theme.mapLand }}>
       <style>{focusRing}</style>
-      <div ref={box} style={{ position: "absolute", inset: 0 }} />
+      {/* Hidden this way the map keeps its size; with display none it would shrink to nothing. */}
+      <div ref={box} style={{ position: "absolute", inset: 0, visibility: covered ? "hidden" : undefined }} />
       {map ? markers.map((marker) => <PlacedMarker key={marker.id} map={map} marker={marker} />) : null}
     </View>
   );
