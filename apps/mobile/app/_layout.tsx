@@ -40,6 +40,7 @@ export default function RootLayout() {
               <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="listing/[id]" />
+                <Stack.Screen name="sign-in" />
                 <Stack.Screen name="quiz" options={{ presentation: "formSheet" }} />
               </Stack>
             </RemindersProvider>

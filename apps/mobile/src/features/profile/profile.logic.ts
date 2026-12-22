@@ -41,7 +41,7 @@ export function aboutLinks(apiUrl: string | undefined): { privacy: string | null
 }
 
 // The sign-in sheet: type an email, then the 6-digit code that was sent to it.
-export type SignInProblem = AuthError | "bad_email" | "short_code";
+export type SignInProblem = AuthError | "bad_email" | "short_code" | "bad_link";
 export type SignInForm = {
   step: "email" | "code";
   email: string;
@@ -69,6 +69,8 @@ function problemText({ step, problem }: SignInForm): string | null {
       return null;
     case "bad_email":
       return "That doesn’t look like an email address. Check it and try again.";
+    case "bad_link":
+      return "That link didn’t work. Use your email to get a new one.";
     case "short_code":
       return "Type all 6 digits of the code.";
     case "wrong_code":
@@ -87,7 +89,7 @@ function problemText({ step, problem }: SignInForm): string | null {
 }
 
 export type SignInSheetView = {
-  kind: "soon" | "email" | "code" | "signed-in";
+  kind: "soon" | "not-signed-in" | "email" | "code" | "signed-in";
   title: string;
   lines: string[];
   // What is in the field, on the steps that have one.
@@ -98,26 +100,33 @@ export type SignInSheetView = {
   back: string | null;
 };
 
-// What the sheet shows. Accounts are 'coming soon' until the server says it can email a code.
+// What the sheet shows. Accounts are 'coming soon' until the server says it can email a code. A problem at that point
+// can only come from the emailed link, and is said instead.
 export function signInSheet(account: Pick<Account, "status" | "email" | "options">, form: SignInForm): SignInSheetView {
   const plain = { value: "", error: null, back: null };
+  const problem = problemText(form);
   if (account.status === "signed-in") {
+    // A used link tapped again by the person it signed in is no problem.
+    const failed = problem !== null && form.email !== account.email;
     return {
       ...plain,
       kind: "signed-in",
       title: "You’re signed in",
-      lines: [`You’re using ${account.email}.`],
+      lines: failed ? [problem, `You’re still using ${account.email}.`] : [`You’re using ${account.email}.`],
       button: "Done",
     };
   }
   if (account.status === "off" || !account.options?.email) {
+    if (problem) {
+      return { ...plain, kind: "not-signed-in", title: "You’re not signed in", lines: [problem], button: "OK" };
+    }
     return { ...plain, kind: "soon", title: "Accounts are coming soon", lines: accountsSoonLines, button: "OK" };
   }
   if (form.step === "email") {
     return {
       kind: "email",
       title: "Sign in or join free",
-      lines: ["Type your email and we’ll send you a code to sign in with. You don’t need a password."],
+      lines: ["Type your email and we’ll send you a link to sign in with. You don’t need a password."],
       value: form.email,
       error: problemText(form),
       button: form.busy ? "Sending…" : "Email me a link",
@@ -127,12 +136,39 @@ export function signInSheet(account: Pick<Account, "status" | "email" | "options
   return {
     kind: "code",
     title: "Check your email",
-    lines: [`We sent a 6-digit code to ${form.email}. Type it here within 5 minutes.`],
+    lines: [
+      `We sent an email to ${form.email}. Tap the link in it on this phone, or type its 6-digit code here, within 5 minutes.`,
+    ],
     value: form.code,
     error: problemText(form),
     button: form.busy ? "Signing in…" : "Sign in",
     back: "Change email or get a new code",
   };
+}
+
+// The emailed link opens the sign-in page, which signs in and then opens Profile with how it went in its address.
+// Without a link (it was missing something) or with an error, the sheet says what went wrong.
+export type LinkParams = { link?: string; email?: string; code?: string };
+const linkProblems: readonly string[] = [
+  "no_network",
+  "wrong_code",
+  "too_many_tries",
+  "failed",
+] satisfies readonly AuthError[];
+
+export function linkResult(link: SignInLink | null, error: AuthError | null): LinkParams {
+  if (!link) return { link: "bad_link" };
+  return error ? { link: error, ...link } : { link: "signed_in" };
+}
+
+// The sheet to open for that address, or null when Profile was not opened by a link.
+export function linkedForm({ link, email, code }: LinkParams): SignInForm | null {
+  if (link === "signed_in") return emptySignIn;
+  if (link === "bad_link") return { ...emptySignIn, problem: "bad_link" };
+  if (!link || !linkProblems.includes(link)) return null;
+  const sent = SignInLink.safeParse({ email, code });
+  if (!sent.success) return { ...emptySignIn, problem: "bad_link" };
+  return { ...emptySignIn, ...sent.data, step: "code", problem: link as AuthError };
 }
 
 // The sheet's states for the developer screen (?signIn=...), whatever the server says.
@@ -141,13 +177,17 @@ const previewAccount: Parameters<typeof signInSheet>[0] = {
   email: null,
   options: { enabled: true, email: true, apple: false, google: false },
 };
+const previewOff: Parameters<typeof signInSheet>[0] = { status: "off", email: null, options: null };
 const previewCode: SignInForm = { ...emptySignIn, step: "code", email: "sam@example.com" };
 export const signInPreviews = {
   email: signInSheet(previewAccount, emptySignIn),
   code: signInSheet(previewAccount, previewCode),
   "wrong-code": signInSheet(previewAccount, { ...previewCode, code: "000000", problem: "wrong_code" }),
   "no-network": signInSheet(previewAccount, { ...emptySignIn, email: "sam@example.com", problem: "no_network" }),
-  soon: signInSheet({ status: "off", email: null, options: null }, emptySignIn),
+  soon: signInSheet(previewOff, emptySignIn),
+  "bad-link": signInSheet(previewAccount, { ...emptySignIn, problem: "bad_link" }),
+  "link-no-network": signInSheet(previewOff, { ...previewCode, code: "123456", problem: "no_network" }),
+  "signed-in": signInSheet({ ...previewAccount, status: "signed-in", email: "sam@example.com" }, emptySignIn),
 };
 export type SignInPreview = keyof typeof signInPreviews;
 

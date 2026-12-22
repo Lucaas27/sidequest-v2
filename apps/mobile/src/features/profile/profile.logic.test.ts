@@ -3,6 +3,8 @@ import {
   aboutLinks,
   codeDigits,
   emptySignIn,
+  linkedForm,
+  linkResult,
   moodsText,
   reminderText,
   signInCheck,
@@ -72,9 +74,52 @@ test("the sheet's words follow the step, the wait and who is signed in", () => {
 
 test("each problem has its own words, and too many tries depends on the step", () => {
   const code = { ...emptySignIn, step: "code" } as const;
-  const problems = ["bad_email", "short_code", "no_network", "wrong_code", "too_many_tries", "failed"] as const;
+  const problems = [
+    "bad_email",
+    "bad_link",
+    "short_code",
+    "no_network",
+    "wrong_code",
+    "too_many_tries",
+    "failed",
+  ] as const;
   const words = problems.map((problem) => signInSheet(signedOut, { ...code, problem }).error);
   expect(new Set(words).size).toBe(problems.length);
   expect(signInSheet(signedOut, { ...emptySignIn, problem: "too_many_tries" }).error).toMatch(/Wait a minute/);
   expect(signInSheet(signedOut, { ...code, problem: "too_many_tries" }).error).toMatch(/new code/);
+});
+
+const link = { email: "sam@example.com", code: "123456" };
+
+test("how the emailed link went reaches Profile as the sheet to open", () => {
+  expect(linkedForm(linkResult(link, null))).toEqual(emptySignIn);
+  expect(linkedForm(linkResult(link, "wrong_code"))).toEqual({
+    ...emptySignIn,
+    ...link,
+    step: "code",
+    problem: "wrong_code",
+  });
+  expect(linkedForm(linkResult(null, null))).toEqual({ ...emptySignIn, problem: "bad_link" });
+});
+
+test("Profile opened without a link, or with words it does not know, opens no sheet", () => {
+  expect(linkedForm({})).toBeNull();
+  expect(linkedForm({ link: "something", ...link })).toBeNull();
+  // A problem with a code needs the address and the code it was about.
+  expect(linkedForm({ link: "wrong_code", email: "sam" })).toEqual({ ...emptySignIn, problem: "bad_link" });
+});
+
+test("a link that did not work is never hidden behind coming soon or who is signed in", () => {
+  const off = { status: "off", email: null, options: null } as const;
+  const badLink = { ...emptySignIn, problem: "bad_link" } as const;
+  expect(signInSheet(off, badLink)).toMatchObject({ kind: "not-signed-in", title: "You’re not signed in" });
+  expect(signInSheet(off, badLink).lines[0]).toMatch(/That link didn’t work/);
+  const signedIn = { ...signedOut, status: "signed-in", email: "sam@example.com" } as const;
+  expect(signInSheet(signedIn, badLink).lines).toEqual([
+    expect.stringMatching(/That link didn’t work/),
+    "You’re still using sam@example.com.",
+  ]);
+  // Tapping a used link again, when it already signed this person in, is not a problem.
+  const again = { ...emptySignIn, ...link, step: "code", problem: "wrong_code" } as const;
+  expect(signInSheet(signedIn, again).lines).toEqual(["You’re using sam@example.com."]);
 });

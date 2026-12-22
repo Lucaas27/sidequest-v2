@@ -20,6 +20,9 @@ export type Account = {
   signOut: () => Promise<auth.AuthError | null>;
 };
 
+// What the server must offer when an emailed code has just worked and it has not said more yet.
+const emailOnly: SignInOptions = { enabled: true, email: true, apple: false, google: false };
+
 const AccountContext = createContext<Account | null>(null);
 
 async function readKept(): Promise<KeptAccount | null> {
@@ -74,7 +77,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const email = known?.enabled ? await auth.session() : null;
       if (cancelled) return;
       const answer = chosen.current ? chosen.current.email : email?.ok ? email.value : undefined;
-      settle(settleAccount(kept, known, answer === undefined ? { known: false } : { known: true, value: answer }));
+      settle(
+        settleAccount(
+          current.current ?? kept,
+          known,
+          answer === undefined ? { known: false } : { known: true, value: answer },
+        ),
+      );
       setChecked(true);
     })();
     return () => {
@@ -92,8 +101,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const signedIn = await auth.signInWithCode(email, code);
       if (!signedIn.ok) return signedIn.error;
       chosen.current = { email: signedIn.value.email };
+      // The link in the email can open the app from closed, before the server has said what it offers.
       const options = current.current?.options;
-      if (options) settle({ options, email: signedIn.value.email });
+      settle({ options: options?.enabled ? options : emailOnly, email: signedIn.value.email });
       return null;
     },
     [settle],

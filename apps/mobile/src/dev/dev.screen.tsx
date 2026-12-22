@@ -74,6 +74,9 @@ const signInStates = [
   { label: "wrong code", signIn: "wrong-code" },
   { label: "no network", signIn: "no-network" },
   { label: "coming soon", signIn: "soon" },
+  { label: "link did not work", signIn: "bad-link" },
+  { label: "link, no network", signIn: "link-no-network" },
+  { label: "signed in", signIn: "signed-in" },
 ] as const;
 
 // Every state Explore can be opened in: fake listings (empty, few, many), loading and error.
@@ -90,7 +93,7 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
 // The Map tab opens in the same states (design/map-*.html): fake listings, loading and error.
 const mapPreviews = explorePreviews;
 
-// Which update is running, then jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states, Saved and Profile with reminders off, and the sign-in sheet in each of its states. Below it, every shared phone piece.
+// Which update is running, then jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states, Saved and Profile with reminders off, the sign-in sheet in each of its states, and the wait after tapping the emailed link. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   const theme = useTheme();
@@ -159,6 +162,9 @@ export function DevScreen() {
           <Text style={row}>Profile sign-in: {label}</Text>
         </Pressable>
       ))}
+      <Pressable onPress={() => router.push({ pathname: "/sign-in", params: { state: "loading" } })}>
+        <Text style={row}>Sign-in link: signing in</Text>
+      </Pressable>
       <Pieces />
     </ScrollView>
   );

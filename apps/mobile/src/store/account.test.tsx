@@ -218,6 +218,31 @@ describe("with a server address", () => {
     expect(result.current.email).toBe("sam@example.com");
   });
 
+  test("signing in before the server has said what it offers still counts, even if it never does", async () => {
+    const { fetchSpy } = server();
+    const answer = fetchSpy.getMockImplementation() as typeof fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (!String(input).endsWith("/sign-in/options")) return answer(input, init);
+      await held;
+      return new Response("", { status: 500 });
+    });
+    const { result } = await show();
+    await act(async () => {
+      await result.current.sendLink("sam@example.com");
+      await result.current.signInWithCode("sam@example.com", "123456");
+    });
+    expect(result.current.checked).toBe(false);
+    expect(result.current.status).toBe("signed-in");
+    await act(async () => release());
+    await waitFor(() => expect(result.current.checked).toBe(true));
+    expect(result.current.status).toBe("signed-in");
+    expect(result.current.email).toBe("sam@example.com");
+  });
+
   test("signing out with the network gone still forgets the session on the phone", async () => {
     server();
     await signedInBefore();
