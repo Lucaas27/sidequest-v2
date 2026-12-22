@@ -1,0 +1,119 @@
+import "maplibre-gl/dist/maplibre-gl.css";
+import type { MapCamera } from "@app/shared";
+import { Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { View } from "react-native";
+import { mapStyle } from "./map-style.logic";
+import type { StreetMapMarker, StreetMapProps } from "./street-map.types";
+
+// The phone app is type checked without the browser's own types, so the few parts used here are named by hand.
+type PageElement = HTMLElement & { style: { zIndex: string }; setAttribute: (name: string, value: string) => void };
+declare const document: { createElement: (tag: "div") => PageElement };
+
+// The library loads its second file by address. The copy is in public/, and map-worker.test.ts keeps it up to date.
+setWorkerUrl("/maplibre-gl-worker.mjs");
+
+const place = ({ center, zoom }: MapCamera) => ({ center: [center.lng, center.lat] as [number, number], zoom });
+
+// The street map in the web preview. It fills the space it is given. street-map.tsx is the same for phones.
+export function StreetMap({ theme, target, minZoom, maxZoom, label, markers, onSettle }: StreetMapProps) {
+  const box = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<MapLibreMap | null>(null);
+  const colours = useMemo(() => mapStyle(theme), [theme]);
+  const shown = useRef({ id: target.id, colours });
+  const latest = useRef({ target, colours, minZoom, maxZoom, onSettle });
+  latest.current = { target, colours, minZoom, maxZoom, onSettle };
+
+  useEffect(() => {
+    if (!box.current) return;
+    const first = latest.current;
+    let made: MapLibreMap;
+    try {
+      made = new MapLibreMap({
+        container: box.current,
+        style: first.colours,
+        ...place(first.target),
+        minZoom: first.minZoom,
+        maxZoom: first.maxZoom,
+        dragRotate: false,
+        touchPitch: false,
+        maxPitch: 0,
+        maplibreLogo: false,
+        attributionControl: false,
+      });
+    } catch {
+      // Without WebGL there are no streets; the plain background below stays.
+      console.warn("This browser cannot draw the street map.");
+      return;
+    }
+    made.touchZoomRotate.disableRotation();
+    made.keyboard.disableRotation();
+    // Streets that cannot be loaded, such as when offline, are expected. Unheard, the library reports them as errors.
+    made.on("error", () => console.warn("Part of the street map could not be loaded."));
+    made.on("moveend", (event) => {
+      const { lat, lng } = made.getCenter();
+      const byPerson = "originalEvent" in event && Boolean(event.originalEvent);
+      latest.current.onSettle({ center: { lat, lng }, zoom: made.getZoom() }, byPerson);
+    });
+    shown.current = { id: first.target.id, colours: first.colours };
+    setMap(made);
+    return () => {
+      setMap(null);
+      made.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    // The lowest zoom is lifted first, so the two limits never cross on the way.
+    map?.setMinZoom(null).setMaxZoom(maxZoom).setMinZoom(minZoom);
+  }, [map, minZoom, maxZoom]);
+
+  useEffect(() => {
+    if (!map || target.id === shown.current.id) return;
+    shown.current.id = target.id;
+    if (target.animate) map.easeTo(place(target));
+    else map.jumpTo(place(target));
+  }, [map, target]);
+
+  useEffect(() => {
+    if (!map || colours === shown.current.colours) return;
+    shown.current.colours = colours;
+    map.setStyle(colours);
+  }, [map, colours]);
+
+  useEffect(() => {
+    (map?.getCanvas() as PageElement | undefined)?.setAttribute("aria-label", label);
+  }, [map, label]);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.mapLand }}>
+      <div ref={box} style={{ position: "absolute", inset: 0 }} />
+      {map ? markers.map((marker) => <PlacedMarker key={marker.id} map={map} marker={marker} />) : null}
+    </View>
+  );
+}
+
+// The library moves the element with the map; React draws the node inside it.
+function PlacedMarker({ map, marker }: { map: MapLibreMap; marker: StreetMapMarker }) {
+  const { lat, lng, onTop, node } = marker;
+  const [element] = useState(() => document.createElement("div"));
+  const [placed] = useState(() => new Marker({ element, anchor: "bottom" }).setLngLat([lng, lat]));
+
+  useEffect(() => {
+    placed.addTo(map);
+    return () => {
+      placed.remove();
+    };
+  }, [map, placed]);
+
+  useEffect(() => {
+    placed.setLngLat([lng, lat]);
+  }, [placed, lat, lng]);
+
+  useEffect(() => {
+    element.style.zIndex = onTop ? "1" : "0";
+  }, [element, onTop]);
+
+  return createPortal(node, element);
+}

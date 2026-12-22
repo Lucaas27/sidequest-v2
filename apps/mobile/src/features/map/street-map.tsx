@@ -1,0 +1,57 @@
+import type { MapCamera } from "@app/shared";
+import { Camera, type CameraRef, Map as MapLibreMap, Marker } from "@maplibre/maplibre-react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { mapStyle } from "./map-style.logic";
+import type { StreetMapProps } from "./street-map.types";
+
+const place = ({ center, zoom }: MapCamera) => ({ center: [center.lng, center.lat] as [number, number], zoom });
+
+// The street map on phones. It fills the space it is given. street-map.web.tsx is the same for the web.
+export function StreetMap({ theme, target, minZoom, maxZoom, label, markers, onSettle }: StreetMapProps) {
+  const camera = useRef<CameraRef>(null);
+  const [start] = useState(target);
+  const movedTo = useRef(target.id);
+  const ready = useRef(false);
+  const initialViewState = useMemo(() => place(start), [start]);
+  const colours = useMemo(() => mapStyle(theme), [theme]);
+
+  useEffect(() => {
+    if (target.id === movedTo.current) return;
+    movedTo.current = target.id;
+    if (target.animate) camera.current?.easeTo(place(target));
+    else camera.current?.jumpTo(place(target));
+  }, [target]);
+
+  // The phone drops a move that comes before its map is ready, so the latest one is made again then. This event also
+  // comes after a change of theme, when the map must stay where it is.
+  const onReady = () => {
+    if (ready.current) return;
+    ready.current = true;
+    if (target.id !== start.id) camera.current?.jumpTo(place(target));
+  };
+
+  return (
+    <MapLibreMap
+      style={{ flex: 1, backgroundColor: theme.mapLand }}
+      mapStyle={colours}
+      accessibilityLabel={label}
+      touchRotate={false}
+      touchPitch={false}
+      logo={false}
+      compass={false}
+      attribution={false}
+      onDidFinishLoadingStyle={onReady}
+      onRegionDidChange={({ nativeEvent: { center, zoom, userInteraction } }) =>
+        onSettle({ center: { lat: center[1], lng: center[0] }, zoom }, userInteraction)
+      }
+    >
+      <Camera ref={camera} initialViewState={initialViewState} minZoom={minZoom} maxZoom={maxZoom} />
+      {markers.map(({ id, lat, lng, onTop, node }) => (
+        // No press handler here: the node inside handles taps, so one tap never counts twice.
+        <Marker key={id} id={id} lngLat={[lng, lat]} anchor="bottom" style={{ zIndex: onTop ? 1 : 0 }}>
+          {node}
+        </Marker>
+      ))}
+    </MapLibreMap>
+  );
+}
