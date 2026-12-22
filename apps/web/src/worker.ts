@@ -1,5 +1,7 @@
 import { ukTowns } from "@app/shared";
 import { tileTowns } from "./features/landing/landing.logic";
+import { handlePickPage } from "./features/town-page/pick-page.server";
+import { pickFromPath } from "./features/town-page/town-page.logic";
 import {
   handleRobots,
   handleSitemap,
@@ -9,7 +11,7 @@ import {
   type ServiceBinding,
 } from "./features/town-page/town-page.server";
 
-// The website's Worker. Town pages (/whats-on/<town>), /sitemap.xml, /robots.txt and /town-counts.json (the front
+// The website's Worker. Town pages (/whats-on/<town>), pick pages (/whats-on/<town>/<listing id>), /sitemap.xml, /robots.txt and /town-counts.json (the front
 // page's weekend counts) are built here on the server; every other address is a file from the static build (the front page, /dev and the assets), served exactly as before.
 
 export type Env = {
@@ -26,6 +28,7 @@ export function route(request: Request, env: Env, cache: PageCache, now: Date): 
   if (pathname === "/town-counts.json") {
     return handleTownCounts(request, { api: env.API, cache, now, towns: tileTowns(ukTowns()) });
   }
+  if (pickFromPath(pathname)) return handlePickPage(request, { api: env.API, now });
   if (pathname.startsWith("/whats-on/")) {
     return handleTownPage(request, { api: env.API, cache, now });
   }

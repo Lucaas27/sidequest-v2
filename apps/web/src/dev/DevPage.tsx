@@ -2,6 +2,8 @@ import { sampleNow, ukTowns } from "@app/shared";
 import { type DevState, devStates, listingsForState } from "@app/shared/dev";
 import { useMemo, useState } from "react";
 import { LandingScreen } from "../features/landing/landing.screen";
+import { type PickPageState, pickPageView } from "../features/town-page/pick-page.logic";
+import { PickPage, PickUnavailable } from "../features/town-page/pick-page.screen";
 import { townFromSlug, townPageListings, townPageText } from "../features/town-page/town-page.logic";
 import { TownNotFound, TownPage, type TownPageState } from "../features/town-page/town-page.screen";
 import { appName, bundleId } from "../store-links";
@@ -35,11 +37,24 @@ function DevTownPage({ state }: { state: TownDevState }) {
   return <TownPage town={town} cards={cards} text={townPageText(town, sampleNow)} links={noLinks} state={state} />;
 }
 
+// A pick's page for the first fake listing, in Leeds.
+type PickDevState = PickPageState["kind"];
+const pickStates: PickDevState[] = ["full", "gone", "error"];
+
+function DevPickPage({ state }: { state: PickDevState }) {
+  const town = townFromSlug("leeds", ukTowns());
+  const listing = listingsForState("few")[0];
+  if (!town || !listing) return null;
+  if (state === "full") return <PickPage view={pickPageView(listing, town, sampleNow)} />;
+  return <PickUnavailable kind={state} town={town} retryUrl="/dev" />;
+}
+
 // Jump-to-state: shows the front page with fake listings for each state. Production builds do not contain this
 // file (App.tsx imports it only outside production); the check below is a second guard.
 export default function DevPage({ mode = import.meta.env.MODE }: { mode?: string }) {
   const [state, setState] = useState<State | undefined>(undefined);
   const [townState, setTownState] = useState<TownDevState | undefined>(undefined);
+  const [pickState, setPickState] = useState<PickDevState | undefined>(undefined);
   const listings = useMemo(() => {
     if (state === "no sample data") return null;
     return state && state !== "in stores" ? listingsForState(state) : undefined;
@@ -56,6 +71,7 @@ export default function DevPage({ mode = import.meta.env.MODE }: { mode?: string
             onClick={() => {
               setState(s);
               setTownState(undefined);
+              setPickState(undefined);
             }}
             style={{ marginRight: 12 }}
           >
@@ -63,12 +79,27 @@ export default function DevPage({ mode = import.meta.env.MODE }: { mode?: string
           </button>
         ))}
         {townStates.map((s) => (
-          <button key={s} type="button" onClick={() => setTownState(s)} style={{ marginRight: 12 }}>
+          <button
+            key={s}
+            type="button"
+            onClick={() => {
+              setTownState(s);
+              setPickState(undefined);
+            }}
+            style={{ marginRight: 12 }}
+          >
             Town page: {s}
           </button>
         ))}
+        {pickStates.map((s) => (
+          <button key={s} type="button" onClick={() => setPickState(s)} style={{ marginRight: 12 }}>
+            Pick page: {s}
+          </button>
+        ))}
       </nav>
-      {townState ? (
+      {pickState ? (
+        <DevPickPage state={pickState} />
+      ) : townState ? (
         <DevTownPage state={townState} />
       ) : (
         <LandingScreen
