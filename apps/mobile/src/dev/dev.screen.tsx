@@ -67,6 +67,15 @@ const quizStates = [
 // Saved states from design/saved*.html. "Full" shows the mockup's five saved listings, whatever is kept.
 const savedStates = ["full", "empty", "loading", "error"] as const;
 
+// The sign-in sheet's states on Profile, shown whether or not the server has accounts on.
+const signInStates = [
+  { label: "email", signIn: "email" },
+  { label: "check your email", signIn: "code" },
+  { label: "wrong code", signIn: "wrong-code" },
+  { label: "no network", signIn: "no-network" },
+  { label: "coming soon", signIn: "soon" },
+] as const;
+
 // Every state Explore can be opened in: fake listings (empty, few, many), loading and error.
 const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   ...devStates.map((state) => ({
@@ -81,7 +90,7 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
 // The Map tab opens in the same states (design/map-*.html): fake listings, loading and error.
 const mapPreviews = explorePreviews;
 
-// Which update is running, then jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states, and Saved and Profile with reminders off. Below it, every shared phone piece.
+// Which update is running, then jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states, Saved and Profile with reminders off, and the sign-in sheet in each of its states. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   const theme = useTheme();
@@ -145,6 +154,11 @@ export function DevScreen() {
       <Pressable onPress={() => router.push({ pathname: "/profile", params: { reminders: "off" } })}>
         <Text style={row}>Profile: reminders off</Text>
       </Pressable>
+      {signInStates.map(({ label, signIn }) => (
+        <Pressable key={label} onPress={() => router.push({ pathname: "/profile", params: { signIn } })}>
+          <Text style={row}>Profile sign-in: {label}</Text>
+        </Pressable>
+      ))}
       <Pieces />
     </ScrollView>
   );

@@ -8,6 +8,7 @@ import {
   SchemeProvider,
   SecondaryButton,
   TextButton,
+  TextField,
   TownSheet,
 } from "@app/ui/native";
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
@@ -317,4 +318,14 @@ test("the filter sheet with moods alone shows no hint and no group heading, and 
   expect(screen.getByRole("button", { name: "Lively" }).props.accessibilityState).toMatchObject({ selected: true });
   await fireEvent.press(screen.getByRole("button", { name: "Chilled" }));
   expect(onChoose).toHaveBeenCalledWith("mood", "chilled");
+});
+
+test("a text field has a name, 48 to tap, and turns red with the words under it when something is wrong", async () => {
+  const onChangeText = jest.fn();
+  await render(<TextField label="Email" value="sam" error="Check it and try again." onChangeText={onChangeText} />);
+  const field = screen.getByLabelText("Email");
+  expect(StyleSheet.flatten(field.props.style)).toMatchObject({ minHeight: 48, borderColor: colors.primary });
+  expect(screen.getByText("Check it and try again.")).toBeTruthy();
+  await fireEvent.changeText(field, "sam@example.com");
+  expect(onChangeText).toHaveBeenCalledWith("sam@example.com");
 });

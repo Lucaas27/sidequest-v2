@@ -1,6 +1,6 @@
 import { Check, X } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { borderWidth, radius, space, touchTarget } from "../tokens.ts";
 import { TextButton } from "./buttons.tsx";
 import { Chip } from "./chip.tsx";
@@ -11,12 +11,12 @@ import { useTheme } from "./theme.tsx";
 
 type SheetProps = { visible: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode };
 
-/** A short sheet that slides up from the bottom, like the map's sheet: card colour, round top corners. */
-function Sheet({ visible, title, onClose, children, footer }: SheetProps) {
+/** A short sheet that slides up from the bottom, like the map's sheet: card colour, round top corners. It moves up above the keyboard. */
+export function Sheet({ visible, title, onClose, children, footer }: SheetProps) {
   const theme = useTheme();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.wrap}>
+      <KeyboardAvoidingView behavior="padding" style={styles.wrap}>
         {/* The dimmed page behind the sheet; tapping it closes the sheet. */}
         <Pressable
           accessibilityLabel="Close sheet"
@@ -40,12 +40,16 @@ function Sheet({ visible, title, onClose, children, footer }: SheetProps) {
               <Icon icon={X} />
             </Pressable>
           </View>
-          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+          <ScrollView
+            style={styles.body}
+            contentContainerStyle={styles.bodyContent}
+            keyboardShouldPersistTaps="handled"
+          >
             {children}
           </ScrollView>
           {footer}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -220,6 +224,7 @@ const styles = StyleSheet.create({
   dim: { opacity: 0.4 },
   sheet: {
     maxHeight: "85%",
+    flexShrink: 1,
     borderTopWidth: borderWidth,
     borderTopLeftRadius: radius.card,
     borderTopRightRadius: radius.card,
