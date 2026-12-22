@@ -1,0 +1,118 @@
+# Builds the iPhone app on one of GitHub's Macs and sends it to TestFlight. The staging and release workflows call it.
+# Expo still keeps the signing files, counts the build numbers and passes the build on to Apple; only the building
+# happens here, because Expo's own builders allow a small number of builds a month. GitHub's Macs are free while the
+# repository is public and charged by the minute when it is private.
+name: Build the phone app
+on:
+  workflow_call:
+    inputs:
+      profile:
+        description: The build profile in eas.json, staging or production
+        required: true
+        type: string
+      sha:
+        description: The full commit to build
+        required: true
+        type: string
+      api_url:
+        description: The server's address, built into the app
+        required: true
+        type: string
+      version:
+        description: The version the build carries, like 1.2.3 (left out, the app config decides)
+        required: false
+        type: string
+        default: ""
+    secrets:
+      EXPO_TOKEN:
+        required: true
+      APP_STORE_CONNECT_KEY:
+        required: true
+      APP_STORE_CONNECT_KEY_ID:
+        required: true
+      APP_STORE_CONNECT_ISSUER:
+        required: true
+      GOOGLE_CLIENT_ID:
+        required: false
+permissions:
+  contents: read
+jobs:
+  signing:
+    # A new native feature can need a permission from Apple that the signing profile lacks. When nothing changed the
+    # profile still works, so a failure here is only a warning. It needs Linux's own `script` command, so not a Mac.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Bring Apple's permissions and the signing profile up to date
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
+          PROFILE: ${{ inputs.profile }}
+        run: node scripts/ios-signing.mjs "$PROFILE" || echo "::warning::Apple's permissions could not be checked; the build uses the signing profile it has."
+  build:
+    needs: signing
+    if: always() && !cancelled()
+    # macOS with Xcode 27, fastlane and CocoaPods, which a local Expo build needs.
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the app and send it to TestFlight
+        id: build
+        shell: bash
+        env:
+          APP_VARIANT: ${{ inputs.profile }}
+          PROFILE: ${{ inputs.profile }}
+          VERSION: ${{ inputs.version }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
+          # Built into the app. Without the address a fresh install shows sample data until its first update.
+          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+        run: |
+          case "$PROFILE" in staging | production) ;; *) echo "profile is not staging or production."; exit 1 ;; esac
+          cd apps/mobile
+          ASC_FILE="$RUNNER_TEMP/asc-key.p8"
+          IPA="$RUNNER_TEMP/app.ipa"
+          trap 'rm -f "$ASC_FILE"' EXIT
+          printf %s "$APP_STORE_CONNECT_KEY" | base64 -d > "$ASC_FILE"
+          export EXPO_ASC_API_KEY_PATH="$ASC_FILE" EXPO_ASC_KEY_ID="$APP_STORE_CONNECT_KEY_ID" EXPO_ASC_ISSUER_ID="$APP_STORE_CONNECT_ISSUER"
+          # Sending to TestFlight without a terminal needs the App Store Connect app's ID and key in eas.json.
+          TEAM=$(cd ../.. && node scripts/submit-profile.mjs "$PROFILE")
+          export EXPO_APPLE_TEAM_ID="$TEAM"
+          if [ -n "$VERSION" ]; then
+            # Apple refuses a new build on a version it has already approved, so a release's build carries its version. It
+            # goes into the profile of this throwaway checkout. Nothing is committed.
+            [[ "$VERSION" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]] || { echo "version does not look like 1.2.3."; exit 1; }
+            jq --arg p "$PROFILE" --arg v "$VERSION" '.build[$p].env.APP_VERSION = $v' eas.json > "$RUNNER_TEMP/eas.json"
+            cp "$RUNNER_TEMP/eas.json" eas.json
+          fi
+          npx eas-cli build --platform ios --profile "$PROFILE" --non-interactive --local --output "$IPA"
+          # An update only reaches builds with the same runtime version, so it is worth seeing in the log.
+          echo "Runtime version: $(unzip -p "$IPA" 'Payload/*/EXUpdates.bundle/fingerprint')"
+          unzip -p "$IPA" 'Payload/*/main.jsbundle' > "$RUNNER_TEMP/bundle"
+          if [ -n "$EXPO_PUBLIC_API_URL" ] && ! grep -aqF "$EXPO_PUBLIC_API_URL" "$RUNNER_TEMP/bundle"; then
+            echo "::warning::The server's address is not in the build, so it shows sample data until its first update."
+          fi
+          npx eas-cli submit --platform ios --profile "$PROFILE" --path "$IPA" --non-interactive

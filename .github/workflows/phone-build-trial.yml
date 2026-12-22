@@ -1,0 +1,16 @@
+# Temporary: one trial build from this branch. Removed before the pull request is opened.
+name: Phone build trial
+on:
+  push:
+    branches: [feat/build-on-github-macs]
+    paths: [.github/workflows/phone-build-trial.yml]
+permissions:
+  contents: read
+jobs:
+  trial:
+    uses: ./.github/workflows/phone-build.yml
+    with:
+      profile: staging
+      sha: ${{ github.sha }}
+      api_url: https://sidequest-v2-api-staging.lucasggomees.workers.dev
+    secrets: inherit
