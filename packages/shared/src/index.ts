@@ -13,6 +13,7 @@ export * from "./phone-state.logic.ts";
 export * from "./phone-state.ts";
 export * from "./place.logic.ts";
 export * from "./quiz.logic.ts";
+export * from "./reminder.ts";
 export * from "./sample.ts";
 export * from "./sample-listings.ts";
 export * from "./saved.logic.ts";

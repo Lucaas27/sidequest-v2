@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Listing } from "./listing.ts";
 import { sampleListings, sampleNow } from "./sample-listings.ts";
-import { reminderAt, reminderText, savedGroups, startsInText } from "./saved.logic.ts";
+import { reminderAt, reminderPlan, reminderText, savedGroups, startsInText } from "./saved.logic.ts";
 
 const now = sampleNow; // Friday 18 December 2026, 18:00 UK time.
 const listings = sampleListings();
@@ -123,5 +123,46 @@ describe("startsInText", () => {
     expect(startsInText(at("2026-12-18T19:10:00+00:00"), now)).toBe("Starts in 1 hour");
     expect(startsInText(at("2026-12-18T18:45:00+00:00"), now)).toBe("Starts in 45 minutes");
     expect(startsInText(at("2026-12-18T18:01:00+00:00"), now)).toBe("Starts in 1 minute");
+  });
+});
+
+describe("reminderPlan", () => {
+  const leeds = { lat: 53.7997, lng: -1.5492 };
+
+  it("plans one reminder 2 hours before a saved listing starting at 19:00", () => {
+    const listing = { ...at("2026-12-18T19:00:00+00:00"), id: "starts-at-7" };
+    expect(reminderPlan([listing], 2, "2026-12-18T12:00:00+00:00")).toEqual([
+      { id: "starts-at-7", at: "2026-12-18T17:00:00.000Z", title: listing.title, body: "Starts at 19:00" },
+    ]);
+  });
+
+  it("moves the reminder when the hours change", () => {
+    const listing = at("2026-12-18T19:00:00+00:00");
+    expect(reminderPlan([listing], 1, "2026-12-18T12:00:00+00:00")[0]?.at).toBe("2026-12-18T18:00:00.000Z");
+  });
+
+  it("adds the distance from a point, as on the Saved tab", () => {
+    const [plan] = reminderPlan([byId("lds-cellar-room-jazz")], 2, now, leeds);
+    expect(plan).toMatchObject({ id: "lds-cellar-room-jazz", at: "2026-12-18T19:00:00.000Z" });
+    expect(plan?.body).toBe("Starts at 21:00 · 0.8 km");
+  });
+
+  it("reads from the moment the reminder comes: the same day, or tomorrow for one moved to the evening before", () => {
+    expect(reminderPlan([byId("lds-relaxed-panto")], 2, now)[0]?.body).toBe("Starts at 14:00");
+    expect(reminderPlan([byId("lds-yorkshire-dales-day-trip")], 2, now)[0]).toMatchObject({
+      at: "2026-12-18T20:00:00.000Z",
+      body: "Starts tomorrow at 08:30",
+    });
+  });
+
+  it("plans nothing for an undated listing or one whose reminder time has gone", () => {
+    expect(reminderPlan([at(null), byId("lds-ghosts-lantern-walk"), byId("lds-millennium-ice-rink")], 2, now)).toEqual(
+      [],
+    );
+  });
+
+  it("lists the reminders soonest first", () => {
+    const plan = reminderPlan([byId("lds-relaxed-panto"), byId("lds-cellar-room-jazz")], 2, now);
+    expect(plan.map((p) => p.id)).toEqual(["lds-cellar-room-jazz", "lds-relaxed-panto"]);
   });
 });
