@@ -124,8 +124,10 @@ file needs the owner's permission first.
 ## Privacy and support pages, and the reviewer's sign-in
 
 The API serves `GET /privacy` and `GET /support` as plain HTML for every app, with or without a web app. The text lives in
-`apps/api/src/features/pages/privacy.ts` and `support.ts`; the launch job edits it to fit the app. The support page shows
-the Worker variable `SUPPORT_EMAIL` when it is set, and otherwise says to write through the app's settings.
+`apps/api/src/features/pages/privacy.ts` and `support.ts`, and the look they share is in `page.ts`. The support page shows
+the Worker variable `SUPPORT_EMAIL` when it is set, and otherwise says the address will be there soon. Its section on
+deleting an account without the app is at `/support#delete-account`, the address to give Google Play. When the app or the
+API starts to keep or send something new about a person, change `privacy.ts` and its date in the same pull request.
 
 Apple's reviewer signs in as `app-review@example.com`. When the Worker secret `REVIEW_SIGN_IN_CODE` is exactly six digits,
 that address gets the code from the secret and no mail is sent for it. Without the secret, or with any other value, the
