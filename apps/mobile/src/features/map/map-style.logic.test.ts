@@ -5,7 +5,7 @@ import {
   type LayerSpecification,
   validateStyleMin,
 } from "@maplibre/maplibre-gl-style-spec";
-import { mapStyle } from "./map-style.logic";
+import { mapStyle, streetLayerIds } from "./map-style.logic";
 
 const schemes = ["light", "dark"] as const;
 
@@ -139,4 +139,14 @@ test("only streets that are drawn get a name", () => {
     expect(streetLayers.filter((id) => takes(id, other))).toEqual([]);
     expect(takes("street-name", other)).toBe(false);
   }
+});
+
+test("the layers that show arrived streets are all those drawn from map data, and not the plain background", () => {
+  const style = mapStyle(names);
+  const ids = streetLayerIds(style);
+  expect(ids).toEqual(style.layers.map((l) => l.id).filter((id) => id !== "background"));
+  // A layer added later is included by itself.
+  const [park] = style.layers.filter((l) => l.id === "park");
+  if (!park) throw new Error("no park");
+  expect(streetLayerIds({ ...style, layers: [...style.layers, { ...park, id: "new" }] })).toEqual([...ids, "new"]);
 });

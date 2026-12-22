@@ -15,6 +15,20 @@ export const mapCamera = {
   },
 };
 
+export const mapStreets = {
+  // Whether streets have arrived. They have, unless a test says otherwise.
+  arrived: true,
+  // Every question the app asked about what is drawn, oldest first.
+  asked: [] as unknown[],
+  // A test can answer the questions itself, late or with an error.
+  answer: null as (() => Promise<unknown[]>) | null,
+  reset() {
+    mapStreets.arrived = true;
+    mapStreets.asked = [];
+    mapStreets.answer = null;
+  },
+};
+
 type FakeProps = ViewProps & { children?: ReactNode };
 
 function FakeCamera({ ref, ...props }: FakeProps & { ref?: Ref<unknown> }) {
@@ -32,8 +46,19 @@ function FakeCamera({ ref, ...props }: FakeProps & { ref?: Ref<unknown> }) {
   return <View testID="maplibre-camera" {...props} />;
 }
 
+function FakeMap({ ref, ...props }: FakeProps & { ref?: Ref<unknown> }) {
+  useImperativeHandle(ref, () => ({
+    queryRenderedFeatures: async (options: unknown) => {
+      mapStreets.asked.push(options);
+      if (mapStreets.answer) return mapStreets.answer();
+      return mapStreets.arrived ? [{ type: "Feature" }] : [];
+    },
+  }));
+  return <View testID="maplibre-map" {...props} />;
+}
+
 export const maplibreModule = {
-  Map: (props: FakeProps) => <View testID="maplibre-map" {...props} />,
+  Map: FakeMap,
   Camera: FakeCamera,
   Marker: (props: FakeProps) => <View testID="maplibre-marker" {...props} />,
 };

@@ -1,5 +1,5 @@
 import { maxMapZoom, pxPerKmAt, sampleListings, sampleNow } from "@app/shared";
-import { countText, mapCard, nextZoom, sameCamera, searchKm, stepText } from "./map.logic";
+import { countText, mapCard, mapWaitMs, nextStreets, nextZoom, sameCamera, searchKm, stepText } from "./map.logic";
 
 const leeds = { lat: 53.7997, lng: -1.5492 };
 const lantern = sampleListings().find((l) => l.id === "lds-ghosts-lantern-walk");
@@ -70,4 +70,27 @@ test("a screen reader hears what the step did, then where the map is", () => {
   expect(stepText("out", true, "Holbeck")).toBe("Zoomed out. Holbeck");
   expect(stepText("in", false, "Holbeck")).toBe("Can’t zoom in any further. Holbeck");
   expect(stepText("out", false, "Holbeck")).toBe("Can’t zoom out any further. Holbeck");
+});
+
+test("the streets get 10 seconds to arrive", () => {
+  expect(mapWaitMs).toBe(10_000);
+});
+
+test.each([
+  // Streets that arrive always count, even after the message came.
+  ["waiting", "arrived", "shown"],
+  ["shown", "arrived", "shown"],
+  ["failed", "arrived", "shown"],
+  // Only a map that is still waiting can fail, so streets on screen never give way to the message.
+  ["waiting", "timeUp", "failed"],
+  ["shown", "timeUp", "shown"],
+  ["failed", "timeUp", "failed"],
+  ["waiting", "cannotDraw", "failed"],
+  ["shown", "cannotDraw", "shown"],
+  ["failed", "cannotDraw", "failed"],
+  ["waiting", "tryAgain", "waiting"],
+  ["shown", "tryAgain", "waiting"],
+  ["failed", "tryAgain", "waiting"],
+] as const)("streets that are %s, then %s, are %s", (from, event, to) => {
+  expect(nextStreets(from, event)).toBe(to);
 });

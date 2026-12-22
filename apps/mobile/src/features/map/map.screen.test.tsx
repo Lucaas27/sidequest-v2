@@ -13,11 +13,20 @@ import {
   zoomFor,
 } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
-import { AccessibilityInfo, Dimensions, Linking, StyleSheet } from "react-native";
+import {
+  AccessibilityInfo,
+  AppState,
+  type AppStateStatus,
+  Dimensions,
+  Linking,
+  Platform,
+  StyleSheet,
+} from "react-native";
 import { setScreenPreview } from "../../dev/screen-preview";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
-import { mapCamera } from "../../test/maplibre.fake";
+import { mapCamera, mapStreets } from "../../test/maplibre.fake";
 
 // The real app/ folder, so the Map tab is tested inside the real tabs and root layout with the sample data.
 const appDir = "./app";
@@ -38,6 +47,11 @@ async function openMap() {
   await renderRouter(appDir, { initialUrl: "/map" });
   await screen.findByText("7 sidequests in this area");
 }
+
+// The message over a map whose streets did not come.
+const noMapTitle = { name: "The map can’t load" };
+const noMapMessage = () => screen.queryByRole("header", noMapTitle);
+const wait = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
 
 const pins = () => screen.getAllByTestId("map-pin").map((p) => p.props.accessibilityLabel as string);
 const move = async (name: "north" | "south" | "east" | "west" | "zoomIn" | "zoomOut") =>
@@ -379,6 +393,151 @@ test("the credit sits 4 above the card, and the buttons move up when it wraps", 
   expect(bottomOf("map-locate")).toBe(314);
 });
 
+describe("when the streets do not arrive", () => {
+  // The clock starts when the Map tab opens, and opening it already takes a little time, so each test starts the 10
+  // seconds itself by coming back to the app.
+  let listeners: Set<(state: AppStateStatus) => void>;
+  beforeEach(() => {
+    mapStreets.arrived = false;
+    listeners = new Set();
+    jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+      listeners.add(listener as (state: AppStateStatus) => void);
+      return { remove: () => listeners.delete(listener as (state: AppStateStatus) => void) } as never;
+    });
+  });
+  const phoneSays = (state: AppStateStatus) =>
+    act(async () => {
+      for (const tell of [...listeners]) tell(state);
+    });
+  async function openWaitingMap() {
+    await openMap();
+    await phoneSays("active");
+  }
+
+  test("the message comes after 10 seconds, not 9, with the count and the card still there", async () => {
+    await openWaitingMap();
+    await wait(9000);
+    expect(noMapMessage()).toBeNull();
+    expect(pins()).toHaveLength(7);
+    await wait(1000);
+    expect(noMapMessage()).toBeTruthy();
+    expect(screen.getByText("7 sidequests in this area")).toBeTruthy();
+    expect(screen.getByTestId("map-card")).toBeTruthy();
+    expect(screen.queryAllByTestId("map-pin", { includeHiddenElements: true })).toHaveLength(0);
+  });
+
+  test("the clock starts by itself when the Map tab opens", async () => {
+    await openMap();
+    await wait(10_000);
+    expect(noMapMessage()).toBeTruthy();
+  });
+
+  test("once streets have arrived there is no message, however long the wait or if the connection drops", async () => {
+    await openWaitingMap();
+    await wait(5000);
+    mapStreets.arrived = true;
+    await wait(1000);
+    mapStreets.arrived = false;
+    await wait(60_000);
+    await phoneSays("background");
+    await phoneSays("active");
+    await wait(60_000);
+    expect(noMapMessage()).toBeNull();
+    expect(pins()).toHaveLength(7);
+  });
+
+  test("streets that arrive late take the message away and bring the pins back", async () => {
+    await openWaitingMap();
+    await wait(15_000);
+    expect(noMapMessage()).toBeTruthy();
+    mapStreets.arrived = true;
+    await wait(1000);
+    expect(noMapMessage()).toBeNull();
+    expect(pins()).toHaveLength(7);
+    await wait(60_000);
+    expect(noMapMessage()).toBeNull();
+  });
+
+  test("Try again makes a new map where the person was looking, keeps the card, and waits another 10 seconds", async () => {
+    await openWaitingMap();
+    await fireEvent.press(screen.getByLabelText("£8: Late jazz at the Cellar Room"));
+    const place: MapCamera = { center: { lat: 53.805, lng: -1.54 }, zoom: 15 };
+    await settle(place, true);
+    await wait(10_000);
+    const old = screen.getByTestId("maplibre-map", { includeHiddenElements: true });
+
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(noMapMessage()).toBeNull();
+    expect(screen.getByTestId("maplibre-map")).not.toBe(old);
+    expect(screen.getByTestId("maplibre-camera").props.initialViewState).toEqual(movedTo(place));
+    expect(within(screen.getByTestId("map-card")).getByText("Late jazz at the Cellar Room")).toBeTruthy();
+    // The person's move still counts as one, and trying again adds none.
+    expect(searchButton()).toBeTruthy();
+    await wait(9000);
+    expect(noMapMessage()).toBeNull();
+    await wait(1000);
+    expect(noMapMessage()).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    mapStreets.arrived = true;
+    await wait(20_000);
+    expect(noMapMessage()).toBeNull();
+    expect(pins()).toHaveLength(7);
+  });
+
+  test("Try again does not count as a move by the person", async () => {
+    await openWaitingMap();
+    await wait(10_000);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(searchButton()).toBeNull();
+    // The map still follows the town while the bars change height.
+    await measured("map-sheet", 200);
+    expect(lastMove()).toEqual({ how: "jumpTo", to: movedTo(onTown({ bottom: 200 })) });
+  });
+
+  test("time on another tab does not count, and coming back starts the 10 seconds again", async () => {
+    await openWaitingMap();
+    await wait(6000);
+    await act(async () => router.navigate("/"));
+    await wait(60_000);
+    await act(async () => router.navigate("/map"));
+    expect(noMapMessage()).toBeNull();
+    await wait(9000);
+    expect(noMapMessage()).toBeNull();
+    await wait(1000);
+    expect(noMapMessage()).toBeTruthy();
+  });
+
+  test("time with the app in the background does not count, and coming back starts the 10 seconds again", async () => {
+    await openWaitingMap();
+    await wait(6000);
+    await phoneSays("background");
+    await wait(60_000);
+    expect(noMapMessage()).toBeNull();
+    await phoneSays("active");
+    await wait(9000);
+    expect(noMapMessage()).toBeNull();
+    await wait(1000);
+    expect(noMapMessage()).toBeTruthy();
+  });
+
+  test("an iPhone's screen reader is told once that the map can’t load", async () => {
+    await openWaitingMap();
+    await wait(9000);
+    expect(announce).not.toHaveBeenCalled();
+    await wait(30_000);
+    expect(announce.mock.calls).toEqual([["The map can’t load"]]);
+  });
+
+  test("an Android phone reads the message by itself, so nothing more is said", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    await openWaitingMap();
+    await wait(10_000);
+    expect(noMapMessage()).toBeTruthy();
+    expect(announce).not.toHaveBeenCalled();
+  });
+});
+
 describe("with a server address", () => {
   // On right now, so the Today chip shows it whatever the real clock says.
   const onNow = (l: Listing, extra: Partial<Listing> = {}): Listing => ({
@@ -527,6 +686,42 @@ describe("with a server address", () => {
     // It can be tried again.
     expect(screen.getByRole("button", { name: "Search this area" })).toBeTruthy();
   });
+
+  const townAsks = () => fetchSpy.mock.calls.filter(([url]) => String(url).includes("km=25")).length;
+
+  test("when the sidequests fail too, today's error shows, and its Try again starts both again", async () => {
+    mapStreets.arrived = false;
+    await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify(pickTown(defaultPhoneState(), "leeds")));
+    await renderRouter(appDir, { initialUrl: "/map" });
+    const error = { name: "The map couldn’t load results" };
+    await screen.findByRole("header", error);
+    await wait(20_000);
+    expect(screen.getByRole("header", error)).toBeTruthy();
+    expect(noMapMessage()).toBeNull();
+    // The message is not on screen, so it is not said either.
+    expect(announce).not.toHaveBeenCalled();
+
+    const old = screen.getByTestId("maplibre-map");
+    answers(async (lat, lng) => quarry(lat, lng));
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("2 sidequests in this area")).toBeTruthy();
+    expect(screen.getByTestId("maplibre-map")).not.toBe(old);
+    expect(noMapMessage()).toBeNull();
+    await wait(10_000);
+    expect(noMapMessage()).toBeTruthy();
+  });
+
+  test("Try again asks for the sidequests again only when they failed", async () => {
+    mapStreets.arrived = false;
+    answers(async (lat, lng) => quarry(lat, lng));
+    await openServerMap();
+    await wait(10_000);
+    const before = townAsks();
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    await wait(1000);
+    expect(noMapMessage()).toBeNull();
+    expect(townAsks()).toBe(before);
+  });
 });
 
 describe("developer screen", () => {
@@ -569,8 +764,6 @@ describe("developer screen", () => {
     await openState("many");
     expect(screen.getAllByTestId("map-pin").length).toBeGreaterThan(1);
   });
-
-  const noMapTitle = { name: "The map can’t load" };
 
   test("opens the version without a map: the message, the count, the card and two buttons", async () => {
     await openState("no map");

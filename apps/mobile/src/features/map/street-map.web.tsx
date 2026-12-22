@@ -1,7 +1,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { MapCamera } from "@app/shared";
 import { space } from "@app/ui";
-import { Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
+import { Map as MapLibreMap, type MapSourceDataEvent, Marker, setWorkerUrl } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { View } from "react-native";
@@ -18,13 +18,24 @@ setWorkerUrl("/maplibre-gl-worker.mjs");
 const place = ({ center, zoom }: MapCamera) => ({ center: [center.lng, center.lat] as [number, number], zoom });
 
 // The street map in the web preview. It fills the space it is given. street-map.tsx is the same for phones.
-export function StreetMap({ theme, target, minZoom, maxZoom, label, markers, covered, onSettle }: StreetMapProps) {
+export function StreetMap({
+  theme,
+  target,
+  minZoom,
+  maxZoom,
+  label,
+  markers,
+  covered,
+  onSettle,
+  onStreets,
+  onCannotDraw,
+}: StreetMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const colours = useMemo(() => mapStyle(theme), [theme]);
   const shown = useRef({ id: target.id, colours });
-  const latest = useRef({ target, colours, minZoom, maxZoom, onSettle });
-  latest.current = { target, colours, minZoom, maxZoom, onSettle };
+  const latest = useRef({ target, colours, minZoom, maxZoom, onSettle, onStreets, onCannotDraw });
+  latest.current = { target, colours, minZoom, maxZoom, onSettle, onStreets, onCannotDraw };
 
   useEffect(() => {
     if (!box.current) return;
@@ -46,12 +57,20 @@ export function StreetMap({ theme, target, minZoom, maxZoom, label, markers, cov
     } catch {
       // Without WebGL there are no streets; the plain background below stays.
       console.warn("This browser cannot draw the street map.");
+      latest.current.onCannotDraw();
       return;
     }
     made.touchZoomRotate.disableRotation();
     made.keyboard.disableRotation();
     // Streets that cannot be loaded, such as when offline, are expected. Unheard, the library reports them as errors.
     made.on("error", () => console.warn("Part of the street map could not be loaded."));
+    // A part of the map that is missing (404) also ends up "loaded", but without the list of what is in it.
+    const onData = (event: MapSourceDataEvent) => {
+      if (event.tile?.state !== "loaded" || !event.tile.latestFeatureIndex) return;
+      made.off("sourcedata", onData);
+      latest.current.onStreets();
+    };
+    made.on("sourcedata", onData);
     made.on("moveend", (event) => {
       const { lat, lng } = made.getCenter();
       const byPerson = "originalEvent" in event && Boolean(event.originalEvent);

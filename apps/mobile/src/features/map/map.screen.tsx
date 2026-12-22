@@ -172,6 +172,8 @@ function MapArea({ view, actions }: Props) {
         }}
       />
       <StreetMap
+        // Trying again makes the map afresh.
+        key={view.attempt}
         theme={theme}
         target={view.target}
         minZoom={view.zoom.min}
@@ -186,6 +188,8 @@ function MapArea({ view, actions }: Props) {
         }))}
         covered={view.noMap}
         onSettle={actions.settle}
+        onStreets={actions.streetsArrived}
+        onCannotDraw={actions.cannotDraw}
       />
     </View>
   );

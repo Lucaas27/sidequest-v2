@@ -143,3 +143,8 @@ export function mapStyle(theme: Theme): StyleSpecification {
     ],
   };
 }
+
+/** The ids of all layers drawn from map data. Something drawn by one of them proves that streets have arrived. */
+export function streetLayerIds(style: StyleSpecification): string[] {
+  return style.layers.filter((layer) => "source" in layer).map((layer) => layer.id);
+}

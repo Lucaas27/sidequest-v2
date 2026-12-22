@@ -1,4 +1,4 @@
-import { mapCamera } from "./src/test/maplibre.fake";
+import { mapCamera, mapStreets } from "./src/test/maplibre.fake";
 import { phone } from "./src/test/notifications.fake";
 import { provider } from "./src/test/provider-sign-in.fake";
 import { keychain } from "./src/test/secure-store.fake";
@@ -31,4 +31,5 @@ beforeEach(() => {
   keychain.reset();
   provider.reset();
   mapCamera.reset();
+  mapStreets.reset();
 });
