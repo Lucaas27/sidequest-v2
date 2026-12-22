@@ -8,6 +8,7 @@ import { installErrorReporting, reportError } from "../src/errors/report";
 import { ListingsProvider } from "../src/store/listings";
 import { LocationProvider } from "../src/store/location";
 import { PhoneStateProvider } from "../src/store/phone-state";
+import { RemindersProvider } from "../src/store/reminders";
 
 // The workflows set this when they publish an update. It is absent in development and in a store build
 // that has not had an update yet, and then nothing is reported.
@@ -24,7 +25,7 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
   return <DefaultErrorBoundary {...props} />;
 }
 
-// The person's kept choices, the phone's location and the listings wrap every screen. The tabs sit inside this stack; Details opens on top of them and the quiz slides up as a sheet.
+// The person's kept choices, the phone's location, the listings and the reminders wrap every screen. The tabs sit inside this stack; Details opens on top of them and the quiz slides up as a sheet.
 export default function RootLayout() {
   const scheme = useScheme();
   const theme = useTheme();
@@ -32,12 +33,14 @@ export default function RootLayout() {
     <PhoneStateProvider>
       <LocationProvider>
         <ListingsProvider>
-          <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="listing/[id]" />
-            <Stack.Screen name="quiz" options={{ presentation: "formSheet" }} />
-          </Stack>
+          <RemindersProvider>
+            <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="listing/[id]" />
+              <Stack.Screen name="quiz" options={{ presentation: "formSheet" }} />
+            </Stack>
+          </RemindersProvider>
         </ListingsProvider>
       </LocationProvider>
     </PhoneStateProvider>
