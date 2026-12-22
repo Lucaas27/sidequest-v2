@@ -1,7 +1,7 @@
 {
   // The factory fills the slug when it renders this template.
   "name": "sidequest-v2-web-staging",
-  // Town pages (/whats-on/<town>), /sitemap.xml and /robots.txt are built by this Worker; every other address is a file from ./dist.
+  // Town pages (/whats-on/<town>), /sitemap.xml, /robots.txt and /town-counts.json are built by this Worker; every other address is a file from ./dist.
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
   "assets": {
@@ -9,7 +9,7 @@
     "binding": "ASSETS",
     // Unknown paths such as /dev get index.html and the app routes them.
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/whats-on/*", "/sitemap.xml", "/robots.txt"]
+    "run_worker_first": ["/whats-on/*", "/sitemap.xml", "/robots.txt", "/town-counts.json"]
   },
   // The API Worker, reached directly rather than through its public address. It deploys before the website.
   "services": [{ "binding": "API", "service": "sidequest-v2-api-staging" }]

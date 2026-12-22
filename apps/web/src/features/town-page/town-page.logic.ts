@@ -131,7 +131,22 @@ export function slugFromPath(pathname: string): string | null {
 // Where a built town page is kept: one copy per town per UK calendar day, so the first visit each day builds it
 // fresh. Bump the version when the page markup changes, so old copies are not served.
 export function townPageCacheKey(slug: string, now: Date): string {
-  return `https://town-pages/v2/${slug}/${toUkDateTime(now).slice(0, 10)}`;
+  return `https://town-pages/v3/${slug}/${ukDate(now)}`;
+}
+
+// The UK date of `now`, as YYYY-MM-DD.
+export function ukDate(now: Date): string {
+  return toUkDateTime(now).slice(0, 10);
+}
+
+// Where one town's weekend count is kept beside its page, for the same UK day.
+export function townCountCacheKey(slug: string, now: Date): string {
+  return `https://town-pages/v1/count/${slug}/${ukDate(now)}`;
+}
+
+// Where the whole /town-counts.json answer is kept for the UK day.
+export function townCountsCacheKey(now: Date): string {
+  return `https://town-pages/v1/counts/${ukDate(now)}`;
 }
 
 // A page is kept only when every listings source answered; a page missing a failed source is built again next visit.

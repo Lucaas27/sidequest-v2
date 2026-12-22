@@ -1,4 +1,4 @@
-import { ListingsReply, ukTowns } from "@app/shared";
+import { KeptTownCount, ListingsReply, type Town, type TownCounts, ukTowns } from "@app/shared";
 import { createElement, type ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { PageDocument } from "../../site/page-document";
@@ -10,11 +10,14 @@ import {
   scriptJson,
   sitemapXml,
   slugFromPath,
+  townCountCacheKey,
+  townCountsCacheKey,
   townFromSlug,
   townPageCacheKey,
   townPageListings,
   townPageState,
   townPageText,
+  ukDate,
   weekendListings,
 } from "./town-page.logic";
 import { TownNotFound, TownPage } from "./town-page.screen";
@@ -31,6 +34,9 @@ export type PageCache = {
 };
 
 const townKm = 25;
+// A kept town page carries its weekend count in this header, so /town-counts.json can read it from the page itself
+// when the count kept beside it has gone.
+const countHeader = "x-weekend-count";
 
 function htmlResponse(page: ReactElement, status: number, cacheControl: string): Response {
   return new Response(`<!DOCTYPE html>${renderToString(page)}`, {
@@ -95,6 +101,63 @@ export async function handleTownPage(
   if (state === "error") return htmlResponse(page, 503, "no-store");
   if (!reply || !keepTownPage(reply.sources)) return htmlResponse(page, 200, "no-store");
   const response = htmlResponse(page, 200, "public, max-age=3600");
+  response.headers.set(countHeader, `${cards.length}`);
+  await cache.put(key, response.clone());
+  const count: KeptTownCount = { count: cards.length, date: ukDate(now) };
+  // Cloudflare's cache follows max-age; the key already changes with the UK day, so a day is enough.
+  await cache.put(
+    townCountCacheKey(town.slug, now),
+    Response.json(count, { headers: { "cache-control": "public, max-age=86400" } }),
+  );
+  return response;
+}
+
+// One town's weekend count for today: the one kept beside its page, or else the page is built (or read from the
+// cache) exactly as a visit would. Null when the listings could not all be read.
+async function townCount(
+  origin: string,
+  town: Town,
+  { api, cache, now }: { api: ServiceBinding; cache: PageCache; now: Date },
+): Promise<number | null> {
+  const kept = await cache.match(townCountCacheKey(town.slug, now));
+  if (kept) {
+    const parsed = KeptTownCount.safeParse(await kept.json().catch(() => null));
+    if (parsed.success && parsed.data.date === ukDate(now)) return parsed.data.count;
+  }
+  const page = await handleTownPage(new Request(`${origin}/whats-on/${town.slug}`), { api, cache, now });
+  // Only the header is needed; the page itself is not read.
+  page.body?.cancel().catch(() => {});
+  const header = page.headers.get(countHeader);
+  return page.ok && header !== null && /^\d+$/.test(header) ? Number(header) : null;
+}
+
+// /town-counts.json: this weekend's count for each front page town, made from the same listings as the town pages.
+// A town whose listings could not be read is left out. A whole answer is kept for the UK day (Cloudflare's cache
+// drops it after an hour, and the kept counts make it again quickly); one with a town missing is kept for ten
+// minutes, so the missing town is tried again then rather than on every visit, each try costing about 40 outside calls.
+export async function handleTownCounts(
+  request: Request,
+  { api, cache, now, towns }: { api: ServiceBinding; cache: PageCache; now: Date; towns: readonly Town[] },
+): Promise<Response> {
+  const key = townCountsCacheKey(now);
+  const kept = await cache.match(key);
+  if (kept) return kept;
+
+  const origin = new URL(request.url).origin;
+  const found = await Promise.all(towns.map((town) => townCount(origin, town, { api, cache, now })));
+  const counts: TownCounts["counts"] = {};
+  towns.forEach((town, index) => {
+    const count = found[index];
+    if (count !== null && count !== undefined) counts[town.slug] = count;
+  });
+  const body: TownCounts = { counts };
+  const whole = Object.keys(counts).length === towns.length;
+  const response = new Response(JSON.stringify(body), {
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": whole ? "public, max-age=3600" : "public, max-age=600",
+    },
+  });
   await cache.put(key, response.clone());
   return response;
 }

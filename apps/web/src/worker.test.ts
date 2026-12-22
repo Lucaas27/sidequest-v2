@@ -67,3 +67,22 @@ test("serves robots.txt pointing at this site's sitemap and keeping /dev out", a
   expect(text).toContain("Sitemap: https://other.test/sitemap.xml\n");
   expect(asked).toEqual([]);
 });
+
+test("serves the weekend counts of the eight front page towns", async () => {
+  const { env: e, asked } = env();
+  const response = await route(new Request("https://site.test/town-counts.json"), e, noCache, new Date(sampleNow));
+  expect(response.status).toBe(200);
+  const { counts } = await response.json();
+  expect(Object.keys(counts)).toEqual([
+    "london",
+    "manchester",
+    "leeds",
+    "birmingham",
+    "glasgow",
+    "bristol",
+    "edinburgh",
+    "liverpool",
+  ]);
+  expect(counts.leeds).toBeGreaterThan(0);
+  expect(asked).toEqual([]);
+});

@@ -18,9 +18,17 @@ export function townWeekendCounts(
   }
   return towns.map(({ slug, name }) => {
     const count = counts.get(slug) ?? 0;
-    return { slug, name, count, text: `${count} ${count === 1 ? "sidequest" : "sidequests"} this weekend` };
+    return { slug, name, count, text: countText(count) };
   });
 }
+
+// A tile's line for a known weekend count: '1 sidequest this weekend', '42 sidequests this weekend'.
+function countText(count: number): string {
+  return `${count} ${count === 1 ? "sidequest" : "sidequests"} this weekend`;
+}
+
+// What a tile says when it has no number.
+const noCountText = "What’s on this weekend";
 
 export type TownLink = { slug: string; name: string; href: string };
 
@@ -48,7 +56,16 @@ export type TownTile = TownLink & { text: string };
 export function townTiles(towns: readonly Town[], listings: readonly Listing[] | null, now: Date | string): TownTile[] {
   const tiles = tileTowns(towns);
   const texts = listings ? townWeekendCounts(listings, tiles, now).map((count) => count.text) : [];
-  return townLinks(tiles).map((link, index) => ({ ...link, text: texts[index] ?? "What’s on this weekend" }));
+  return townLinks(tiles).map((link, index) => ({ ...link, text: texts[index] ?? noCountText }));
+}
+
+// The tiles with the real weekend counts from /town-counts.json, by town slug. A town without a number (its listings
+// could not be read, or the counts are not known yet or at all) just says what it opens.
+export function countedTiles(towns: readonly Town[], counts: Readonly<Record<string, number>> | null): TownTile[] {
+  return townLinks(tileTowns(towns)).map((link) => {
+    const count = counts?.[link.slug];
+    return { ...link, text: count === undefined ? noCountText : countText(count) };
+  });
 }
 
 export type LandingCard = SiteCard;

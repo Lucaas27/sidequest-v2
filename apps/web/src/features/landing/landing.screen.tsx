@@ -13,6 +13,7 @@ export function LandingScreen({
   links,
   country = "gb",
   listings,
+  countsUrl,
   fetcher,
 }: {
   name: string;
@@ -22,9 +23,12 @@ export function LandingScreen({
   country?: string;
   // Listings to count and show; the sample data when left out, and none at all with null.
   listings?: Listing[] | null;
+  // Where the real weekend counts are read from (the live site's /town-counts.json); the tiles count the listings
+  // above when left out.
+  countsUrl?: string;
   fetcher?: typeof fetch;
 }) {
-  const page = useLanding({ listings, bundleId, links, country, fetcher });
+  const page = useLanding({ listings, countsUrl, bundleId, links, country, fetcher });
 
   return (
     <div className="site lp">

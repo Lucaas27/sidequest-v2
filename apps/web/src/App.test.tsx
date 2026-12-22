@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
 test("/ is the front page that sends people to the app", () => {
@@ -24,4 +24,21 @@ test("/dev falls back to the front page in production", () => {
   render(<App path="/dev" mode="production" />);
   expect(screen.queryByText("Developer")).toBeNull();
   expect(screen.getByRole("heading", { level: 1, name: "Go off script." })).toBeTruthy();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test("the front page tiles show the weekend counts the site serves at /town-counts.json", async () => {
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input) =>
+      String(input) === "/town-counts.json"
+        ? Response.json({ counts: { leeds: 12 } })
+        : Response.json({ resultCount: 0, results: [] }),
+    );
+  render(<App path="/" mode="production" />);
+  expect(await screen.findByText("12 sidequests this weekend")).toBeTruthy();
+  expect(fetch.mock.calls.map(([input]) => String(input))).toContain("/town-counts.json");
 });

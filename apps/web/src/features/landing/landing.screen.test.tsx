@@ -189,3 +189,91 @@ test("shows the listings it is given, so the developer page can show empty and f
   expect(screen.getAllByText("0 sidequests this weekend")).toHaveLength(8);
   await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
 });
+
+// Answers the counts address with `counts` (or fails with `fail`) and tells Apple the app is not live yet.
+function countsFetcher(answerCounts: () => Response | Promise<Response>) {
+  return vi.fn(async (input: RequestInfo | URL) =>
+    String(input) === "/town-counts.json" ? answerCounts() : Response.json({ resultCount: 0, results: [] }),
+  );
+}
+const tileTexts = () => {
+  const [towns] = within(screen.getByRole("region", { name: "What’s on near you" })).getAllByRole("list");
+  if (!towns) throw new Error("no town tiles");
+  return within(towns)
+    .getAllByRole("link")
+    .map((tile) => [tile.getAttribute("href"), tile.querySelector("small")?.textContent]);
+};
+
+test("reads the real weekend counts once and shows them on the tiles", async () => {
+  const fetcher = countsFetcher(() =>
+    Response.json({
+      counts: { london: 42, manchester: 1, leeds: 0, birmingham: 7, bristol: 3, edinburgh: 9, liverpool: 2 },
+    }),
+  );
+  render(
+    <LandingScreen
+      name="Sidequest"
+      bundleId="com.example.sample"
+      links={none}
+      countsUrl="/town-counts.json"
+      fetcher={fetcher}
+    />,
+  );
+  await screen.findByText("42 sidequests this weekend");
+  expect(tileTexts()).toEqual([
+    ["/whats-on/london", "42 sidequests this weekend"],
+    ["/whats-on/manchester", "1 sidequest this weekend"],
+    ["/whats-on/leeds", "0 sidequests this weekend"],
+    ["/whats-on/birmingham", "7 sidequests this weekend"],
+    ["/whats-on/glasgow", "What’s on this weekend"],
+    ["/whats-on/bristol", "3 sidequests this weekend"],
+    ["/whats-on/edinburgh", "9 sidequests this weekend"],
+    ["/whats-on/liverpool", "2 sidequests this weekend"],
+  ]);
+  expect(fetcher.mock.calls.filter(([input]) => String(input) === "/town-counts.json")).toHaveLength(1);
+});
+
+test("says what's on this weekend, with no sample numbers, while the counts are on their way", async () => {
+  const fetcher = countsFetcher(() => new Promise<Response>(() => {}));
+  render(
+    <LandingScreen
+      name="Sidequest"
+      bundleId="com.example.sample"
+      links={none}
+      countsUrl="/town-counts.json"
+      fetcher={fetcher}
+    />,
+  );
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  expect(tileTexts().map(([, text]) => text)).toEqual(Array(8).fill("What’s on this weekend"));
+});
+
+test("still links every tile to its town, without numbers, when the counts cannot be read", async () => {
+  const failures: (() => Response | Promise<Response>)[] = [
+    () => Promise.reject(new Error("offline")),
+    () => new Response("boom", { status: 503 }),
+    () => new Response("<!doctype html>", { status: 200 }),
+    () => Response.json({ counts: { london: "lots" } }),
+  ];
+  for (const failure of failures) {
+    const fetcher = countsFetcher(failure);
+    const { unmount } = render(
+      <LandingScreen
+        name="Sidequest"
+        bundleId="com.example.sample"
+        links={none}
+        countsUrl="/town-counts.json"
+        fetcher={fetcher}
+      />,
+    );
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(tileTexts()).toEqual(
+      ["london", "manchester", "leeds", "birmingham", "glasgow", "bristol", "edinburgh", "liverpool"].map((slug) => [
+        `/whats-on/${slug}`,
+        "What’s on this weekend",
+      ]),
+    );
+    unmount();
+  }
+});
