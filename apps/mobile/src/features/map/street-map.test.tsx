@@ -16,6 +16,7 @@ const props = (over: Partial<StreetMapProps> = {}): StreetMapProps => ({
   maxZoom: 18,
   label: "Map of Leeds city centre",
   markers: [],
+  covered: false,
   onSettle: () => {},
   ...over,
 });
@@ -128,4 +129,20 @@ test("one tap on a marker counts once, because only the pin inside listens", asy
   expect(screen.getByTestId("maplibre-marker").props).not.toHaveProperty("onPress");
   await fireEvent.press(screen.getByText("£14"));
   expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+test("while covered, it stays the same map but takes no taps and is hidden from screen readers", async () => {
+  const { rerender } = await render(<StreetMap {...props()} />);
+  const before = map();
+  await rerender(<StreetMap {...props({ covered: true })} />);
+  expect(screen.queryByTestId("maplibre-map")).toBeNull();
+  const hidden = screen.getByTestId("maplibre-map", { includeHiddenElements: true });
+  expect(hidden).toBe(before);
+  expect(hidden.parent?.props).toMatchObject({
+    pointerEvents: "none",
+    accessibilityElementsHidden: true,
+    importantForAccessibility: "no-hide-descendants",
+  });
+  await rerender(<StreetMap {...props()} />);
+  expect(map()).toBe(before);
 });

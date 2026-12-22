@@ -59,6 +59,8 @@ export type MapPin = {
 
 export type MapScreenView = {
   status: MapStatus;
+  // The streets can't load, so a message covers the map. Never with status "error", which has its own message.
+  noMap: boolean;
   area: string;
   day: { chip: DayChip; label: string };
   pills: FilterSummary;
@@ -195,8 +197,10 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
           ? "empty"
           : "ready";
 
+  const noMap = preview?.kind === "listings" && preview.noMap === true && status !== "error";
+
   const pins: MapPin[] =
-    status === "ready"
+    status === "ready" && !noMap
       ? shown.map((l) => {
           const text = pinText(l);
           return {
@@ -216,13 +220,14 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
   const zoomLimits = { min: minMapZoom(view), max: maxMapZoom };
   const screenView: MapScreenView = {
     status,
+    noMap,
     area: areaOf(searched?.view ?? view),
     day: { chip: filters.day, label: today?.label ?? filters.day },
     pills: filterSummary(filters),
     count: countText(shown.length),
     pins,
     card: status === "ready" && selected ? mapCard(selected, from, now) : null,
-    canSearch: (moved || search === "searching") && status !== "loading" && status !== "error",
+    canSearch: !noMap && (moved || search === "searching") && status !== "loading" && status !== "error",
     search,
     target: placed.target,
     zoom: zoomLimits,

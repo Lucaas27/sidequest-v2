@@ -7,7 +7,8 @@ import { devEnabled } from "./dev-enabled";
 // and a preview only shows when devEnabled() is true, so production builds always show real data.
 
 export type ScreenPreview =
-  | { name: string; kind: "listings"; listings: Listing[] }
+  // noMap: the Map tab says that the map can’t load. The other screens ignore it.
+  | { name: string; kind: "listings"; listings: Listing[]; noMap?: true }
   | { name: "loading"; kind: "loading" }
   | { name: "error"; kind: "error" };
 

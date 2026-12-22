@@ -1,13 +1,14 @@
 import type { MapCamera } from "@app/shared";
 import { Camera, type CameraRef, Map as MapLibreMap, Marker } from "@maplibre/maplibre-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { View } from "react-native";
 import { mapStyle } from "./map-style.logic";
 import type { StreetMapProps } from "./street-map.types";
 
 const place = ({ center, zoom }: MapCamera) => ({ center: [center.lng, center.lat] as [number, number], zoom });
 
 // The street map on phones. It fills the space it is given. street-map.web.tsx is the same for the web.
-export function StreetMap({ theme, target, minZoom, maxZoom, label, markers, onSettle }: StreetMapProps) {
+export function StreetMap({ theme, target, minZoom, maxZoom, label, markers, covered, onSettle }: StreetMapProps) {
   const camera = useRef<CameraRef>(null);
   const [start] = useState(target);
   const movedTo = useRef(target.id);
@@ -31,27 +32,34 @@ export function StreetMap({ theme, target, minZoom, maxZoom, label, markers, onS
   };
 
   return (
-    <MapLibreMap
-      style={{ flex: 1, backgroundColor: theme.mapLand }}
-      mapStyle={colours}
-      accessibilityLabel={label}
-      touchRotate={false}
-      touchPitch={false}
-      logo={false}
-      compass={false}
-      attribution={false}
-      onDidFinishLoadingStyle={onReady}
-      onRegionDidChange={({ nativeEvent: { center, zoom, userInteraction } }) =>
-        onSettle({ center: { lat: center[1], lng: center[0] }, zoom }, userInteraction)
-      }
+    <View
+      style={{ flex: 1 }}
+      pointerEvents={covered ? "none" : "auto"}
+      accessibilityElementsHidden={covered}
+      importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
     >
-      <Camera ref={camera} initialViewState={initialViewState} minZoom={minZoom} maxZoom={maxZoom} />
-      {markers.map(({ id, lat, lng, onTop, node }) => (
-        // No press handler here: the node inside handles taps, so one tap never counts twice.
-        <Marker key={id} id={id} lngLat={[lng, lat]} anchor="bottom" style={{ zIndex: onTop ? 1 : 0 }}>
-          {node}
-        </Marker>
-      ))}
-    </MapLibreMap>
+      <MapLibreMap
+        style={{ flex: 1, backgroundColor: theme.mapLand }}
+        mapStyle={colours}
+        accessibilityLabel={label}
+        touchRotate={false}
+        touchPitch={false}
+        logo={false}
+        compass={false}
+        attribution={false}
+        onDidFinishLoadingStyle={onReady}
+        onRegionDidChange={({ nativeEvent: { center, zoom, userInteraction } }) =>
+          onSettle({ center: { lat: center[1], lng: center[0] }, zoom }, userInteraction)
+        }
+      >
+        <Camera ref={camera} initialViewState={initialViewState} minZoom={minZoom} maxZoom={maxZoom} />
+        {markers.map(({ id, lat, lng, onTop, node }) => (
+          // No press handler here: the node inside handles taps, so one tap never counts twice.
+          <Marker key={id} id={id} lngLat={[lng, lat]} anchor="bottom" style={{ zIndex: onTop ? 1 : 0 }}>
+            {node}
+          </Marker>
+        ))}
+      </MapLibreMap>
+    </View>
   );
 }

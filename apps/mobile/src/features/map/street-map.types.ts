@@ -15,6 +15,8 @@ export type StreetMapProps = {
   /** What a screen reader calls the map. */
   label: string;
   markers: StreetMapMarker[];
+  /** Something lies over the whole map. It keeps its size and place, but not for taps, screen readers or the keyboard. */
+  covered: boolean;
   /** Called each time the map comes to rest. */
   onSettle: (camera: MapCamera, byPerson: boolean) => void;
 };
