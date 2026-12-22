@@ -16,6 +16,7 @@ import locationsJson from "./fixtures/viator-locations-bulk.json";
 import productsJson from "./fixtures/viator-products-search.json";
 import {
   nextStart,
+  startPostcode,
   viatorDestinationFor,
   viatorDestinations,
   viatorStop,
@@ -328,5 +329,41 @@ describe("viatorStop", () => {
     const l = Listing.parse(viatorToListing(product("265520P3"), parliamentSquare, { now, stop: tower }));
     expect(l.meetingPoint).toBe("Parliament Square");
     expect(l.approxPlace).toBeUndefined();
+  });
+});
+
+describe("startPostcode", () => {
+  const saying = (description?: string) => ({
+    ...product("265520P3"),
+    logistics: { start: [{ location: { ref: "LOC-1" }, ...(description === undefined ? {} : { description }) }] },
+  });
+
+  it("finds the postcode in the meeting point's words, however it is written", () => {
+    expect(startPostcode(saying("9 St Stephens Street, Bristol BS1 1EE"))).toBe("BS1 1EE");
+    expect(startPostcode(saying("Bike tours meet at 189 Hercules Road, London, SE17LD."))).toBe("SE1 7LD");
+    expect(startPostcode(saying("Angel Meadow, m60 0ag."))).toBe("M60 0AG");
+  });
+
+  it("gives nothing when there is no postcode", () => {
+    expect(startPostcode(saying("Meet by the castle gates at 10am"))).toBeUndefined();
+    expect(startPostcode(saying())).toBeUndefined();
+    expect(startPostcode({ ...product("265520P3"), logistics: undefined })).toBeUndefined();
+  });
+});
+
+describe("viatorStop and vague places", () => {
+  it("skips a stop that is only a town or a region, and takes the next one", () => {
+    const place = (reference: string, name: string) =>
+      ViatorLocation.parse({ provider: "TRIPADVISOR", reference, name, center: { latitude: 53.96, longitude: -1.08 } });
+    const places = new Map(
+      [place("A", "Yorkshire"), place("B", "York"), place("C", "York City Walls")].map((l) => [l.reference, l]),
+    );
+    const visits = (...refs: string[]) => ({
+      ...product("265520P3"),
+      itinerary: { pointsOfInterest: refs.map((ref) => ({ ref })) },
+    });
+    const york = { lat: 53.96, lng: -1.0873 };
+    expect(viatorStop(visits("A", "B", "C"), places, york)?.name).toBe("York City Walls");
+    expect(viatorStop(visits("A", "B"), places, york)).toBeUndefined();
   });
 });

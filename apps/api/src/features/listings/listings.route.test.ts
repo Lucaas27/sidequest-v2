@@ -28,7 +28,12 @@ const noHours = { latitude: 0, longitude: 0, hourly: { time: [], temperature_2m:
 // A stand-in for Skiddle, Viator and Open-Meteo together. Each answers with its recorded Leeds replies (Open-Meteo
 // with no hours) unless a test hands in its own answer. Viator's recorded replies come from its test service.
 function providersFetch(
-  answers: { skiddle?: () => Response; viator?: (url: URL) => Response | undefined; weather?: () => Response } = {},
+  answers: {
+    skiddle?: () => Response;
+    viator?: (url: URL) => Response | undefined;
+    weather?: () => Response;
+    postcodes?: () => Response;
+  } = {},
 ) {
   const calls: Call[] = [];
   const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -37,6 +42,7 @@ function providersFetch(
     calls.push({ url, method: init?.method ?? "GET", body, headers: new Headers(init?.headers) });
     if (url.hostname === "www.skiddle.com") return answers.skiddle?.() ?? Response.json(recorded);
     if (url.hostname === "api.open-meteo.com") return answers.weather?.() ?? Response.json(noHours);
+    if (url.hostname === "api.postcodes.io") return answers.postcodes?.() ?? Response.json({ status: 200, result: [] });
     const own = answers.viator?.(url);
     if (own) return own;
     if (url.pathname.endsWith("/products/search")) return Response.json(viatorSearch);
@@ -366,6 +372,56 @@ describe("GET /listings with Viator", () => {
       dateConfirmed: true,
     });
     expect(viatorCalls().filter((c) => c.url.pathname.endsWith("/locations/bulk"))).toHaveLength(1);
+  });
+
+  // The same tour, with a postcode in its meeting point's words and a stop it could also be placed at.
+  function tourWithPostcode(postcodes: () => Response) {
+    const tour = viatorDetails.find((d) => d.productCode === "172733P1");
+    const [start] = tour?.logistics.start ?? [];
+    const logistics = { start: [{ ...start, description: "Meet at 1 City Square, Leeds LS12ES." }] };
+    const itinerary = { pointsOfInterest: [{ ref: "LOC-6eKJ+or5y8o99Qw0C8xWyGt3IV2r5ciu1/VPnJKThTE=" }] };
+    return providersFetch({
+      viator: (url) =>
+        url.pathname.endsWith("/products/172733P1") ? Response.json({ ...tour, logistics, itinerary }) : undefined,
+      postcodes,
+    });
+  }
+
+  it("places a tour at the postcode in its meeting point's words, before any stop", async () => {
+    const found = { postcode: "LS1 2ES", latitude: 53.7965, longitude: -1.5478, admin_district: "Leeds" };
+    const { fetch, calls } = tourWithPostcode(() =>
+      Response.json({ status: 200, result: [{ query: "LS1 2ES", result: found }] }),
+    );
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    expect(reply.listings.find((l) => l.id === "viator-172733P1")).toMatchObject({
+      lat: 53.7965,
+      lng: -1.5478,
+      meetingPoint: "Near LS1 2ES",
+      area: "Leeds",
+      approxPlace: true,
+    });
+    const asked = calls.filter((c) => c.url.hostname === "api.postcodes.io");
+    expect(asked.map((c) => c.body)).toEqual([{ postcodes: ["LS1 2ES"] }]);
+    expect(asked[0]?.headers.get("exp-api-key")).toBeNull();
+  });
+
+  it.each([
+    ["fails", () => new Response("busy", { status: 500 })],
+    ["does not know the postcode", () => Response.json({ status: 200, result: [{ query: "LS1 2ES", result: null }] })],
+  ])("falls back to a stop when the postcode service %s", async (_, postcodes) => {
+    const { fetch } = tourWithPostcode(postcodes);
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    expect(reply.sources.viator).toBe("ok");
+    expect(reply.listings.find((l) => l.id === "viator-172733P1")?.meetingPoint).toBe("Visits RHS Garden Harlow Carr");
+  });
+
+  it("asks the postcode service nothing when no meeting point has a postcode", async () => {
+    const { fetch, calls } = providersFetch();
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    await route.request(leedsWide);
+    expect(calls.some((c) => c.url.hostname === "api.postcodes.io")).toBe(false);
   });
 
   it("still lists the others when a tour's itinerary has a shape we do not know", async () => {
