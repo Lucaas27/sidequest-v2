@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { appSignInUrl, SignInLink, SignInOptions, signInPageUrl } from "./index.ts";
+import { appSignInUrl, KeptAccount, SessionReply, SignInLink, SignInOptions, signInPageUrl } from "./index.ts";
 
 test("SignInOptions says which ways to sign in are on", () => {
   expect(SignInOptions.safeParse({ enabled: false, email: false, apple: false, google: false }).success).toBe(true);
@@ -28,4 +28,22 @@ test("appSignInUrl opens the app's sign-in with the address and code", () => {
   const query = new URLSearchParams(link.split("?")[1]);
   expect(query.get("email")).toBe("a+b@example.com");
   expect(query.get("code")).toBe("012345");
+});
+
+test("KeptAccount is the last options and the signed-in address, or none", () => {
+  const options = { enabled: true, email: true, apple: false, google: false };
+  expect(KeptAccount.safeParse({ options, email: "person@example.com" }).success).toBe(true);
+  expect(KeptAccount.safeParse({ options, email: null }).success).toBe(true);
+  expect(KeptAccount.safeParse({ options, email: "not an address" }).success).toBe(false);
+  expect(KeptAccount.safeParse({ email: null }).success).toBe(false);
+});
+
+test("SessionReply is the signed-in person's address, or null when nobody is signed in", () => {
+  expect(
+    SessionReply.parse({ session: { id: "s" }, user: { id: "u", email: "person@example.com", name: "" } }),
+  ).toEqual({
+    user: { email: "person@example.com" },
+  });
+  expect(SessionReply.parse(null)).toBeNull();
+  expect(SessionReply.safeParse({ user: {} }).success).toBe(false);
 });

@@ -9,6 +9,14 @@ export const SignInOptions = z.object({
 });
 export type SignInOptions = z.infer<typeof SignInOptions>;
 
+// GET /api/auth/get-session on the API: the signed-in person, or null. Only what the phone reads is kept.
+export const SessionReply = z.object({ user: z.object({ email: z.email() }) }).nullable();
+export type SessionReply = z.infer<typeof SessionReply>;
+
+// What the phone keeps about accounts, so it still knows who is signed in when the network is gone.
+export const KeptAccount = z.object({ options: SignInOptions, email: z.email().nullable() });
+export type KeptAccount = z.infer<typeof KeptAccount>;
+
 // What the emailed link carries: the address and the 6-digit code that was sent to it.
 export const SignInLink = z.object({
   email: z.email(),

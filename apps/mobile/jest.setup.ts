@@ -1,8 +1,24 @@
 import { phone } from "./src/test/notifications.fake";
+import { keychain } from "./src/test/secure-store.fake";
 
 // The phone's notification centre is stood in for in every test (see src/test/notifications.fake.ts).
 jest.mock("expo-notifications", () => require("./src/test/notifications.fake").notificationsModule);
+// So is the phone's keychain, where the sign-in session is kept (see src/test/secure-store.fake.ts).
+jest.mock("expo-secure-store", () => require("./src/test/secure-store.fake").secureStoreModule);
+
+// A store build carries its address scheme from app.config.ts; jest does not read that file, and Better Auth's Expo
+// plugin (through expo-linking) needs it to name the app on each sign-in call. Tests run as a store build with
+// only that scheme.
+jest.mock("expo-constants", () => {
+  const actual = jest.requireActual("expo-constants");
+  const constants = Object.create(actual.default, {
+    expoConfig: { value: { scheme: "sidequest-v2" } },
+    executionEnvironment: { value: "standalone" },
+  });
+  return { ...actual, __esModule: true, default: constants };
+});
 
 beforeEach(() => {
   phone.reset();
+  keychain.reset();
 });
