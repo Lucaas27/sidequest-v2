@@ -353,8 +353,68 @@ test("setup-staging.yml puts each Apple and Google sign-in detail on the staging
   }
 });
 
-test("setup-production.yml does not handle the Apple or Google sign-in details", () => {
-  assert.doesNotMatch(JSON.stringify(docs["setup-production"]), /APPLE_CLIENT|APPLE_APP_BUNDLE_ID|GOOGLE_CLIENT/);
+// Each name on the production Worker, the repository secret it comes from, and what the owner reads when it is missing.
+const productionKeys = [
+  ["RESEND_API_KEY", "RESEND_API_KEY", "email stays switched off."],
+  ["MAIL_FROM", "MAIL_FROM", "Resend's test sender reaches only the owner."],
+  ["SKIDDLE_API_KEY", "SKIDDLE_API_KEY", "Skiddle events stay off."],
+  ["SKIDDLE_AFFILIATE_TAG", "SKIDDLE_AFFILIATE_TAG", "Skiddle links carry no affiliate tag."],
+  ["VIATOR_API_KEY", "VIATOR_PRODUCTION_API_KEY", "Viator experiences stay off."],
+  ["APPLE_CLIENT_ID", "APPLE_CLIENT_ID", "Sign in with Apple stays off."],
+  ["GOOGLE_CLIENT_ID", "GOOGLE_PRODUCTION_CLIENT_ID", "Sign in with Google stays off."],
+];
+
+// Runs the step that sets the production secrets with a stand-in npx, which notes what would be stored on which Worker.
+function setProductionSecrets(given) {
+  const root = mkdtempSync(`${tmpdir()}/production-secrets-`);
+  try {
+    writeFileSync(
+      `${root}/npx`,
+      '#!/bin/bash\nif [ "$3" = list ]; then echo \'[{"name":"BETTER_AUTH_SECRET"}]\'; else echo "$4 $6 $(cat)" >> "$PUTS"; fi\n',
+      { mode: 0o755 },
+    );
+    writeFileSync(`${root}/puts`, "");
+    const step = docs["setup-production"].jobs.setup.steps.find((s) => s.id === "secrets");
+    const result = spawnSync("bash", ["-eo", "pipefail", "-c", step.run], {
+      cwd: new URL("..", import.meta.url),
+      encoding: "utf8",
+      env: { PATH: `${root}:${process.env.PATH}`, PUTS: `${root}/puts`, ...given },
+    });
+    return { ...result, puts: readFileSync(`${root}/puts`, "utf8").split("\n").filter(Boolean) };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("setup-production.yml copies each live key to the production Worker under the name the API reads", () => {
+  const step = docs["setup-production"].jobs.setup.steps.find((s) => s.id === "secrets");
+  for (const [, secret] of productionKeys) assert.equal(step.env[secret], `\${{ secrets.${secret} }}`, secret);
+  const given = Object.fromEntries(productionKeys.map(([, secret]) => [secret, `value-of-${secret}`]));
+  const { status, stdout, stderr, puts } = setProductionSecrets(given);
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(
+    puts,
+    productionKeys.map(([name, secret]) => `${name} sidequest-v2-api-production value-of-${secret}`),
+  );
+  assert.doesNotMatch(stdout + stderr, /value-of-|is not set/);
+});
+
+test("setup-production.yml says plainly which live keys are missing, and leaves those alone", () => {
+  const { status, stdout, stderr, puts } = setProductionSecrets({});
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(puts, []);
+  assert.deepEqual(stdout.trim().split("\n"), [
+    "BETTER_AUTH_SECRET is already set.",
+    ...productionKeys.map(([, secret, effect]) => `${secret} is not set; ${effect}`),
+  ]);
+});
+
+test("the test version's Viator key and Google id never reach the live app, nor the live ones the test version", () => {
+  const live = JSON.stringify(docs["setup-production"]);
+  assert.doesNotMatch(live, /secrets\.(VIATOR_API_KEY|GOOGLE_CLIENT_ID)\b/);
+  for (const n of ["setup-staging", "staging"]) {
+    assert.doesNotMatch(text[n], /VIATOR_PRODUCTION_API_KEY|GOOGLE_PRODUCTION_CLIENT_ID/, n);
+  }
 });
 
 test("the marker job installs and deploys nothing", () => {
@@ -448,7 +508,6 @@ test("both production wrangler configs name the sidequest-v2 production resource
   assert.match(api, /"database_name": "[a-z0-9{}-]+-production"/);
   assert.match(api, /"database_id": "production-database-id"/);
   assert.match(api, /"bucket_name": "[a-z0-9{}-]+-production-files"/);
-  assert.match(api, /"AUTH_ENABLED": "false"/);
   assert.doesNotMatch(api, /staging/);
   const web = readFileSync(new URL("../apps/web/wrangler.production.jsonc", import.meta.url), "utf8");
   assert.match(web, /"name": "[a-z0-9{}-]+-web-production"/);
@@ -482,6 +541,18 @@ test("both api wrangler configs switch Workers Logs on", () => {
     const config = parse(api.replace(/^\s*\/\/.*$/gm, ""));
     assert.equal(config.observability?.enabled, true, f);
   }
+});
+
+test("sign-in and the Thursday email are on in both apps, and only the test version uses Viator's test service", () => {
+  const [staging, production] = ["wrangler.jsonc", "wrangler.production.jsonc"].map((f) =>
+    parse(readFileSync(new URL(`../apps/api/${f}`, import.meta.url), "utf8").replace(/^\s*\/\/.*$/gm, "")),
+  );
+  assert.equal(staging.vars.AUTH_ENABLED, "true");
+  assert.equal(production.vars.AUTH_ENABLED, "true");
+  assert.deepEqual(staging.triggers, { crons: ["*/2 7-11 * * THU"] });
+  assert.deepEqual(production.triggers, staging.triggers);
+  assert.equal(staging.vars.VIATOR_BASE_URL, "https://api.sandbox.viator.com/partner");
+  assert.equal("VIATOR_BASE_URL" in production.vars, false);
 });
 
 test("setup-production.yml deploys only on the run that created the database, or when redeploy is set", () => {
