@@ -1,6 +1,6 @@
 // The only phone file that imports Better Auth. Everything else talks to the sign-in server through this module.
 
-import { SessionReply, SignInOptions } from "@app/shared";
+import { AccountState, SessionReply, SignInOptions } from "@app/shared";
 import { expoClient } from "@better-auth/expo/client";
 import { emailOTPClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
@@ -113,4 +113,43 @@ export function signOut(): Promise<AuthResult<null>> {
     const { error } = await auth.signOut();
     return error ? { ok: false, error: errorFrom(error) } : { ok: true, value: null };
   });
+}
+
+// How long to wait for the account's copy before giving up, so one lost answer does not hold up later syncs.
+const accountTimeoutMs = 20_000;
+
+// One call to /account/state as the signed-in person. It throws when there is no answer.
+async function askAccount(method: "GET" | "PUT", state?: AccountState): Promise<Response> {
+  const base = apiUrl();
+  const cookie = await client()?.getCookie();
+  if (!base || !cookie) throw new Error("Nobody is signed in");
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), accountTimeoutMs);
+  try {
+    return await fetch(`${base}/account/state`, {
+      method,
+      // The session comes from the keychain, not from cookies the phone may keep by itself.
+      credentials: "omit",
+      headers: { accept: "application/json", cookie, ...(state ? { "content-type": "application/json" } : {}) },
+      body: state ? JSON.stringify(state) : undefined,
+      signal: stop.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The account's copy of the person's saved things and choices, or null when it has none yet. Throws when it cannot
+// be read, so a copy this app does not understand is never written over.
+export async function accountState(): Promise<AccountState | null> {
+  const res = await askAccount("GET");
+  if (res.status === 404 && (await res.json())?.error === "no_account_state") return null;
+  if (!res.ok) throw new Error(`The server answered ${res.status}`);
+  return AccountState.parse(await res.json());
+}
+
+// Replaces the account's copy. Throws when the server did not take it.
+export async function sendAccountState(state: AccountState): Promise<void> {
+  const res = await askAccount("PUT", state);
+  if (!res.ok) throw new Error(`The server answered ${res.status}`);
 }

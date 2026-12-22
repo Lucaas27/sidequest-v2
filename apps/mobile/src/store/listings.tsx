@@ -45,6 +45,8 @@ export type Listings = {
   saved: Listing[];
   // False until the copies of saved listings kept on the phone have been read, so \`saved\` may still be missing some.
   savedReady: boolean;
+  // Takes in copies of saved listings from the account, so they show here too. A copy already on the phone stays.
+  keepCopies: (listings: readonly Listing[]) => void;
 };
 
 const ListingsContext = createContext<Listings | null>(null);
@@ -65,6 +67,9 @@ export function ListingsProvider({ children }: { children: ReactNode }) {
 function townFor(slug: string, towns: readonly Town[]): Town | null {
   return towns.find((t) => t.slug === slug) ?? towns.find((t) => t.slug === "leeds") ?? towns[0] ?? null;
 }
+
+// Sample listings are all on the phone already.
+const ignoreCopies = () => {};
 
 function SampleListings({ children }: { children: ReactNode }) {
   const { state } = usePhoneState();
@@ -90,6 +95,7 @@ function SampleListings({ children }: { children: ReactNode }) {
       searchArea: null,
       saved,
       savedReady: true,
+      keepCopies: ignoreCopies,
     }),
     [listings, towns, town, refresh, byId, saved],
   );
@@ -219,6 +225,12 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
       cancelled = true;
     };
   }, []);
+  const keepCopies = useCallback((listings: readonly Listing[]) => {
+    setKeptSaved((kept) => {
+      const missing = listings.filter((l) => !kept?.some((k) => k.id === l.id));
+      return missing.length ? [...(kept ?? none), ...missing] : kept;
+    });
+  }, []);
   const saved = useMemo(
     () => (keptSaved === null ? null : savedCopies(state.savedIds, seen, keptSaved)),
     [state.savedIds, seen, keptSaved],
@@ -234,7 +246,7 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
 
   const shown = byTown[slug];
   const status = listingsStatus(shown, failedFor === slug);
-  // Copies kept when the app opened, so a listing unsaved on Details stays open there.
+  // Copies kept when the app opened or taken in from the account, so a listing unsaved on Details stays open there.
   const savedById = useMemo(() => new Map((keptSaved ?? none).map((l) => [l.id, l])), [keptSaved]);
   const byId = useCallback((id: string) => seen.get(id) ?? savedById.get(id) ?? null, [seen, savedById]);
   const value = useMemo<Listings>(
@@ -249,8 +261,9 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
       searchArea,
       saved: saved ?? none,
       savedReady: saved !== null,
+      keepCopies,
     }),
-    [shown, towns, town, now, status, refresh, byId, searchArea, saved],
+    [shown, towns, town, now, status, refresh, byId, searchArea, saved, keepCopies],
   );
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
 }
