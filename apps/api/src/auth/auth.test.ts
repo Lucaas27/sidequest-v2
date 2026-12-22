@@ -46,6 +46,41 @@ describe("auth switched on", () => {
     expect(mailer.sent[0]?.text).toMatch(/\b\d{6}\b/);
   });
 
+  it("emails a link to the open page on the asked origin and the same code, titled 'Sign in to Sidequest'", async () => {
+    const mailer = createFakeMailer();
+    const auth = createAuth(options(mailer));
+    await auth.handler(
+      new Request("https://api.example.com/api/auth/email-otp/send-verification-otp", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: base },
+        body: JSON.stringify({ email: "a+b@example.com", type: "sign-in" }),
+      }),
+    );
+    expect(mailer.sent).toHaveLength(1);
+    const { subject, text } = mailer.sent[0] ?? { subject: "", text: "" };
+    expect(subject).toBe("Sign in to Sidequest");
+    const code = text.match(/\b(\d{6})\b/)?.[1];
+    expect(code).toBeDefined();
+    const link = text.match(/https:\/\/api\.example\.com\/sign-in\/open\?\S+/)?.[0];
+    expect(link).toBeDefined();
+    const url = new URL(link ?? "");
+    expect(url.searchParams.get("email")).toBe("a+b@example.com");
+    expect(url.searchParams.get("code")).toBe(code);
+  });
+
+  it("trusts the app's own address as an origin, and no other app's", async () => {
+    const ask = (origin: string) =>
+      createAuth({ ...options(createFakeMailer()), appScheme: "sidequest-v2" }).handler(
+        new Request(`${base}/api/auth/email-otp/send-verification-otp`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin, cookie: "a=b" },
+          body: JSON.stringify({ email: "person@example.com", type: "sign-in" }),
+        }),
+      );
+    expect((await ask("sidequest-v2://")).status).toBe(200);
+    expect((await ask("other-app://")).status).toBe(403);
+  });
+
   it("has no password sign-in", async () => {
     const auth = createAuth(options(createFakeMailer()));
     const res = await auth.handler(

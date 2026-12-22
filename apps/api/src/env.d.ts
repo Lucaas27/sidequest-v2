@@ -17,6 +17,8 @@ declare namespace Cloudflare {
     RESEND_API_KEY?: string;
     MAIL_FROM?: string;
     REVIEW_SIGN_IN_CODE?: string;
+    // The phone app's address scheme that sign-in links open. Defaults to sidequest-v2; staging builds share it.
+    APP_SCHEME?: string;
     SUPPORT_EMAIL?: string;
     // Event and tour providers. Without a key that source is left off.
     SKIDDLE_API_KEY?: string;
