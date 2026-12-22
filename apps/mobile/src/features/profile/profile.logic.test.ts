@@ -93,6 +93,7 @@ test("each problem has its own words, and too many tries depends on the way", ()
     "wrong_code",
     "code_used_up",
     "too_many_tries",
+    "too_many_emails_today",
     "failed",
   ] as const;
   const words = problems.map((problem) => signInSheet(signedOut, { ...code, problem }).error);
@@ -103,6 +104,9 @@ test("each problem has its own words, and too many tries depends on the way", ()
       "Too many tries. Wait 10 minutes and try again.",
     );
   }
+  expect(signInSheet(signedOut, { ...emptySignIn, problem: "too_many_emails_today" }).error).toBe(
+    "Too many sign-in emails today. Try again tomorrow.",
+  );
   const apple = { ...emptySignIn, way: "apple", problem: "too_many_tries" } as const;
   expect(signInSheet({ ...signedOut, providers: ["apple"] }, apple).providerError).toMatch(/Wait a minute/);
   expect(signInSheet(signedOut, { ...code, problem: "code_used_up" }).error).toBe(

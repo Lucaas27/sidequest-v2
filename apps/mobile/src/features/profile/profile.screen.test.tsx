@@ -236,6 +236,22 @@ describe("signing in with an emailed code", () => {
     expect(sheet().getByLabelText("Email").props.value).toBe("sam@example.com");
   });
 
+  test("asking for more emails than one day allows says to try tomorrow, not in 10 minutes", async () => {
+    server();
+    await openSignIn();
+    answers(
+      () =>
+        new Response(JSON.stringify({ code: "TOO_MANY_EMAILS_TODAY", message: "Too many sign-in emails today." }), {
+          status: 429,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    await askForCode();
+    expect(await sheet().findByText("Too many sign-in emails today. Try again tomorrow.")).toBeTruthy();
+    expect(sheet().queryByText(/10 minutes/)).toBeNull();
+    expect(sheet().getByLabelText("Email").props.value).toBe("sam@example.com");
+  });
+
   test.each([
     ["too many tries from one place says to wait", limited, "Too many tries. Wait 10 minutes and try again."],
     [
