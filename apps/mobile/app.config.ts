@@ -42,7 +42,8 @@ const config: ExpoConfig = {
   userInterfaceStyle: "automatic",
   // The app uses only standard HTTPS, so it declares no non-exempt encryption. Without this Apple holds every build at
   // "Missing Compliance" and it cannot be sent to review.
-  ios: { bundleIdentifier: appId, config: { usesNonExemptEncryption: false } },
+  // usesAppleSignIn turns on Sign in with Apple for the app.
+  ios: { bundleIdentifier: appId, usesAppleSignIn: true, config: { usesNonExemptEncryption: false } },
   android: { package: appId },
   plugins: [
     "expo-router",
@@ -50,6 +51,8 @@ const config: ExpoConfig = {
     "expo-notifications",
     // Keeps the sign-in session in the phone's keychain.
     "expo-secure-store",
+    // The Continue with Apple window on iPhones. Google opens in the phone's browser window and needs nothing here.
+    "expo-apple-authentication",
     [
       "expo-location",
       {

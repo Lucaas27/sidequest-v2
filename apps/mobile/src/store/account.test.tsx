@@ -1,6 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
 import type { ReactNode } from "react";
+import { Platform } from "react-native";
+import { provider } from "../test/provider-sign-in.fake";
 import { allOn, offline, server } from "../test/sign-in-server.fake";
 import { AccountProvider, useAccount } from "./account";
 
@@ -262,5 +264,116 @@ describe("with a server address", () => {
     const again = await show();
     await waitFor(() => expect(again.result.current.checked).toBe(true));
     expect(again.result.current.status).toBe("signed-out");
+  });
+
+  describe("with Apple and Google", () => {
+    const both = { ...allOn, apple: true, google: true };
+    const clientId = "1234-abc.apps.googleusercontent.com";
+    beforeEach(() => {
+      process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = clientId;
+    });
+    afterEach(() => {
+      delete process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
+      jest.replaceProperty(Platform, "OS", "ios");
+    });
+
+    async function signedOut(options = both) {
+      const fake = server(options);
+      const { result } = await show();
+      await waitFor(() => expect(result.current.status).toBe("signed-out"));
+      const signIn = async (way: "apple" | "google") => {
+        let error: unknown = "unset";
+        await act(async () => {
+          error = await (way === "apple" ? result.current.signInWithApple() : result.current.signInWithGoogle());
+        });
+        return error;
+      };
+      return { ...fake, result, signIn };
+    }
+
+    test("offers what the server has on", async () => {
+      expect((await signedOut()).result.current.providers).toEqual(["apple", "google"]);
+      expect((await signedOut({ ...both, apple: false })).result.current.providers).toEqual(["google"]);
+      expect((await signedOut(allOn)).result.current.providers).toEqual([]);
+    });
+
+    test("does not offer Google without a client id in the build", async () => {
+      delete process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
+      expect((await signedOut()).result.current.providers).toEqual(["apple"]);
+    });
+
+    test("offers neither on Android, where only the emailed code is set up", async () => {
+      jest.replaceProperty(Platform, "OS", "android");
+      expect((await signedOut()).result.current.providers).toEqual([]);
+    });
+
+    test("Apple's token signs the person in, and the session is kept", async () => {
+      const { asked, result, signIn, sessions } = await signedOut();
+      provider.apple = { email: "sam@example.com" };
+      expect(await signIn("apple")).toBeNull();
+      expect(result.current).toMatchObject({ status: "signed-in", email: "sam@example.com" });
+      expect(asked.find((a) => a.path === "/api/auth/sign-in/social")?.body).toEqual({
+        provider: "apple",
+        idToken: { token: "apple:sam@example.com" },
+      });
+      expect([...sessions.values()]).toEqual(["sam@example.com"]);
+      const again = await show();
+      await waitFor(() => expect(again.result.current.checked).toBe(true));
+      expect(again.result.current.email).toBe("sam@example.com");
+    });
+
+    test("Google's page is opened for this app, and its token signs the person in", async () => {
+      const { asked, result, signIn } = await signedOut();
+      provider.google = { email: "sam@example.com" };
+      expect(await signIn("google")).toBeNull();
+      expect(result.current).toMatchObject({ status: "signed-in", email: "sam@example.com" });
+      const [page] = provider.googlePages;
+      expect(page?.origin).toBe("https://accounts.google.com");
+      expect(Object.fromEntries(page?.searchParams ?? [])).toMatchObject({
+        client_id: clientId,
+        redirect_uri: "com.googleusercontent.apps.1234-abc:/oauthredirect",
+        response_type: "code",
+        scope: "openid email",
+        code_challenge_method: "S256",
+      });
+      expect(asked.find((a) => a.path === "/api/auth/sign-in/social")?.body).toEqual({
+        provider: "google",
+        idToken: { token: "google:sam@example.com" },
+      });
+    });
+
+    test.each(["apple", "google"] as const)("closing the %s window gives cancelled and asks nothing", async (way) => {
+      const { asked, result, signIn } = await signedOut();
+      expect(await signIn(way)).toBe("cancelled");
+      expect(result.current.status).toBe("signed-out");
+      expect(asked.some((a) => a.path === "/api/auth/sign-in/social")).toBe(false);
+    });
+
+    test("saying no on Google's page is cancelled too", async () => {
+      const { signIn } = await signedOut();
+      provider.google = "refuse";
+      expect(await signIn("google")).toBe("cancelled");
+    });
+
+    test.each(["apple", "google"] as const)("a broken %s window gives failed", async (way) => {
+      const { result, signIn } = await signedOut();
+      provider[way] = "break";
+      expect(await signIn(way)).toBe("failed");
+      expect(result.current.status).toBe("signed-out");
+    });
+
+    test.each(["apple", "google"] as const)("with the network gone, %s gives no_network", async (way) => {
+      const { signIn } = await signedOut();
+      provider[way] = { email: "sam@example.com" };
+      offline();
+      expect(await signIn(way)).toBe("no_network");
+    });
+
+    test.each(["apple", "google"] as const)("a %s token the server refuses gives failed", async (way) => {
+      const { result, signIn } = await signedOut();
+      provider[way] = { email: "" };
+      expect(await signIn(way)).toBe("failed");
+      expect(result.current.status).toBe("signed-out");
+    });
   });
 });

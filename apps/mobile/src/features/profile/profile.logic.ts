@@ -1,5 +1,5 @@
 import { type Filters, moodNames, SignInLink } from "@app/shared";
-import type { Account, AuthError } from "../../store/account";
+import type { Account, AuthError, Provider } from "../../store/account";
 
 // The words on Profile that the shared format functions do not give.
 
@@ -41,16 +41,25 @@ export function aboutLinks(apiUrl: string | undefined): { privacy: string | null
 }
 
 // The sign-in sheet: type an email, then the 6-digit code that was sent to it.
-export type SignInProblem = AuthError | "bad_email" | "short_code" | "bad_link";
+export type SignInProblem = Exclude<AuthError, "cancelled"> | "bad_email" | "short_code" | "bad_link";
 export type SignInForm = {
   step: "email" | "code";
+  // What was tried last: the email and its code, or Apple or Google. A problem is about this.
+  way: "email" | Provider;
   email: string;
   code: string;
   problem: SignInProblem | null;
   // True while waiting for the server.
   busy: boolean;
 };
-export const emptySignIn: SignInForm = { step: "email", email: "", code: "", problem: null, busy: false };
+export const emptySignIn: SignInForm = {
+  step: "email",
+  way: "email",
+  email: "",
+  code: "",
+  problem: null,
+  busy: false,
+};
 
 // What is wrong with what was typed at this step, or null when it can be sent.
 export function signInCheck(form: SignInForm): SignInProblem | null {
@@ -63,7 +72,7 @@ export function codeDigits(text: string): string {
   return text.replace(/\D/g, "").slice(0, 6);
 }
 
-function problemText({ step, problem }: SignInForm): string | null {
+function problemText({ step, way, problem }: SignInForm): string | null {
   switch (problem) {
     case null:
       return null;
@@ -78,33 +87,44 @@ function problemText({ step, problem }: SignInForm): string | null {
     case "no_network":
       return "You’re offline, or we can’t be reached. Check your connection and try again.";
     case "too_many_tries":
-      return step === "email"
+      return step === "email" || way !== "email"
         ? "Too many tries. Wait a minute and try again."
         : "Too many tries. Get a new code and try again.";
     case "failed":
-      return step === "email"
+      return step === "email" && way === "email"
         ? "We couldn’t send the email. Try again in a moment."
         : "We couldn’t sign you in. Try again in a moment.";
   }
 }
 
 export type SignInSheetView = {
-  kind: "soon" | "not-signed-in" | "email" | "code" | "signed-in";
+  kind: "soon" | "not-signed-in" | "providers" | "email" | "code" | "signed-in";
   title: string;
   lines: string[];
   // What is in the field, on the steps that have one.
   value: string;
   error: string | null;
+  // The Continue with buttons, and what went wrong with one of them.
+  providers: readonly Provider[];
+  providerError: string | null;
   // The main button, and the quieter link under it.
   button: string;
   back: string | null;
 };
 
-// What the sheet shows. Accounts are 'coming soon' until the server says it can email a code. A problem at that point
-// can only come from the emailed link, and is said instead.
-export function signInSheet(account: Pick<Account, "status" | "email" | "options">, form: SignInForm): SignInSheetView {
-  const plain = { value: "", error: null, back: null };
+// The words on the Continue with buttons.
+export const providerNames: Record<Provider, string> = { apple: "Apple", google: "Google" };
+
+// What the sheet needs to know about the account.
+export type SheetAccount = Pick<Account, "status" | "email" | "options" | "providers">;
+
+// What the sheet shows. Accounts are 'coming soon' until the server offers a way to sign in. A problem with the email at
+// that point can only come from the emailed link, and is said instead.
+export function signInSheet(account: SheetAccount, form: SignInForm): SignInSheetView {
+  const plain = { value: "", error: null, back: null, providers: [], providerError: null };
   const problem = problemText(form);
+  const error = form.way === "email" ? problem : null;
+  const providerError = form.way === "email" ? null : problem;
   if (account.status === "signed-in") {
     // A used link tapped again by the person it signed in is no problem.
     const failed = problem !== null && form.email !== account.email;
@@ -117,8 +137,19 @@ export function signInSheet(account: Pick<Account, "status" | "email" | "options
     };
   }
   if (account.status === "off" || !account.options?.email) {
-    if (problem) {
-      return { ...plain, kind: "not-signed-in", title: "You’re not signed in", lines: [problem], button: "OK" };
+    if (error) {
+      return { ...plain, kind: "not-signed-in", title: "You’re not signed in", lines: [error], button: "OK" };
+    }
+    if (account.status !== "off" && account.providers.length > 0) {
+      return {
+        ...plain,
+        kind: "providers",
+        title: "Sign in or join free",
+        lines: ["You don’t need a password."],
+        providers: account.providers,
+        providerError,
+        button: "Not now",
+      };
     }
     return { ...plain, kind: "soon", title: "Accounts are coming soon", lines: accountsSoonLines, button: "OK" };
   }
@@ -126,21 +157,26 @@ export function signInSheet(account: Pick<Account, "status" | "email" | "options
     return {
       kind: "email",
       title: "Sign in or join free",
-      lines: ["Type your email and we’ll send you a link to sign in with. You don’t need a password."],
+      lines: [
+        `${account.providers.length > 0 ? "Or type" : "Type"} your email and we’ll send you a link to sign in with. You don’t need a password.`,
+      ],
       value: form.email,
-      error: problemText(form),
-      button: form.busy ? "Sending…" : "Email me a link",
+      error,
+      providers: account.providers,
+      providerError,
+      button: form.busy && form.way === "email" ? "Sending…" : "Email me a link",
       back: null,
     };
   }
   return {
+    ...plain,
     kind: "code",
     title: "Check your email",
     lines: [
       `We sent an email to ${form.email}. Tap the link in it on this phone, or type its 6-digit code here, within 5 minutes.`,
     ],
     value: form.code,
-    error: problemText(form),
+    error,
     button: form.busy ? "Signing in…" : "Sign in",
     back: "Change email or get a new code",
   };
@@ -154,7 +190,7 @@ const linkProblems: readonly string[] = [
   "wrong_code",
   "too_many_tries",
   "failed",
-] satisfies readonly AuthError[];
+] satisfies readonly SignInProblem[];
 
 export function linkResult(link: SignInLink | null, error: AuthError | null): LinkParams {
   if (!link) return { link: "bad_link" };
@@ -169,22 +205,30 @@ export function linkedForm({ link, email, code }: LinkParams): SignInForm | null
   if (!link || !linkProblems.includes(link)) return null;
   const sent = SignInLink.safeParse({ email, code });
   if (!sent.success) return { ...emptySignIn, problem: "bad_link" };
-  return { ...emptySignIn, ...sent.data, step: "code", problem: link as AuthError };
+  return { ...emptySignIn, ...sent.data, step: "code", problem: link as SignInProblem };
 }
 
 // The sheet's states for the developer screen (?signIn=...), whatever the server says.
-const previewAccount: Parameters<typeof signInSheet>[0] = {
+const previewAccount: SheetAccount = {
   status: "signed-out",
   email: null,
   options: { enabled: true, email: true, apple: false, google: false },
+  providers: [],
 };
-const previewOff: Parameters<typeof signInSheet>[0] = { status: "off", email: null, options: null };
+const previewProviders: SheetAccount = { ...previewAccount, providers: ["apple", "google"] };
+const previewOff: SheetAccount = { status: "off", email: null, options: null, providers: [] };
 const previewCode: SignInForm = { ...emptySignIn, step: "code", email: "sam@example.com" };
 export const signInPreviews = {
   email: signInSheet(previewAccount, emptySignIn),
   code: signInSheet(previewAccount, previewCode),
   "wrong-code": signInSheet(previewAccount, { ...previewCode, code: "000000", problem: "wrong_code" }),
   "no-network": signInSheet(previewAccount, { ...emptySignIn, email: "sam@example.com", problem: "no_network" }),
+  providers: signInSheet(previewProviders, emptySignIn),
+  "provider-failed": signInSheet(previewProviders, { ...emptySignIn, way: "apple", problem: "failed" }),
+  "providers-only": signInSheet(
+    { ...previewProviders, options: { enabled: true, email: false, apple: true, google: true } },
+    emptySignIn,
+  ),
   soon: signInSheet(previewOff, emptySignIn),
   "bad-link": signInSheet(previewAccount, { ...emptySignIn, problem: "bad_link" }),
   "link-no-network": signInSheet(previewOff, { ...previewCode, code: "123456", problem: "no_network" }),

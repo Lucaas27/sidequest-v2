@@ -48,3 +48,9 @@ test("carries the secure store module, so a sign-in is kept safely on the phone"
   const { plugins } = configWith(undefined) as { plugins?: unknown[] };
   expect(plugins).toContain("expo-secure-store");
 });
+
+test("can use Sign in with Apple", () => {
+  const { plugins, ios } = configWith(undefined) as { plugins?: unknown[]; ios?: { usesAppleSignIn?: boolean } };
+  expect(plugins).toContain("expo-apple-authentication");
+  expect(ios?.usesAppleSignIn).toBe(true);
+});

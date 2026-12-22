@@ -134,6 +134,7 @@ export function ProfileScreen() {
         view={view.signInSheet}
         onType={actions.typeSignIn}
         onSubmit={actions.submitSignIn}
+        onContinueWith={actions.continueWith}
         onBack={actions.backToEmail}
         onClose={actions.closeSignIn}
       />
