@@ -38,15 +38,15 @@ const townKm = 25;
 // when the count kept beside it has gone.
 const countHeader = "x-weekend-count";
 
-function htmlResponse(page: ReactElement, status: number, cacheControl: string): Response {
+export function htmlResponse(page: ReactElement, status: number, cacheControl: string): Response {
   return new Response(`<!DOCTYPE html>${renderToString(page)}`, {
     status,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": cacheControl },
   });
 }
 
-// This weekend's listings near the town, or null when the API could not give a full answer.
-async function askListings(api: ServiceBinding, lat: number, lng: number): Promise<ListingsReply | null> {
+// The listings near a town, or null when the API could not give a full answer.
+export async function askListings(api: ServiceBinding, lat: number, lng: number): Promise<ListingsReply | null> {
   try {
     const response = await api.fetch(`https://api/listings?lat=${lat}&lng=${lng}&km=${townKm}`);
     if (!response.ok) {
@@ -65,6 +65,12 @@ async function askListings(api: ServiceBinding, lat: number, lng: number): Promi
   }
 }
 
+// The answer for an address whose town is not one of ours.
+export function townNotFound(): Response {
+  const page = createElement(PageDocument, { title: "Town not found" }, createElement(TownNotFound));
+  return htmlResponse(page, 404, "public, max-age=3600");
+}
+
 export async function handleTownPage(
   request: Request,
   { api, cache, now }: { api: ServiceBinding; cache: PageCache; now: Date },
@@ -72,10 +78,7 @@ export async function handleTownPage(
   const address = new URL(request.url);
   const slug = slugFromPath(address.pathname);
   const town = slug === null ? null : townFromSlug(slug, ukTowns());
-  if (!town) {
-    const page = createElement(PageDocument, { title: "Town not found" }, createElement(TownNotFound));
-    return htmlResponse(page, 404, "public, max-age=3600");
-  }
+  if (!town) return townNotFound();
 
   const key = townPageCacheKey(town.slug, now);
   const kept = await cache.match(key);

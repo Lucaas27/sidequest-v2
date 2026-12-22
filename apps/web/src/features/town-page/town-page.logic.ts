@@ -129,6 +129,18 @@ export function slugFromPath(pathname: string): string | null {
   return /^\/whats-on\/([^/]+)\/?$/.exec(pathname)?.[1] ?? null;
 }
 
+// The town and listing id in a pick's address, /whats-on/<slug>/<encoded id> (see pickPageUrl), or null for any other
+// address or an id that cannot be decoded.
+export function pickFromPath(pathname: string): { townSlug: string; id: string } | null {
+  const [, townSlug, encodedId] = /^\/whats-on\/([^/]+)\/([^/]+)\/?$/.exec(pathname) ?? [];
+  if (!townSlug || !encodedId) return null;
+  try {
+    return { townSlug, id: decodeURIComponent(encodedId) };
+  } catch {
+    return null;
+  }
+}
+
 // Where a built town page is kept: one copy per town per UK calendar day, so the first visit each day builds it
 // fresh. Bump the version when the page markup changes, so old copies are not served.
 export function townPageCacheKey(slug: string, now: Date): string {

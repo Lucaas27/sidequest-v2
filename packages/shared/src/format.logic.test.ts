@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { distanceText, labelText, priceText, walkMinutes, whenText } from "./format.logic.ts";
+import {
+  bookingFeeText,
+  distanceText,
+  labelText,
+  placeText,
+  priceText,
+  sourceName,
+  walkMinutes,
+  whenText,
+} from "./format.logic.ts";
 import { sampleListings, sampleNow } from "./sample-listings.ts";
 
 // Friday 18 December 2026, 18:00 UK time.
@@ -163,5 +172,30 @@ describe("labelText", () => {
     expect(labelText("family")).toBe("Family");
     expect(labelText("accessible")).toBe("Accessible / relaxed");
     expect(labelText("adultsOnly")).toBe("Adults only");
+  });
+});
+
+describe("placeText", () => {
+  const place = { venue: "Leeds Minster", area: "City centre", meetingPoint: null };
+
+  it("reads the venue and its area, or where people meet", () => {
+    expect(placeText(place)).toBe("Leeds Minster, City centre");
+    expect(placeText({ ...place, meetingPoint: "Meets outside Leeds Minster" })).toBe("Meets outside Leeds Minster");
+  });
+
+  it("says where to find the meeting point of a tour placed at one of its stops", () => {
+    expect(placeText({ ...place, meetingPoint: "Visits City Square", approxPlace: true })).toBe(
+      "Visits City Square. The meeting point is on the booking page.",
+    );
+  });
+});
+
+describe("the provider's name and the fee note", () => {
+  it("names the provider people book with", () => {
+    expect(sourceName("skiddle")).toBe("Skiddle");
+    expect(sourceName("viator")).toBe("Viator");
+    expect(bookingFeeText("viator")).toBe(
+      "Booking opens Viator’s site. Sidequest may earn a small fee if you book. Your price stays the same.",
+    );
   });
 });

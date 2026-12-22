@@ -54,3 +54,19 @@ test("jump-to-state shows the Leeds town page full, empty and with an error", ()
   fireEvent.click(screen.getByText("Front page: few"));
   expect(screen.getByRole("heading", { level: 1, name: "Go off script." })).toBeTruthy();
 });
+
+test("jump-to-state shows a pick's page full, gone and with an error", () => {
+  render(<DevPage mode="staging" />);
+  fireEvent.click(screen.getByText("Pick page: full"));
+  expect(screen.getByRole("heading", { level: 1, name: "Fake listing 1" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Open in the app" })).toBeTruthy();
+  fireEvent.click(screen.getByText("Pick page: gone"));
+  expect(screen.getByRole("heading", { level: 1, name: "This one has gone" })).toBeTruthy();
+  fireEvent.click(screen.getByText("Pick page: error"));
+  expect(screen.getByRole("heading", { level: 1, name: "We couldn’t load this" })).toBeTruthy();
+  fireEvent.click(screen.getByText("Town page: full"));
+  expect(screen.getByRole("heading", { level: 1, name: "What's on in Leeds this weekend" })).toBeTruthy();
+  fireEvent.click(screen.getByText("Pick page: full"));
+  fireEvent.click(screen.getByText("Front page: few"));
+  expect(screen.getByRole("heading", { level: 1, name: "Go off script." })).toBeTruthy();
+});
