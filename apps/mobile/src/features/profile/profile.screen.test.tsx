@@ -29,6 +29,17 @@ async function stored() {
   return JSON.parse((await AsyncStorage.getItem(PHONE_STATE_KEY)) ?? "{}");
 }
 
+const deletes = (asked: { method: string; path: string }[]) => asked.filter((a) => a.method === "DELETE");
+
+async function joinPanel() {
+  expect(await screen.findByRole("button", { name: "Sign in or join free" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "Make Sidequest yours" })).toBeTruthy();
+  expect(screen.queryByText(/Signed in as/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Delete my account" })).toBeNull();
+  expect(screen.queryByTestId("sheet")).toBeNull();
+}
+
 test("shows the panel, the sections and the money note as in the mockup", async () => {
   await openProfile();
   expect(screen.getByRole("header", { name: "Profile" })).toBeTruthy();
@@ -399,6 +410,20 @@ describe("signing in with Apple or Google", () => {
     expect(screen.queryByRole("button", { name: "Sign in or join free" })).toBeNull();
   });
 
+  test.each(ways)("an account made with %s can be deleted, which signs out", async (way, name) => {
+    const { asked, sessions } = await openSignIn();
+    provider[way] = { email: "sam@example.com" };
+    await press(name);
+    expect(await sheet().findByRole("header", { name: "You’re signed in" })).toBeTruthy();
+    await press("Done");
+    expect(await screen.findByText("Signed in as sam@example.com")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Delete my account" }));
+    await press("Delete account");
+    await joinPanel();
+    expect(deletes(asked).map((a) => a.path)).toEqual(["/account"]);
+    expect(sessions.size).toBe(0);
+  });
+
   test.each(ways)("cancelling %s leaves the sheet as it was", async (_way, name) => {
     await openSignIn();
     await fireEvent.changeText(sheet().getByLabelText("Email"), "sam@exam");
@@ -440,7 +465,6 @@ describe("signing in with Apple or Google", () => {
 describe("signed in", () => {
   const sheet = () => within(screen.getByTestId("sheet"));
   const press = (name: string) => fireEvent.press(sheet().getByRole("button", { name }));
-  const deletes = (asked: { method: string; path: string }[]) => asked.filter((a) => a.method === "DELETE");
   const kept = { savedIds: ["lds-ghosts-lantern-walk"], townSlug: "manchester", townPicked: true, reminderHours: 4 };
 
   // Someone who signed in earlier and has saved things and choices on this phone opens Profile.
@@ -459,15 +483,6 @@ describe("signed in", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Delete my account" }));
     expect(sheet().getByRole("header", { name: "Delete your account?" })).toBeTruthy();
     return fake;
-  }
-
-  async function joinPanel() {
-    expect(await screen.findByRole("button", { name: "Sign in or join free" })).toBeTruthy();
-    expect(screen.getByRole("header", { name: "Make Sidequest yours" })).toBeTruthy();
-    expect(screen.queryByText(/Signed in as/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Delete my account" })).toBeNull();
-    expect(screen.queryByTestId("sheet")).toBeNull();
   }
 
   test("Profile shows the email, Sign out and Delete my account instead of the join panel", async () => {
