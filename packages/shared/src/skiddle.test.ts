@@ -44,6 +44,21 @@ describe("SkiddleSearchReply", () => {
     expect(reply.results[0]?.venue.latitude).toBeNull();
   });
 
+  it("accepts a genre with no name, which Skiddle sends for some events", () => {
+    const results = [{ ...event, genres: [{ genreid: null, name: null }] }];
+    expect(SkiddleSearchReply.parse({ error: 0, results }).results).toHaveLength(1);
+  });
+
+  it("leaves out an event it cannot read and keeps the others", () => {
+    const reply = SkiddleSearchReply.parse({ error: 0, results: [{ ...event, eventname: null }, event] });
+    expect(reply.results.map((e) => e.id)).toEqual(["42645257"]);
+  });
+
+  it("refuses a reply where no event can be read, and accepts an empty one", () => {
+    expect(SkiddleSearchReply.safeParse({ error: 0, results: [{ ...event, eventname: null }] }).success).toBe(false);
+    expect(SkiddleSearchReply.parse({ error: 0, results: [] }).results).toEqual([]);
+  });
+
   it("refuses a reply without results", () => {
     expect(SkiddleSearchReply.safeParse({ error: 1, errormessage: "bad key" }).success).toBe(false);
   });

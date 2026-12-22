@@ -37,8 +37,9 @@ export const SkiddleEvent = z.looseObject({
   // Text such as "", "0", "7.50", "GBP 21.50 - GBP 74.50", "Free".
   entryprice: z.string().nullable().optional(),
   ticketpricing: z.looseObject({ minPrice: z.number(), maxPrice: z.number() }).nullable().optional(),
+  // Skiddle sends a genre with a null name for some events.
   genres: z
-    .array(z.looseObject({ name: z.string() }))
+    .array(z.looseObject({ name: z.string().nullable().optional() }))
     .nullable()
     .optional(),
 });
@@ -47,6 +48,18 @@ export type SkiddleEvent = z.infer<typeof SkiddleEvent>;
 export const SkiddleSearchReply = z.looseObject({
   error: z.union([z.number(), z.string()]).optional(),
   totalcount: z.union([z.string(), z.number()]).optional(),
-  results: z.array(SkiddleEvent),
+  // One event we cannot read is left out rather than losing the whole town. When none can be read, Skiddle's reply
+  // has changed shape, so it is refused and the source shows as failed.
+  results: z.array(z.unknown()).transform((items, ctx) => {
+    const events = items.flatMap((item) => {
+      const event = SkiddleEvent.safeParse(item);
+      return event.success ? [event.data] : [];
+    });
+    if (items.length > 0 && events.length === 0) {
+      ctx.addIssue({ code: "custom", message: "No Skiddle event could be read" });
+      return z.NEVER;
+    }
+    return events;
+  }),
 });
 export type SkiddleSearchReply = z.infer<typeof SkiddleSearchReply>;

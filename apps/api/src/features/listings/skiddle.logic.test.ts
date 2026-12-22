@@ -76,6 +76,7 @@ describe("skiddleToListing", () => {
     expect(skiddleToListing(cinemaNight, options)).toBeNull();
     expect(skiddleToListing({ ...rangeGig, venue: { ...rangeGig.venue, type: "Cinema" } }, options)).toBeNull();
     expect(skiddleToListing({ ...rangeGig, genres: [{ name: "Film" }] }, options)).toBeNull();
+    expect(skiddleToListing({ ...rangeGig, genres: [{ name: null }] }, options)).not.toBeNull();
   });
 
   it("adds our affiliate tag to the book link", () => {
