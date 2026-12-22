@@ -956,6 +956,13 @@ test("both eas update steps get the API address from the deploy step's output, t
   }
 });
 
+test("staging.yml's eas update gets the same Google client id as the staging API, so its tokens are accepted", () => {
+  const step = Object.values(docs.staging.jobs)
+    .flatMap((j) => j.steps ?? [])
+    .find((s) => s.id === "phone");
+  assert.equal(step.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID, "${{ secrets.GOOGLE_CLIENT_ID }}");
+});
+
 test("staging.yml's api step warns instead of failing when the deploy prints no address", () => {
   const api = docs.staging.jobs.release.steps.find((s) => s.id === "api");
   assert.doesNotMatch(api.run, /exit 1[^\n]*\n[^\n]*url=/, "no exit 1 right before the url output");

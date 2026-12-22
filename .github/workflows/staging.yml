@@ -132,6 +132,8 @@ jobs:
           KIND: ${{ steps.decide.outputs.kind }}
           # Inlined into the bundle by an update; the phone reports its errors to this address.
           EXPO_PUBLIC_API_URL: ${{ steps.api.outputs.url }}
+          # Public, and the same id the staging API checks Google's tokens against. Without it the app has no Google button.
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
         run: |
           SUBJECT=$(git log -1 --format=%s)
           cd apps/mobile
