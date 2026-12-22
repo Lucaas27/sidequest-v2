@@ -7,6 +7,7 @@ import { listingsRoute } from "./features/listings/listings.route.ts";
 import { pagesRoute } from "./features/pages/pages.route.ts";
 import { signInOptions } from "./features/sign-in/sign-in.logic.ts";
 import { signInRoute } from "./features/sign-in/sign-in.route.ts";
+import { unsubscribeRoute } from "./features/weekly-email/unsubscribe.route.ts";
 import { weeklyEmailRoute } from "./features/weekly-email/weekly-email.route.ts";
 import type { Mailer } from "./mailer/mailer.ts";
 import { createResendMailer } from "./mailer/resend.ts";
@@ -77,6 +78,7 @@ export function createApp(env: Cloudflare.Env, options: AppOptions = {}) {
           now: () => new Date(),
         }),
       )
+      .route("/", unsubscribeRoute({ database: env.DB }))
       // Before accountRoute, whose own check covers every /account address and would look the person up twice.
       .route("/", weeklyEmailRoute({ database: env.DB, signedIn }))
       .route("/", accountRoute({ database: env.DB, signedIn }))

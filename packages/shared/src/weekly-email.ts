@@ -7,3 +7,8 @@ export type WeeklyEmailChoice = z.infer<typeof WeeklyEmailChoice>;
 // What GET and PUT /account/weekly-email answer. It is off until the person turns it on.
 export const WeeklyEmailReply = z.object({ on: z.boolean() });
 export type WeeklyEmailReply = z.infer<typeof WeeklyEmailReply>;
+
+// The link in an email that turns the weekly email off, no signing in needed. origin is the API's own address.
+export function unsubscribeUrl(origin: string, token: string): string {
+  return `${origin}/weekly-email/unsubscribe?${new URLSearchParams({ token })}`;
+}
