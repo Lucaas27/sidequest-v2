@@ -5,7 +5,8 @@ import {
   inUk,
   type LatLng,
   type Listing,
-  type ListingSource,
+  ListingSource,
+  type ListingsReply,
   labelText,
   priceText,
   type Weekday,
@@ -35,6 +36,41 @@ export type DetailsView = {
   barPrice: string;
   barNote: string | null;
 };
+
+export type DetailsStatus = "full" | "locked" | "empty" | "loading" | "error";
+
+// The ask about the town named in a link: on its way, failed, or how each source answered. null when there is no such
+// ask to make, because the link names no known town or the app runs on sample data.
+export type TownAsk = "asking" | "failed" | ListingsReply["sources"] | null;
+
+// Which page to show. A listing on hand always wins, whichever list it came from. A missing one is judged by the ask
+// about the link's town when there is one, and by the phone's own list when there is not.
+export function detailsStatus({
+  id,
+  ready,
+  found,
+  allowed,
+  list,
+  townAsk,
+}: {
+  id: string;
+  // False until the phone's choices are read: what was opened today is not known before then.
+  ready: boolean;
+  found: boolean;
+  // Whether the daily limit lets this listing open.
+  allowed: boolean;
+  list: "loading" | "ready" | "error";
+  townAsk: TownAsk;
+}): DetailsStatus {
+  if (!ready) return "loading";
+  if (found) return allowed ? "full" : "locked";
+  if (townAsk === null) return list === "ready" ? "empty" : list;
+  if (townAsk === "asking") return "loading";
+  if (townAsk === "failed") return "error";
+  // The server starts each id with its source, as in 'skiddle-123'.
+  const source = ListingSource.options.find((s) => id.startsWith(`${s}-`));
+  return source && townAsk[source] === "failed" ? "error" : "empty";
+}
 
 const sourceNames: Record<ListingSource, string> = { skiddle: "Skiddle", viator: "Viator" };
 const shortDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

@@ -1,5 +1,5 @@
 import { type Listing, sampleListings, sampleNow } from "@app/shared";
-import { dayLine, detailsView, durationText, findListing, timeLine } from "./details.logic";
+import { dayLine, detailsStatus, detailsView, durationText, findListing, timeLine } from "./details.logic";
 
 const listings = sampleListings();
 const lantern = findListing(listings, "lds-ghosts-lantern-walk") as Listing;
@@ -111,4 +111,42 @@ test("a tour placed at one of its stops says so, with an approximate distance an
   expect(view.place).toBe("Visits City Square. The meeting point is on the booking page.");
   expect(view.distance).toBe("about 1.2 km");
   expect(view.walk).toBeNull();
+});
+
+describe("which page to show", () => {
+  const base = { id: "skiddle-1", ready: true, found: false, allowed: true, list: "ready", townAsk: null } as const;
+  const ok = { skiddle: "ok", viator: "ok" } as const;
+
+  test("waits for the phone's choices before anything else", () => {
+    expect(detailsStatus({ ...base, ready: false, found: true })).toBe("loading");
+  });
+
+  test("a listing on hand is shown whatever else happened, or locked when today's picks are used up", () => {
+    for (const townAsk of [null, "asking", "failed", ok] as const) {
+      expect(detailsStatus({ ...base, found: true, list: "error", townAsk })).toBe("full");
+      expect(detailsStatus({ ...base, found: true, allowed: false, townAsk })).toBe("locked");
+    }
+  });
+
+  test("with no town to ask about, the phone's own list decides", () => {
+    expect(detailsStatus({ ...base, list: "loading" })).toBe("loading");
+    expect(detailsStatus({ ...base, list: "error" })).toBe("error");
+    expect(detailsStatus({ ...base, list: "ready" })).toBe("empty");
+  });
+
+  test("with a town, only the ask about that town decides", () => {
+    for (const list of ["loading", "error", "ready"] as const) {
+      expect(detailsStatus({ ...base, list, townAsk: "asking" })).toBe("loading");
+      expect(detailsStatus({ ...base, list, townAsk: "failed" })).toBe("error");
+      expect(detailsStatus({ ...base, list, townAsk: ok })).toBe("empty");
+    }
+  });
+
+  test("a missing listing is an error only when its own source failed", () => {
+    const skiddleFailed = { skiddle: "failed", viator: "ok" } as const;
+    expect(detailsStatus({ ...base, townAsk: skiddleFailed })).toBe("error");
+    expect(detailsStatus({ ...base, id: "viator-1", townAsk: skiddleFailed })).toBe("empty");
+    expect(detailsStatus({ ...base, id: "viator-1", townAsk: { skiddle: "ok", viator: "failed" } })).toBe("error");
+    expect(detailsStatus({ ...base, townAsk: { skiddle: "off", viator: "failed" } })).toBe("empty");
+  });
 });

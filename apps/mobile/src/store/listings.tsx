@@ -27,6 +27,9 @@ import { usePhoneState } from "./phone-state";
 
 export type ListingsStatus = "loading" | "ready" | "error";
 
+// What an ask around a point found, and how each source answered.
+export type AreaAnswer = Pick<ListingsReply, "listings" | "sources">;
+
 export type Listings = {
   listings: Listing[];
   towns: Town[];
@@ -41,6 +44,9 @@ export type Listings = {
   // Asks the server for listings within km of a point, for the map's 'Search this area'. Its listings then open by id;
   // the town's own list is left alone. It rejects when the ask fails. null with sample data, which has nothing to ask.
   searchArea: ((point: LatLng, km: number) => Promise<Listing[]>) | null;
+  // The same ask, also saying how each source answered, so Details can tell a listing that has gone from one whose
+  // source failed.
+  askArea: ((point: LatLng, km: number) => Promise<AreaAnswer>) | null;
   // A copy of each saved listing still on hand, even one the latest reply no longer holds (another town, or gone).
   saved: Listing[];
   // False until the copies of saved listings kept on the phone have been read, so \`saved\` may still be missing some.
@@ -93,6 +99,7 @@ function SampleListings({ children }: { children: ReactNode }) {
       refresh,
       byId,
       searchArea: null,
+      askArea: null,
       saved,
       savedReady: true,
       keepCopies: ignoreCopies,
@@ -203,16 +210,17 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
     };
   }, [apiUrl, ready, slug, finding, lat, lng, attempt, show]);
 
-  const searchArea = useCallback(
+  const askArea = useCallback(
     async (point: LatLng, km: number) => {
       const res = await fetch(listingsUrl(apiUrl, point, km));
       if (!res.ok) throw new Error(`The server answered ${res.status}`);
-      const { listings } = ListingsReply.parse(await res.json());
+      const { listings, sources } = ListingsReply.parse(await res.json());
       setSeen((s) => rememberListings(s, listings));
-      return listings;
+      return { listings, sources };
     },
     [apiUrl],
   );
+  const searchArea = useCallback(async (point: LatLng, km: number) => (await askArea(point, km)).listings, [askArea]);
 
   // Copies of saved listings kept on the phone; null until read, so nothing is written over them before then.
   const [keptSaved, setKeptSaved] = useState<Listing[] | null>(null);
@@ -259,11 +267,12 @@ function ServerListings({ apiUrl, children }: { apiUrl: string; children: ReactN
       refresh,
       byId,
       searchArea,
+      askArea,
       saved: saved ?? none,
       savedReady: saved !== null,
       keepCopies,
     }),
-    [shown, towns, town, now, status, refresh, byId, searchArea, saved, keepCopies],
+    [shown, towns, town, now, status, refresh, byId, searchArea, askArea, saved, keepCopies],
   );
   return <ListingsContext.Provider value={value}>{children}</ListingsContext.Provider>;
 }
