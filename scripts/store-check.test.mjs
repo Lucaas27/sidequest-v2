@@ -20,6 +20,19 @@ const withInfo = (patch) => {
 test("the listing in the repository passes", () => {
   assert.deepEqual(checkStore(starting(), good), []);
 });
+test("the real listing has six iPhone screenshots, in order, and passes with the real files", () => {
+  const mobile = fileURLToPath(new URL("../apps/mobile", import.meta.url));
+  const config = starting();
+  assert.deepEqual(config.apple.info["en-GB"].screenshots.APP_IPHONE_67, [
+    "store/screenshots/1-explore.png",
+    "store/screenshots/2-quiz.png",
+    "store/screenshots/3-map.png",
+    "store/screenshots/4-details.png",
+    "store/screenshots/5-saved.png",
+    "store/screenshots/6-dark.png",
+  ]);
+  assert.deepEqual(checkStore(config, undefined, mobile), []);
+});
 test("the title and subtitle are the approved ones and fit Apple's 30 characters", () => {
   const { title, subtitle } = starting().apple.info["en-GB"];
   assert.equal(title, "Sidequest: What's On Near Me");
@@ -69,7 +82,9 @@ test("starter text left in any field fails and is named", () => {
 });
 const ready = { APP_IPHONE_67: shots(3) };
 test("a 31-character title or subtitle passes with 0 screenshots and fails with 3", () => {
-  assert.deepEqual(checkStore(withInfo({ title: "a".repeat(31), subtitle: "b".repeat(31) }), good), []);
+  const none = { APP_IPHONE_67: [] };
+  const long = { title: "a".repeat(31), subtitle: "b".repeat(31) };
+  assert.deepEqual(checkStore(withInfo({ ...long, screenshots: none }), good), []);
   assert.deepEqual(checkStore(withInfo({ title: "a".repeat(30), screenshots: ready }), good), []);
   assert.equal(checkStore(withInfo({ title: "a".repeat(31), screenshots: ready }), good).length, 1);
   assert.equal(checkStore(withInfo({ subtitle: "b".repeat(31), screenshots: ready }), good).length, 1);
