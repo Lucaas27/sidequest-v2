@@ -1,3 +1,4 @@
+import { mapCamera } from "./src/test/maplibre.fake";
 import { phone } from "./src/test/notifications.fake";
 import { provider } from "./src/test/provider-sign-in.fake";
 import { keychain } from "./src/test/secure-store.fake";
@@ -10,6 +11,8 @@ jest.mock("expo-secure-store", () => require("./src/test/secure-store.fake").sec
 jest.mock("expo-apple-authentication", () => require("./src/test/provider-sign-in.fake").appleModule);
 jest.mock("expo-web-browser", () => require("./src/test/provider-sign-in.fake").webBrowserModule);
 jest.mock("expo-crypto", () => require("./src/test/provider-sign-in.fake").cryptoModule);
+// And the map the phone draws (see src/test/maplibre.fake.tsx).
+jest.mock("@maplibre/maplibre-react-native", () => require("./src/test/maplibre.fake").maplibreModule);
 
 // A store build carries its address scheme from app.config.ts; jest does not read that file, and Better Auth's Expo
 // plugin (through expo-linking) needs it to name the app on each sign-in call. Tests run as a store build with
@@ -27,4 +30,5 @@ beforeEach(() => {
   phone.reset();
   keychain.reset();
   provider.reset();
+  mapCamera.reset();
 });
