@@ -56,7 +56,16 @@ export function AccountSync() {
     latest.current = { state, saved, who, key };
   }, [state, saved, who, key]);
 
+  useEffect(
+    () => () => {
+      latest.current = { ...latest.current, who: null };
+    },
+    [],
+  );
+
+  // Read after the choices, which every screen waits for.
   useEffect(() => {
+    if (!ready) return;
     let cancelled = false;
     void readKept().then((read) => {
       if (cancelled) return;
@@ -65,9 +74,8 @@ export function AccountSync() {
     });
     return () => {
       cancelled = true;
-      latest.current = { ...latest.current, who: null };
     };
-  }, []);
+  }, [ready]);
 
   // Signed out too, so choices made before signing in have their time.
   useEffect(() => {
