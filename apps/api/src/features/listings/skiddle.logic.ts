@@ -37,7 +37,7 @@ const outdoorCodes = new Set(["FEST", "SPORT"]);
 function isFilm(event: SkiddleEvent): boolean {
   if (event.EventCode.toUpperCase() === "FILM") return true;
   if (/cinema/i.test(event.venue.type ?? "")) return true;
-  return (event.genres ?? []).some((g) => /^(film|cinema|movies?)$/i.test(g.name.trim()));
+  return (event.genres ?? []).some((g) => /^(film|cinema|movies?)$/i.test(g.name?.trim() ?? ""));
 }
 
 function coordinate(value: number | string | null | undefined): number | null {
