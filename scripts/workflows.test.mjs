@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { parse } from "yaml";
@@ -682,41 +692,103 @@ test("release.yml gives the phone app the release's own version, so a new build 
   for (const id of ["phone_build", "phone_update"]) {
     assert.equal(stepOf(id).env.APP_VERSION, "${{ inputs.version }}", id);
   }
-  // EAS Build evaluates app.config.ts with the profile's env, so the build step writes the version there, once checked.
-  const run = stepOf("phone_build").run;
-  const check = run.indexOf('[[ "$APP_VERSION" =~ ^[0-9]{1,6}');
-  const write = run.indexOf(".build.production.env.APP_VERSION = $v");
-  assert.ok(check >= 0 && write > check, "the version is validated before it is written");
-  assert.ok(run.indexOf("eas-cli build") > write, "the file is written before the build starts");
-  assert.match(run, /jq --arg v "\$APP_VERSION"/);
-  // Run for real: the rest of eas.json stays as it was.
+});
+
+// EAS Build bundles the app on its own servers with the profile's env from eas.json, not the runner's, so each build
+// step writes the values there first.
+const phoneBuilds = {
+  production: stepOf("phone_build"),
+  staging: docs.staging.jobs.release.steps.find((s) => s.id === "phone"),
+};
+
+// Runs a build step for real, with a stand-in npx (EAS) and the App Store Connect lookup left out.
+function runBuildStep(profile, env) {
   const dir = mkdtempSync(`${tmpdir()}/eas-`);
-  const scratch = mkdtempSync(`${tmpdir()}/eas-temp-`);
   try {
-    const original = readFileSync(new URL("../apps/mobile/eas.json", import.meta.url), "utf8");
-    writeFileSync(`${dir}/eas.json`, original);
-    const part = run.slice(check, run.indexOf("npx eas-cli build"));
-    const result = spawnSync("bash", ["-c", part], {
+    mkdirSync(`${dir}/apps/mobile`, { recursive: true });
+    mkdirSync(`${dir}/bin`);
+    cpSync(new URL("../apps/mobile/eas.json", import.meta.url), `${dir}/apps/mobile/eas.json`);
+    cpSync(new URL(".", import.meta.url), `${dir}/scripts`, { recursive: true });
+    writeFileSync(`${dir}/scripts/submit-profile.mjs`, 'console.log("TEAM");');
+    // Keeps eas.json as it is at the moment the build starts.
+    writeFileSync(`${dir}/bin/npx`, `#!/bin/sh\necho "$@" > "${dir}/npx.log"\ncp eas.json "${dir}/sent.json"\n`);
+    writeFileSync(`${dir}/bin/git`, "#!/bin/sh\necho subject\n");
+    for (const name of ["npx", "git"]) chmodSync(`${dir}/bin/${name}`, 0o755);
+    const result = spawnSync("bash", ["-eo", "pipefail", "-c", phoneBuilds[profile].run], {
       cwd: dir,
-      env: { ...process.env, APP_VERSION: "2.3.4", RUNNER_TEMP: scratch },
+      env: {
+        PATH: `${dir}/bin:${process.env.PATH}`,
+        RUNNER_TEMP: dir,
+        KIND: "build",
+        APP_STORE_CONNECT_KEY: "a2V5",
+        APP_STORE_CONNECT_KEY_ID: "K",
+        APP_STORE_CONNECT_ISSUER: "I",
+        ...env,
+      },
       encoding: "utf8",
     });
-    assert.equal(result.status, 0, result.stderr);
-    const after = JSON.parse(readFileSync(`${dir}/eas.json`, "utf8"));
-    const before = JSON.parse(original);
-    assert.equal(after.build.production.env.APP_VERSION, "2.3.4");
-    delete after.build.production.env.APP_VERSION;
-    assert.deepEqual(after, before);
-    const bad = spawnSync("bash", ["-c", part], {
-      cwd: dir,
-      env: { ...process.env, APP_VERSION: "1.2", RUNNER_TEMP: scratch },
-      encoding: "utf8",
-    });
-    assert.equal(bad.status, 1);
+    const started = existsSync(`${dir}/npx.log`);
+    if (started) assert.match(readFileSync(`${dir}/npx.log`, "utf8"), /^eas-cli build /);
+    const sent = started ? JSON.parse(readFileSync(`${dir}/sent.json`, "utf8")).build[profile].env : null;
+    return { status: result.status, output: result.stdout + result.stderr, sent };
   } finally {
     rmSync(dir, { recursive: true, force: true });
-    rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+test("both phone build steps put the API address into their own eas.json profile before the build", () => {
+  const url = "https://api.example.workers.dev";
+  const google = "1234-abc.apps.googleusercontent.com";
+  for (const [profile, step] of Object.entries(phoneBuilds)) {
+    assert.equal(step.env.EXPO_PUBLIC_API_URL, "${{ steps.api.outputs.url }}", profile);
+    const version = profile === "production" ? { APP_VERSION: "2.3.4" } : {};
+    const { status, output, sent } = runBuildStep(profile, {
+      EXPO_PUBLIC_API_URL: url,
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: google,
+      ...version,
+    });
+    assert.equal(status, 0, output);
+    assert.deepEqual(sent, {
+      APP_VARIANT: profile,
+      EXPO_PUBLIC_API_URL: url,
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: google,
+      ...version,
+    });
+  }
+});
+
+test("release.yml stops before the build when the address is missing or the version is not valid", () => {
+  const missing = runBuildStep("production", { EXPO_PUBLIC_API_URL: "", APP_VERSION: "2.3.4" });
+  assert.equal(missing.status, 1);
+  assert.equal(missing.sent, null, "no build is started");
+  assert.match(missing.output, /live server's address is missing/);
+  const version = runBuildStep("production", { EXPO_PUBLIC_API_URL: "https://api.example.com", APP_VERSION: "1.2" });
+  assert.equal(version.status, 1);
+  assert.equal(version.sent, null, "no build is started");
+});
+
+test("staging.yml warns and still builds when the address is missing", () => {
+  const { status, output, sent } = runBuildStep("staging", { EXPO_PUBLIC_API_URL: "" });
+  assert.equal(status, 0, output);
+  assert.match(output, /::warning::/);
+  assert.deepEqual(sent, { APP_VARIANT: "staging" });
+});
+
+test("release.yml gives the live Google client id to the update and the build, and leaves it out when empty", () => {
+  for (const id of ["phone_update", "phone_build"]) {
+    assert.equal(stepOf(id).env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID, "${{ secrets.GOOGLE_PRODUCTION_CLIENT_ID }}", id);
+  }
+  // An update bundles on the runner with the step's own env, so an empty value is taken out there.
+  assert.match(
+    stepOf("phone_update").run,
+    /\[ -n "\$EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID" \] \|\| unset EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID[\s\S]*eas-cli update/,
+  );
+  const { sent } = runBuildStep("production", {
+    EXPO_PUBLIC_API_URL: "https://api.example.com",
+    APP_VERSION: "2.3.4",
+    EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: "",
+  });
+  assert.deepEqual(Object.keys(sent).sort(), ["APP_VARIANT", "APP_VERSION", "EXPO_PUBLIC_API_URL"]);
 });
 
 test("release.yml says exactly what is live when only the phone release failed", () => {
