@@ -1,5 +1,6 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { MapCamera } from "@app/shared";
+import { space } from "@app/ui";
 import { Map as MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -86,8 +87,13 @@ export function StreetMap({ theme, target, minZoom, maxZoom, label, markers, onS
     (map?.getCanvas() as PageElement | undefined)?.setAttribute("aria-label", label);
   }, [map, label]);
 
+  // The browser's own ring is one point wide at the very edge of the screen, where it can hardly be seen. This one is
+  // drawn inside the edge, and only for people who use the keyboard.
+  const focusRing = `.maplibregl-canvas:focus-visible { outline: ${space[1]}px solid ${theme.text}; outline-offset: -${space[1]}px; }`;
+
   return (
     <View style={{ flex: 1, backgroundColor: theme.mapLand }}>
+      <style>{focusRing}</style>
       <div ref={box} style={{ position: "absolute", inset: 0 }} />
       {map ? markers.map((marker) => <PlacedMarker key={marker.id} map={map} marker={marker} />) : null}
     </View>
