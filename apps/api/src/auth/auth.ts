@@ -22,6 +22,22 @@ const codeRoutes = new Set([
   "/email-otp/reset-password",
 ]);
 
+// The limits for one client address, counted per route. The window (in seconds) starts again with each request that is
+// answered, so an address that reached the limit waits this long after its last one. People on one mobile network can
+// share an address, so these leave room for more than one person.
+const sendingLimit = { window: 10 * 60, max: 5 };
+const tryingLimit = { window: 10 * 60, max: 10 };
+const signInLimits = Object.fromEntries([
+  // Every route that emails a code, not only the one the app uses.
+  ...[
+    "/email-otp/send-verification-otp",
+    "/email-otp/request-password-reset",
+    "/forget-password/email-otp",
+    "/email-otp/request-email-change",
+  ].map((path) => [path, sendingLimit] as const),
+  ...[...codeRoutes].map((path) => [path, tryingLimit] as const),
+]);
+
 // Rotating BETTER_AUTH_SECRET resets the tries for the current code; fine, since only the owner can rotate it.
 // Keyed with the auth secret, so a reader of the database cannot reverse a 6-digit code from its key.
 async function codeKeyFor(secret: string, code: string): Promise<string> {
@@ -95,19 +111,18 @@ function provider<T extends Credentials>(credentials: T | undefined) {
 }
 
 export function createAuth(options: AuthOptions): Auth {
-  if (!options.enabled) return signInIsOff();
+  // Without a secret Better Auth would sign sessions with a default anyone can read.
+  if (!options.enabled || !options.secret) return signInIsOff();
   const appleOn = provider(options.apple);
   const apple = appleOn && { ...appleOn, audience: appleAudience(appleOn) };
   const google = provider(options.google);
   // The code exists only while a review is pending, and the account holds only
   // sample data. Anything but six digits is ignored, so a bad value cannot open it.
   // Each Worker request makes its own instance, so the flag below is never shared between requests.
-  // Without the secret the code stays off: sign-in needs the secret anyway.
-  const reviewCode =
-    options.secret && options.reviewCode && /^\d{6}$/.test(options.reviewCode) ? options.reviewCode : undefined;
+  const reviewCode = options.reviewCode && /^\d{6}$/.test(options.reviewCode) ? options.reviewCode : undefined;
   const isReviewer = (email: string) => reviewCode !== undefined && email.toLowerCase() === reviewerEmail;
   const db = options.database;
-  const codeKey = reviewCode && options.secret ? codeKeyFor(options.secret, reviewCode) : undefined;
+  const codeKey = reviewCode ? codeKeyFor(options.secret, reviewCode) : undefined;
   const wrongTries = async () => {
     if (!db || !codeKey) return 0;
     const found = await db
@@ -127,6 +142,11 @@ export function createAuth(options: AuthOptions): Auth {
     emailAndPassword: { enabled: false },
     socialProviders: { ...(apple && { apple }), ...(google && { google }) },
     trustedOrigins: ["https://appleid.apple.com", `${appScheme}://`, `${appScheme}://*`],
+    // Better Auth only limits by itself when NODE_ENV is "production", which a Worker does not set. The count is in the
+    // database because each request can land on another copy of the Worker.
+    rateLimit: { enabled: true, storage: "database", customRules: signInLimits },
+    // Cloudflare sets this header itself, so a client cannot choose its own address.
+    advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     hooks: {
       // Once the cap is reached the fixed code neither signs in nor is handed out again.
       before: createAuthMiddleware(async (ctx) => {

@@ -2,15 +2,17 @@ import type { SignInOptions } from "@app/shared";
 
 type SignInEnv = {
   AUTH_ENABLED?: string;
+  BETTER_AUTH_SECRET?: string;
   APPLE_CLIENT_ID?: string;
   APPLE_CLIENT_SECRET?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
 };
 
-// Which ways to sign in work. Everything is off unless AUTH_ENABLED is exactly "true".
+// Which ways to sign in work. Everything is off unless AUTH_ENABLED is exactly "true" and the
+// sign-in secret is set, as in createAuth.
 export function signInOptions(env: SignInEnv, hasMailer: boolean): SignInOptions {
-  const enabled = env.AUTH_ENABLED === "true";
+  const enabled = env.AUTH_ENABLED === "true" && Boolean(env.BETTER_AUTH_SECRET);
   return {
     enabled,
     email: enabled && hasMailer,
