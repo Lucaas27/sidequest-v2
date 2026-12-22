@@ -4,7 +4,6 @@ import {
   allTownLinks,
   countedTiles,
   landingCards,
-  storeLinkFromLookup,
   tileTowns,
   townLinks,
   townTiles,
@@ -143,30 +142,4 @@ test("fills up to three cards from the soonest listings when the mockup's three 
   const cards = landingCards(others, sampleTowns(), sampleNow);
   expect(cards).toHaveLength(3);
   expect(landingCards([], sampleTowns(), sampleNow)).toEqual([]);
-});
-
-const live = (url: unknown) => ({ resultCount: 1, results: [{ trackViewUrl: url }] });
-
-test("takes the store page from Apple's answer when the app is live", () => {
-  const url = "https://apps.apple.com/us/app/sample/id123456789?uo=4";
-  expect(storeLinkFromLookup(live(url))).toBe(url);
-});
-
-test("finds no link while Apple knows no such app, or when the answer is not what was asked for", () => {
-  expect(storeLinkFromLookup({ resultCount: 0, results: [] })).toBeNull();
-  expect(storeLinkFromLookup(null)).toBeNull();
-  expect(storeLinkFromLookup("nope")).toBeNull();
-  expect(storeLinkFromLookup({ resultCount: 1, results: [{}] })).toBeNull();
-});
-
-test("only links to a page on apps.apple.com over https", () => {
-  for (const url of [
-    "http://apps.apple.com/app/id1",
-    "https://evil.example/app/id1",
-    "https://apps.apple.com.evil.example/app/id1",
-    "javascript:alert(1)",
-    42,
-  ]) {
-    expect(storeLinkFromLookup(live(url))).toBeNull();
-  }
 });

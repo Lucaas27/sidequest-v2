@@ -1,8 +1,17 @@
-import { distanceKm, distanceText, type LatLng, type Listing, labelText, priceText, whenText } from "@app/shared";
+import {
+  distanceKm,
+  distanceText,
+  type LatLng,
+  type Listing,
+  labelText,
+  priceText,
+  type StoreLinksReply,
+  whenText,
+} from "@app/shared";
 
 // Rules shared by the website's pages: the store buttons and the text on a listing card.
 
-export type StoreLinks = { appStore: string | null; googlePlay: string | null };
+export type StoreLinks = StoreLinksReply;
 
 // `lead` is the small line above the store name on the button; `text` is the whole thing, read out as one.
 export type DownloadButton = { store: string; lead: string; text: string; href: string | null };
@@ -22,6 +31,49 @@ export function downloadButtons(links: StoreLinks): DownloadButton[] {
     const lead = href ? live : soon;
     return { store, lead, text: `${lead} ${store}`, href };
   });
+}
+
+/**
+ * The store page in Apple's answer to a lookup by bundle ID, or null. Apple answers with no result until the app is
+ * live, and only a page on apps.apple.com over https is ever used.
+ */
+export function storeLinkFromLookup(answer: unknown): string | null {
+  const first = (answer as { results?: unknown[] } | null)?.results?.[0];
+  const url = (first as { trackViewUrl?: unknown } | undefined)?.trackViewUrl;
+
+  if (typeof url !== "string") {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(url);
+
+    return parsed.protocol === "https:" && parsed.hostname === "apps.apple.com" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+// What one store said: the app's page there, or null. `clear` is false when the answer does not tell whether the app
+// is listed.
+export type StoreAnswer = { link: string | null; clear: boolean };
+
+// Apple says no clearly with an empty list of results.
+export function readAppleAnswer(answer: unknown): StoreAnswer {
+  const link = storeLinkFromLookup(answer);
+  const results = (answer as { results?: unknown } | null)?.results;
+  return { link, clear: link !== null || (Array.isArray(results) && results.length === 0) };
+}
+
+// The app's page in Google Play, whether or not it is there yet.
+export function playStorePage(bundleId: string): string {
+  return `https://play.google.com/store/apps/details?id=${encodeURIComponent(bundleId)}`;
+}
+
+// Google Play has no lookup, so the status of the app's page is the answer: 200 is listed, 404 is not.
+export function readGoogleStatus(status: number, bundleId: string): StoreAnswer {
+  if (status === 200) return { link: playStorePage(bundleId), clear: true };
+  return { link: null, clear: status === 404 };
 }
 
 export type SiteCard = {

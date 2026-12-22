@@ -87,24 +87,3 @@ export function landingCards(listings: readonly Listing[], towns: readonly Town[
   );
   return [...featured, ...rest].slice(0, cardCount).map((listing) => siteCard(listing, from, now));
 }
-
-/**
- * The store page in Apple's answer to a lookup by bundle ID, or null. Apple answers with no result until the app is
- * live, and only a page on apps.apple.com over https is ever used.
- */
-export function storeLinkFromLookup(answer: unknown): string | null {
-  const first = (answer as { results?: unknown[] } | null)?.results?.[0];
-  const url = (first as { trackViewUrl?: unknown } | undefined)?.trackViewUrl;
-
-  if (typeof url !== "string") {
-    return null;
-  }
-
-  try {
-    const parsed = new URL(url);
-
-    return parsed.protocol === "https:" && parsed.hostname === "apps.apple.com" ? url : null;
-  } catch {
-    return null;
-  }
-}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { storeLinkFromLookup } from "./landing.logic";
+import { storeLinkFromLookup } from "../../site/site.logic";
 
 /**
  * The App Store page of the app. A link set by hand wins. Otherwise the page asks Apple for the app by its bundle ID
