@@ -22,12 +22,18 @@ const productsToRead = 30;
 // Skiddle 1 + search 1 + details 30 + places 1 + schedules 10 + forecasts leaves room under 50.
 const schedulesToRead = 10;
 
+// Viator's test service can take 40 seconds to answer with an error, and the phone gets nothing until every source is
+// done. Good answers took 3 to 9 seconds (measured 2026-12-22), so all of Viator's calls together get this long.
+const defaultLimitMs = 12_000;
+
 export type ViatorClient = {
   key: string;
   // 'https://api.viator.com/partner', or the test service 'https://api.sandbox.viator.com/partner'.
   baseUrl: string;
   fetch: typeof globalThis.fetch;
   now: Date;
+  // How long all the calls together may take; tests use a short one.
+  limitMs?: number | undefined;
 };
 
 function headers(key: string): HeadersInit {
@@ -81,9 +87,12 @@ function firstStartRef(product: ViatorProduct): string | undefined {
   return product.logistics?.start?.[0]?.location.ref;
 }
 
-export async function fetchViator(query: ListingsQuery, client: ViatorClient): Promise<Listing[]> {
+export async function fetchViator(query: ListingsQuery, options: ViatorClient): Promise<Listing[]> {
   const destination = viatorDestinationFor(query);
   if (destination === null) return [];
+
+  const signal = AbortSignal.timeout(options.limitMs ?? defaultLimitMs);
+  const client: ViatorClient = { ...options, fetch: (input, init) => options.fetch(input, { ...init, signal }) };
 
   const search = ViatorProductsReply.parse(
     await post(client, "/products/search", {
@@ -94,6 +103,8 @@ export async function fetchViator(query: ListingsQuery, client: ViatorClient): P
     }),
   );
   const products = await Promise.all(search.products.map((p) => withDetails(client, p)));
+  // Details that ran out of time look like products with no start point. Fail instead, so an empty reply is not kept.
+  signal.throwIfAborted();
 
   const refs = [...new Set(products.map(firstStartRef).filter((r) => r !== undefined))];
   let places = new Map<string, ViatorLocation>();

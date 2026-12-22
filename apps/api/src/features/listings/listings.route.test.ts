@@ -395,6 +395,56 @@ describe("GET /listings with Viator", () => {
     expect(calls.length).toBeGreaterThan(before);
   });
 
+  // Viator answers as usual, except that calls whose path matches never answer until they are given up on.
+  function stuckViator(stuck: (path: string) => boolean) {
+    const inner = providersFetch();
+    const fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.hostname !== "viator.test" || !stuck(url.pathname)) return inner.fetch(input, init);
+      return new Promise((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      });
+    }) as typeof globalThis.fetch;
+    return fetch;
+  }
+
+  it.each([
+    ["search", (path: string) => path.endsWith("/products/search")],
+    ["details", (path: string) => /\/products\/(?!search$)/.test(path)],
+    ["places", (path: string) => path.endsWith("/locations/bulk")],
+  ])("gives Skiddle events and says Viator failed when its %s call takes too long", async (_, stuck) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const slow = { ...viator, limitMs: 50 };
+    const route = listingsRoute({
+      key: "test-key",
+      affiliateTag: "",
+      viator: slow,
+      fetch: stuckViator(stuck),
+      cache: await freshCache(),
+      now,
+    });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    expect(reply.sources).toEqual({ skiddle: "ok", viator: "failed" });
+    expect(reply.listings).toHaveLength(6);
+  });
+
+  it("keeps Viator experiences without a date when only their schedules take too long", async () => {
+    const fetch = stuckViator((path) => path.includes("/availability/schedules/"));
+    const slow = { ...viator, limitMs: 200 };
+    const route = listingsRoute({
+      key: "test-key",
+      affiliateTag: "",
+      viator: slow,
+      fetch,
+      cache: await freshCache(),
+      now,
+    });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    expect(reply.sources.viator).toBe("ok");
+    const [garden] = reply.listings.filter((l) => l.source === "viator");
+    expect(garden).toMatchObject({ id: "viator-450425P4", dateConfirmed: false, start: null });
+  });
+
   it("still gives Viator experiences when Skiddle fails", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { fetch } = providersFetch({ skiddle: () => new Response("busy", { status: 503 }) });
