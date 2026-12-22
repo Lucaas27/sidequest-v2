@@ -219,6 +219,43 @@ describe("signing in with an emailed code", () => {
     expect(await sheet().findByRole("header", { name: "You’re signed in" })).toBeTruthy();
   });
 
+  // The answers the real server gives: its limit on requests from one place, and a code with no tries left.
+  const answers = (reply: () => Response) => server().fetchSpy.mockImplementation(async () => reply());
+  const limited = () =>
+    new Response(JSON.stringify({ message: "Too many requests. Please try again later." }), {
+      status: 429,
+      headers: { "content-type": "application/json", "x-retry-after": "600" },
+    });
+
+  test("asking for too many emails says to wait, and keeps the address", async () => {
+    server();
+    await openSignIn();
+    answers(limited);
+    await askForCode();
+    expect(await sheet().findByText("Too many tries. Wait 10 minutes and try again.")).toBeTruthy();
+    expect(sheet().getByLabelText("Email").props.value).toBe("sam@example.com");
+  });
+
+  test.each([
+    ["too many tries from one place says to wait", limited, "Too many tries. Wait 10 minutes and try again."],
+    [
+      "a code with no tries left says to get a new one",
+      () =>
+        new Response(JSON.stringify({ code: "TOO_MANY_ATTEMPTS", message: "Too many attempts" }), {
+          status: 403,
+          headers: { "content-type": "application/json" },
+        }),
+      "Too many tries. Get a new code and try again.",
+    ],
+  ])("at the code, %s", async (_name, reply, words) => {
+    server();
+    await reachCode();
+    answers(reply);
+    await fireEvent.changeText(sheet().getByLabelText("6-digit code"), "123456");
+    await press("Sign in");
+    expect(await sheet().findByText(words)).toBeTruthy();
+  });
+
   test("a code that is too short is not sent", async () => {
     const { asked } = server();
     await reachCode();

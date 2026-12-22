@@ -14,7 +14,9 @@ export const appScheme = "sidequest-v2";
 
 // Why a sign-in step did not work, in words a screen can pick its message by. 'cancelled' is the person closing Apple's
 // or Google's window, which is not a problem to show.
-export type AuthError = "no_network" | "wrong_code" | "too_many_tries" | "failed" | "cancelled";
+// 'code_used_up' is one code with no tries left, which a new code puts right; 'too_many_tries' is the server's limit on
+// requests, which only waiting does.
+export type AuthError = "no_network" | "wrong_code" | "code_used_up" | "too_many_tries" | "failed" | "cancelled";
 export type Provider = "apple" | "google";
 export type AuthResult<T> = { ok: true; value: T } | { ok: false; error: AuthError };
 
@@ -44,10 +46,11 @@ function client(): ReturnType<typeof makeClient> | null {
 
 type ServerError = { status?: number; code?: string } | null | undefined;
 
-// Better Auth's error codes for a code that does not match or has run out, and our own too-many-tries answer.
+// Better Auth's error codes for a code that does not match, has run out or has no tries left, and the server's limit.
 function errorFrom(error: ServerError): AuthError {
   if (!error) return "failed";
-  if (error.status === 429 || error.code === "TOO_MANY_ATTEMPTS") return "too_many_tries";
+  if (error.code === "TOO_MANY_ATTEMPTS") return "code_used_up";
+  if (error.status === 429) return "too_many_tries";
   if (error.code === "INVALID_OTP" || error.code === "OTP_EXPIRED") return "wrong_code";
   if (!error.status) return "no_network";
   return "failed";

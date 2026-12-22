@@ -138,6 +138,11 @@ value, kept in the D1 table `reviewer_code_tries` under a SHA-256 of the code (m
 A wrong code on any route that takes one counts. Once the count is reached the fixed code is refused and no longer handed
 out again: a new code request makes a random one that is mailed to nobody. A new review has a new code, so it starts at 0.
 
+Sign-in requests are limited for each client address, read from Cloudflare's `cf-connecting-ip` and counted in the D1 table
+`rateLimit` (migration `0006_rate_limit.sql`): 5 emailed codes and 10 tries at a code, then a wait of 10 minutes. The
+numbers are in `apps/api/src/auth/auth.ts`, and the phone's message names the 10 minutes, so change both together. Without
+`BETTER_AUTH_SECRET` sign-in stays off, also on your own machine: pass one to `wrangler dev` with `--env-file`.
+
 ## Store listing
 
 `apps/mobile/store.config.json` is the App Store listing that `eas metadata:push` reads (`submit.production.ios.metadataPath` in `eas.json`). It holds the name (`title`), subtitle, description, keywords, categories, age-rating answers (`advisory`, at their lowest values until the launch job sets them), release choice and reviewer notes. Screenshot paths are relative to `apps/mobile`; the starting file lists none, and `store/screenshots/` is where they go. `store/app-privacy.md` is a draft of the App Privacy answers, which Apple takes only in App Store Connect.

@@ -106,10 +106,13 @@ function problemText({ step, way, problem }: SignInForm): string | null {
       return "That code didn’t work. Check it, or get a new one if it’s more than 5 minutes old.";
     case "no_network":
       return offlineText;
+    case "code_used_up":
+      return "Too many tries. Get a new code and try again.";
     case "too_many_tries":
-      return step === "email" || way !== "email"
-        ? "Too many tries. Wait a minute and try again."
-        : "Too many tries. Get a new code and try again.";
+      // The server's limit on emailed codes lasts ten minutes (signInLimits in the API); Apple's and Google's is shorter.
+      return way === "email"
+        ? "Too many tries. Wait 10 minutes and try again."
+        : "Too many tries. Wait a minute and try again.";
     case "failed":
       return step === "email" && way === "email"
         ? "We couldn’t send the email. Try again in a moment."
@@ -208,6 +211,7 @@ export type LinkParams = { link?: string; email?: string; code?: string };
 const linkProblems: readonly string[] = [
   "no_network",
   "wrong_code",
+  "code_used_up",
   "too_many_tries",
   "failed",
 ] satisfies readonly SignInProblem[];

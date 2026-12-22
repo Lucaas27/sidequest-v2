@@ -83,7 +83,7 @@ test("the sheet's words follow the step, the wait and who is signed in", () => {
   expect(signInSheet(signedIn, code)).toMatchObject({ kind: "signed-in", title: "You’re signed in" });
 });
 
-test("each problem has its own words, and too many tries depends on the step", () => {
+test("each problem has its own words, and too many tries depends on the way", () => {
   const code = { ...emptySignIn, step: "code" } as const;
   const problems = [
     "bad_email",
@@ -91,13 +91,23 @@ test("each problem has its own words, and too many tries depends on the step", (
     "short_code",
     "no_network",
     "wrong_code",
+    "code_used_up",
     "too_many_tries",
     "failed",
   ] as const;
   const words = problems.map((problem) => signInSheet(signedOut, { ...code, problem }).error);
   expect(new Set(words).size).toBe(problems.length);
-  expect(signInSheet(signedOut, { ...emptySignIn, problem: "too_many_tries" }).error).toMatch(/Wait a minute/);
-  expect(signInSheet(signedOut, { ...code, problem: "too_many_tries" }).error).toMatch(/new code/);
+  // The server's limit on emailed codes lasts ten minutes, and a new code does not get round it.
+  for (const step of ["email", "code"] as const) {
+    expect(signInSheet(signedOut, { ...emptySignIn, step, problem: "too_many_tries" }).error).toBe(
+      "Too many tries. Wait 10 minutes and try again.",
+    );
+  }
+  const apple = { ...emptySignIn, way: "apple", problem: "too_many_tries" } as const;
+  expect(signInSheet({ ...signedOut, providers: ["apple"] }, apple).providerError).toMatch(/Wait a minute/);
+  expect(signInSheet(signedOut, { ...code, problem: "code_used_up" }).error).toBe(
+    "Too many tries. Get a new code and try again.",
+  );
 });
 
 const link = { email: "sam@example.com", code: "123456" };

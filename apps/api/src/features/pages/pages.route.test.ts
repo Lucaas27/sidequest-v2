@@ -38,6 +38,12 @@ describe("GET /privacy and /support", () => {
     expect(section).toContain("Deleting your account deletes");
   });
 
+  it("says the internet address is kept when someone signs in, and why", async () => {
+    const section = await privacySection("What we keep");
+    expect(section).toContain("your internet address");
+    expect(section).toContain("too many sign-in requests");
+  });
+
   it("says an account can be deleted in Profile", async () => {
     const section = await privacySection("Deleting your data");
     expect(section).toContain("in Profile in the app");
