@@ -1,10 +1,12 @@
-import { AccountState, type SignInOptions } from "@app/shared";
+import { AccountState, type SignInOptions, ukTowns, WeeklyEmailChoice, type WeeklyEmailReply } from "@app/shared";
 import { fakeHash } from "./provider-sign-in.fake";
 
 // The network edge only: a stand-in for the phone's fetch that answers like our sign-in server would.
 // It sends one emailed code per address, sets a session cookie for the right code, and knows the session by it.
 // It takes the Apple and Google tokens made in provider-sign-in.fake.ts, and answers as Google's own token address too.
 // It also keeps each person's account copy, as GET and PUT /account/state do; `states` holds them by address.
+// `weekly` holds each person's weekly email choice by address, for GET and PUT /account/weekly-email. Change it in a test
+// to act as the unsubscribe link in an email.
 export const allOn: SignInOptions = { enabled: true, email: true, apple: false, google: false };
 const sessionCookie = "better-auth.session_token";
 
@@ -12,6 +14,7 @@ export function server(options: SignInOptions = allOn) {
   const codes = new Map<string, string>();
   const sessions = new Map<string, string>();
   const states = new Map<string, AccountState>();
+  const weekly = new Map<string, WeeklyEmailChoice>();
   const asked: { method: string; path: string; body: unknown }[] = [];
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
@@ -67,10 +70,11 @@ export function server(options: SignInOptions = allOn) {
     }
     if (pathname === "/account" && request.method === "DELETE") {
       if (!email) return json({ error: "sign_in_needed" }, 401);
-      // Every session of that person, and their account copy, goes with the account. Like the real server, the reply
+      // Every session of that person, their account copy and their weekly email choice go with the account. Like the real server, the reply
       // clears no cookie.
       for (const [kept, owner] of sessions) if (owner === email) sessions.delete(kept);
       states.delete(email);
+      weekly.delete(email);
       return json({ deleted: true });
     }
     if (pathname === "/account/state") {
@@ -83,9 +87,20 @@ export function server(options: SignInOptions = allOn) {
       const state = states.get(email);
       return state ? json(state) : json({ error: "no_account_state" }, 404);
     }
+    if (pathname === "/account/weekly-email") {
+      if (!email) return json({ error: "sign_in_needed" }, 401);
+      if (request.method === "PUT") {
+        const sent = WeeklyEmailChoice.safeParse(body);
+        if (!sent.success || !ukTowns().some((town) => town.slug === sent.data.townSlug)) {
+          return json({ error: "bad_weekly_email" }, 400);
+        }
+        weekly.set(email, sent.data);
+      }
+      return json({ on: weekly.get(email)?.on ?? false } satisfies WeeklyEmailReply);
+    }
     return json({ error: "not_found" }, 404);
   });
-  return { fetchSpy, asked, sessions, states };
+  return { fetchSpy, asked, sessions, states, weekly };
 }
 
 // The network is gone: no call gets an answer.

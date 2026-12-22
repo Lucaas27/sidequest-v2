@@ -1,4 +1,4 @@
-import type { Listing, ListingLabel, Weekday } from "./listing.ts";
+import type { Listing, ListingLabel, ListingSource, Recurring, Weekday } from "./listing.ts";
 
 // How listings read on screen, written the way the approved mockups write them. All times are UK time.
 
@@ -43,39 +43,66 @@ export const weekdayNames: Record<Weekday, string> = {
   sun: "Sunday",
 };
 
+// "Sat 19 Dec".
+function dateText(when: UkMoment): string {
+  return `${shortDays[when.weekday]} ${when.day} ${shortMonths[when.month - 1]}`;
+}
+
 // "Today", "Tomorrow" or "Sat 19 Dec", counted in UK calendar days from now.
 function dayText(when: UkMoment, today: UkMoment): string {
   const ahead = when.dayNumber - today.dayNumber;
   if (ahead === 0) return "Today";
   if (ahead === 1) return "Tomorrow";
-  return `${shortDays[when.weekday]} ${when.day} ${shortMonths[when.month - 1]}`;
+  return dateText(when);
 }
 
 const longOpeningHours = 6;
 
-// When a listing happens, relative to `now`: 'Today, 19:30', 'Today, until 22:00', 'Tomorrow, 14:00',
-// 'Sat 19 Dec, 11:00' or 'Every Tuesday, 20:00'. null when the date is not confirmed.
-export function whenText(listing: Pick<Listing, "start" | "end" | "recurring">, now: Date | string): string | null {
-  if (listing.recurring) return `Every ${weekdayNames[listing.recurring.day]}, ${listing.recurring.time}`;
+type Timed = Pick<Listing, "start" | "end" | "recurring">;
+
+// The moment worth showing: when it starts, or when it ends ("until") for something long already running.
+// null when the date is not confirmed.
+function shownMoment(listing: Timed, nowDate: Date): { until: boolean; at: UkMoment } | null {
   if (listing.start === null) return null;
-  const nowDate = typeof now === "string" ? new Date(now) : now;
-  const today = inUk(nowDate);
   const start = new Date(listing.start);
   if (listing.end !== null && start <= nowDate) {
     const end = new Date(listing.end);
     // Long openings (an ice rink open 10:00 to 22:00) and things that began on an earlier day read 'until';
     // a shorter event already on keeps its start time, as on the Explore mockup.
     const longOpening = end.getTime() - start.getTime() >= longOpeningHours * 3_600_000;
-    if (end > nowDate && (longOpening || inUk(start).dayNumber < today.dayNumber)) {
-      const until = inUk(end);
-      const day = dayText(until, today);
-      return day === "Today"
-        ? `Today, until ${until.time}`
-        : `Until ${day === "Tomorrow" ? "tomorrow" : day}, ${until.time}`;
+    if (end > nowDate && (longOpening || inUk(start).dayNumber < inUk(nowDate).dayNumber)) {
+      return { until: true, at: inUk(end) };
     }
   }
-  const when = inUk(start);
-  return `${dayText(when, today)}, ${when.time}`;
+  return { until: false, at: inUk(start) };
+}
+
+function weeklyText(recurring: Recurring): string {
+  return `Every ${weekdayNames[recurring.day]}, ${recurring.time}`;
+}
+
+const toDate = (now: Date | string) => (typeof now === "string" ? new Date(now) : now);
+
+// When a listing happens, relative to `now`: 'Today, 19:30', 'Today, until 22:00', 'Tomorrow, 14:00',
+// 'Sat 19 Dec, 11:00' or 'Every Tuesday, 20:00'. null when the date is not confirmed.
+export function whenText(listing: Timed, now: Date | string): string | null {
+  if (listing.recurring) return weeklyText(listing.recurring);
+  const shown = shownMoment(listing, toDate(now));
+  if (shown === null) return null;
+  const day = dayText(shown.at, inUk(toDate(now)));
+  if (!shown.until) return `${day}, ${shown.at.time}`;
+  return day === "Today"
+    ? `Today, until ${shown.at.time}`
+    : `Until ${day === "Tomorrow" ? "tomorrow" : day}, ${shown.at.time}`;
+}
+
+// The same with the day always written out, for anything read later than it is written, such as an email:
+// 'Fri 18 Dec, 19:30', 'Until Sun 20 Dec, 17:00' or 'Every Friday, 20:00'.
+export function datedWhenText(listing: Timed, now: Date | string): string | null {
+  if (listing.recurring) return weeklyText(listing.recurring);
+  const shown = shownMoment(listing, toDate(now));
+  if (shown === null) return null;
+  return `${shown.until ? "Until " : ""}${dateText(shown.at)}, ${shown.at.time}`;
 }
 
 function pounds(amount: number): string {
@@ -111,4 +138,22 @@ const labelNames: Record<ListingLabel, string> = {
 // 'Free', 'Family', 'Accessible / relaxed' or 'Adults only'.
 export function labelText(label: ListingLabel): string {
   return labelNames[label];
+}
+
+// Where people go. A tour placed at one of its stops says where to find the real meeting point.
+export function placeText(listing: Pick<Listing, "venue" | "area" | "meetingPoint" | "approxPlace">): string {
+  const place = listing.meetingPoint ?? `${listing.venue}, ${listing.area}`;
+  return listing.approxPlace ? `${place}. The meeting point is on the booking page.` : place;
+}
+
+const sourceNames: Record<ListingSource, string> = { skiddle: "Skiddle", viator: "Viator" };
+
+// 'Skiddle' or 'Viator', the provider people book with.
+export function sourceName(source: ListingSource): string {
+  return sourceNames[source];
+}
+
+// The note beside a booking link, about the fee the provider may pay us.
+export function bookingFeeText(source: ListingSource): string {
+  return `Booking opens ${sourceName(source)}’s site. Sidequest may earn a small fee if you book. Your price stays the same.`;
 }

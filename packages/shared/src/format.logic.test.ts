@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { distanceText, labelText, priceText, walkMinutes, whenText } from "./format.logic.ts";
+import {
+  bookingFeeText,
+  datedWhenText,
+  distanceText,
+  labelText,
+  placeText,
+  priceText,
+  sourceName,
+  walkMinutes,
+  whenText,
+} from "./format.logic.ts";
 import { sampleListings, sampleNow } from "./sample-listings.ts";
 
 // Friday 18 December 2026, 18:00 UK time.
@@ -99,6 +109,55 @@ describe("whenText", () => {
   });
 });
 
+describe("datedWhenText", () => {
+  it("gives the day and date on the day itself", () => {
+    expect(datedWhenText(once("2026-12-18T19:30:00+00:00"), now)).toBe("Fri 18 Dec, 19:30");
+    // A shorter event already on keeps its start time, by the same rule as whenText.
+    expect(datedWhenText(once("2026-12-18T17:00:00+00:00", "2026-12-18T21:00:00+00:00"), now)).toBe(
+      "Fri 18 Dec, 17:00",
+    );
+  });
+
+  it("gives the day and date on the day before", () => {
+    expect(datedWhenText(once("2026-12-18T19:30:00+00:00"), "2026-12-17T08:00:00+00:00")).toBe("Fri 18 Dec, 19:30");
+  });
+
+  it("names the day a long opening ends while it is on, and its start before that", () => {
+    const rink = once("2026-12-18T10:00:00+00:00", "2026-12-18T22:00:00+00:00");
+    expect(datedWhenText(rink, now)).toBe("Until Fri 18 Dec, 22:00");
+    expect(datedWhenText(rink, "2026-12-18T09:00:00+00:00")).toBe("Fri 18 Dec, 10:00");
+  });
+
+  it("names the day an event of several days ends once it has begun", () => {
+    const fair = once("2026-12-17T10:00:00+00:00", "2026-12-20T17:00:00+00:00");
+    expect(datedWhenText(fair, now)).toBe("Until Sun 20 Dec, 17:00");
+    expect(datedWhenText(fair, "2026-12-19T12:00:00+00:00")).toBe("Until Sun 20 Dec, 17:00");
+    expect(datedWhenText(fair, "2026-12-20T12:00:00+00:00")).toBe("Until Sun 20 Dec, 17:00");
+  });
+
+  it("uses the UK day and time across both clock changes", () => {
+    // Clocks go back at 02:00 BST on Sunday 25 October 2026.
+    expect(datedWhenText(once("2026-10-25T00:30:00+01:00"), "2026-10-24T23:00:00+01:00")).toBe("Sun 25 Oct, 00:30");
+    expect(datedWhenText(once("2026-10-25T19:30:00+00:00"), "2026-10-24T22:30:00+01:00")).toBe("Sun 25 Oct, 19:30");
+    expect(
+      datedWhenText(once("2026-10-23T10:00:00+01:00", "2026-10-25T17:00:00+00:00"), "2026-10-24T12:00:00+01:00"),
+    ).toBe("Until Sun 25 Oct, 17:00");
+    // Clocks go forward at 01:00 GMT on Sunday 29 March 2026.
+    expect(datedWhenText(once("2026-03-29T12:00:00+01:00"), "2026-03-28T18:00:00+00:00")).toBe("Sun 29 Mar, 12:00");
+  });
+
+  it("reads 'Every Friday, 20:00' for a weekly listing", () => {
+    const weekly = { every: "week", day: "fri", time: "20:00" } as const;
+    expect(datedWhenText({ start: "2026-12-18T20:00:00+00:00", end: null, recurring: weekly }, now)).toBe(
+      "Every Friday, 20:00",
+    );
+  });
+
+  it("gives null when the date is not confirmed", () => {
+    expect(datedWhenText(once(null), now)).toBeNull();
+  });
+});
+
 describe("priceText", () => {
   const price = (priceGBP: number, priceFrom = false, priceNote: string | null = null) => ({
     priceGBP,
@@ -163,5 +222,30 @@ describe("labelText", () => {
     expect(labelText("family")).toBe("Family");
     expect(labelText("accessible")).toBe("Accessible / relaxed");
     expect(labelText("adultsOnly")).toBe("Adults only");
+  });
+});
+
+describe("placeText", () => {
+  const place = { venue: "Leeds Minster", area: "City centre", meetingPoint: null };
+
+  it("reads the venue and its area, or where people meet", () => {
+    expect(placeText(place)).toBe("Leeds Minster, City centre");
+    expect(placeText({ ...place, meetingPoint: "Meets outside Leeds Minster" })).toBe("Meets outside Leeds Minster");
+  });
+
+  it("says where to find the meeting point of a tour placed at one of its stops", () => {
+    expect(placeText({ ...place, meetingPoint: "Visits City Square", approxPlace: true })).toBe(
+      "Visits City Square. The meeting point is on the booking page.",
+    );
+  });
+});
+
+describe("the provider's name and the fee note", () => {
+  it("names the provider people book with", () => {
+    expect(sourceName("skiddle")).toBe("Skiddle");
+    expect(sourceName("viator")).toBe("Viator");
+    expect(bookingFeeText("viator")).toBe(
+      "Booking opens Viator’s site. Sidequest may earn a small fee if you book. Your price stays the same.",
+    );
   });
 });

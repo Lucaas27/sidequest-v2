@@ -1,10 +1,11 @@
-import { distanceKm, matchesDay, sampleListings, sampleNow, sortListings, ukTowns } from "@app/shared";
+import { distanceKm, matchesDay, pickPageUrl, sampleListings, sampleNow, sortListings, ukTowns } from "@app/shared";
 import { fakeListings } from "@app/shared/dev";
 import { expect, test } from "vitest";
 import { siteCard } from "../../site/site.logic";
 import {
   eventsJsonLd,
   keepTownPage,
+  pickFromPath,
   robotsTxt,
   scriptJson,
   sitemapXml,
@@ -91,6 +92,25 @@ test("finds the slug in a town page address and nothing in any other address", (
   expect(slugFromPath("/whats-on/stoke-on-trent/")).toBe("stoke-on-trent");
   for (const path of ["/", "/whats-on", "/whats-on/", "/whats-on/leeds/x", "/dev", "/x/whats-on/leeds"]) {
     expect(slugFromPath(path)).toBeNull();
+  }
+});
+
+test("reads the town and the listing id from a pick's address", () => {
+  expect(pickFromPath("/whats-on/leeds/skiddle-42264908")).toEqual({ townSlug: "leeds", id: "skiddle-42264908" });
+  expect(pickFromPath("/whats-on/stoke-on-trent/viator-1/")).toEqual({ townSlug: "stoke-on-trent", id: "viator-1" });
+  const odd = "viator-a/b?c#d% é";
+  expect(pickFromPath(new URL(pickPageUrl("https://site.test", "leeds", odd)).pathname)).toEqual({
+    townSlug: "leeds",
+    id: odd,
+  });
+});
+
+test("finds no pick in any other address, or in one with bad percent-encoding", () => {
+  for (const path of ["/", "/whats-on/leeds", "/whats-on/leeds/", "/whats-on/leeds/a/b", "/x/whats-on/leeds/a"]) {
+    expect(pickFromPath(path), path).toBeNull();
+  }
+  for (const path of ["/whats-on/leeds/%", "/whats-on/leeds/a%zz", "/whats-on/leeds/%E0%A4%A"]) {
+    expect(pickFromPath(path), path).toBeNull();
   }
 });
 

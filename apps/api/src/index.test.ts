@@ -1,6 +1,8 @@
+import { createScheduledController } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
-import worker, { createApp } from "./index.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import recorded from "./features/listings/skiddle.fixture.json";
+import worker, { createApp, sendWeekly } from "./index.ts";
 import { createFakeMailer } from "./mailer/fake.ts";
 
 describe("worker", () => {
@@ -73,5 +75,69 @@ describe("sign-in through the whole app", () => {
   it("offers email when switched on with a mailer", async () => {
     const res = await createApp(on, { mailer: createFakeMailer() }).request("http://localhost/sign-in/options");
     expect(await res.json()).toMatchObject({ enabled: true, email: true });
+  });
+});
+
+describe("the Thursday schedule", () => {
+  const thursday = new Date("2026-12-24T08:00:00Z");
+  const on = { ...env, AUTH_ENABLED: "true", SKIDDLE_API_KEY: "test-key", WEB_URL: "https://example.com" };
+  const rows = () => env.DB.prepare('SELECT COUNT(*) AS n FROM "weekly_picks"').first<number>("n");
+
+  // Skiddle answers with its recorded reply; nothing else outside is asked for.
+  const fetch = (async (input: RequestInfo | URL) =>
+    new URL(String(input)).hostname.endsWith("skiddle.com")
+      ? Response.json(recorded)
+      : new Response("busy", { status: 503 })) as typeof globalThis.fetch;
+
+  async function someoneWaiting() {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM "user"'),
+      env.DB.prepare('DELETE FROM "weekly_picks"'),
+      env.DB.prepare(
+        `INSERT INTO "user" ("id", "name", "email", "emailVerified") VALUES ('ann', 'Ann', 'ann@example.com', 1)`,
+      ),
+      env.DB.prepare(
+        `INSERT INTO "weekly_email" ("userId", "on", "townSlug", "token", "apiOrigin", "changedAt")
+        VALUES ('ann', 1, 'liverpool', 'token-ann', 'https://api.example.com', '2026-12-01T10:00:00.000Z')`,
+      ),
+    ]);
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("sends the picks of the real provider's reply", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await someoneWaiting();
+    const mailer = createFakeMailer();
+    await sendWeekly(on, thursday, { mailer, fetch });
+    expect(mailer.sent).toEqual([]);
+    await sendWeekly(on, new Date(thursday.getTime() + 120_000), { mailer, fetch });
+    expect(mailer.sent.map((one) => one.to)).toEqual(["ann@example.com"]);
+    expect(mailer.sent[0]?.text).toContain("Spend Boxing Night with Ebie Isaacs");
+  });
+
+  it("does nothing outside the hours, with sign-in off, without a mailer, or once the cap is 0", async () => {
+    await someoneWaiting();
+    const mailer = createFakeMailer();
+    await sendWeekly(on, new Date("2026-12-24T07:58:00Z"), { mailer, fetch });
+    await sendWeekly({ ...on, AUTH_ENABLED: "false" }, thursday, { mailer, fetch });
+    await sendWeekly({ ...on, WEEKLY_EMAIL_DAILY_CAP: "0" }, thursday, { mailer, fetch });
+    await sendWeekly({ ...on, RESEND_API_KEY: undefined }, thursday, { fetch });
+    expect(await rows()).toBe(0);
+    expect(mailer.sent).toEqual([]);
+  });
+
+  it("goes by the time the schedule was due", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    await someoneWaiting();
+    // No provider has a key, so there is nothing on and no outside call is made.
+    const settings = { ...on, SKIDDLE_API_KEY: undefined, VIATOR_API_KEY: undefined, RESEND_API_KEY: "test-key" };
+    await worker.scheduled(createScheduledController({ scheduledTime: new Date("2026-12-24T12:00:00Z") }), settings);
+    expect(await rows()).toBe(0);
+    await worker.scheduled(createScheduledController({ scheduledTime: thursday }), settings);
+    expect(await rows()).toBe(1);
   });
 });

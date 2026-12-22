@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
-import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
-import { Linking } from "react-native";
+import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
+import { AppState, type AppStateStatus, Linking } from "react-native";
 import { sendLink, signInWithCode } from "../../auth/auth";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
 import { provider } from "../../test/provider-sign-in.fake";
@@ -77,31 +77,19 @@ test("changing the town on Profile changes it on Explore", async () => {
   expect(await screen.findByLabelText("Change town, now Manchester")).toBeTruthy();
 });
 
-test("the weekly email switch is on from the start, and turning it off saves", async () => {
+test("signed out, the weekly email is off whatever the phone kept, and tapping it opens the sign-in sheet", async () => {
+  const { asked } = server();
+  await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify({ weeklyEmail: true, townSlug: "leeds" }));
   await openProfile();
-  expect(screen.getByText("Picks for your town every Thursday.")).toBeTruthy();
-  const toggle = screen.getByRole("switch", { name: "Weekly email" });
-  expect(toggle.props.value).toBe(true);
-  expect(toggle.props.disabled).toBeFalsy();
-  await fireEvent(toggle, "valueChange", false);
-  expect(screen.getByRole("switch", { name: "Weekly email" }).props.value).toBe(false);
-  expect((await stored()).weeklyEmail).toBe(false);
-  await fireEvent(screen.getByRole("switch", { name: "Weekly email" }), "valueChange", true);
-  expect(screen.getByRole("switch", { name: "Weekly email" }).props.value).toBe(true);
-  expect((await stored()).weeklyEmail).toBe(true);
-});
-
-test("the weekly email stays off after the app starts again", async () => {
-  await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify({ weeklyEmail: false }));
-  await openProfile();
-  expect(screen.getByRole("switch", { name: "Weekly email" }).props.value).toBe(false);
-});
-
-test("the weekly email line does not change with the town", async () => {
-  await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify({ townSlug: "manchester", townPicked: true }));
-  await openProfile();
-  expect(screen.getByRole("button", { name: "Town, Manchester" })).toBeTruthy();
-  expect(screen.getByText("Picks for your town every Thursday.")).toBeTruthy();
+  const toggle = () => screen.getByRole("switch", { name: "Weekly email" });
+  expect(toggle().props.value).toBe(false);
+  expect(screen.getByText("Picks for your town every Thursday. Needs a free account.")).toBeTruthy();
+  await fireEvent(toggle(), "valueChange", true);
+  const sheet = within(screen.getByTestId("sheet"));
+  expect(await sheet.findByRole("header", { name: "Sign in or join free" })).toBeTruthy();
+  await fireEvent.press(sheet.getByRole("button", { name: "Close" }));
+  expect(toggle().props.value).toBe(false);
+  expect(asked.some((a) => a.path === "/account/weekly-email")).toBe(false);
 });
 
 test("the reminder choice saves", async () => {
@@ -609,5 +597,206 @@ describe("signed in", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
     await joinPanel();
     expect(asked.some((a) => a.method === "DELETE" || a.path === "/api/auth/sign-out")).toBe(false);
+  });
+});
+
+describe("the weekly email, signed in", () => {
+  const path = "/account/weekly-email";
+  const sam = "sam@example.com";
+  const inLeeds = { townSlug: "leeds", townPicked: true };
+  const offlineLine = "You’re offline, or we can’t be reached. Check your connection and try again.";
+  const failedLine = "Something went wrong with your weekly email. Try again in a moment.";
+  const toggle = () => screen.getByRole("switch", { name: "Weekly email" });
+  const tap = (on: boolean) => fireEvent(toggle(), "valueChange", on);
+  const noProblem = () => {
+    expect(screen.queryByText(offlineLine)).toBeNull();
+    expect(screen.queryByText(failedLine)).toBeNull();
+  };
+  const settle = () => act(async () => {});
+  const calls = (asked: { method: string; path: string; body: unknown }[], method: string) =>
+    asked.filter((a) => a.path === path && a.method === method);
+
+  // Opens Profile as Sam, in Leeds, and waits for the choice to be read.
+  async function openAsSam(fake = server()) {
+    await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify(inLeeds));
+    await sendLink(sam);
+    await signInWithCode(sam, "123456");
+    await renderRouter(appDir, { initialUrl: "/profile" });
+    await screen.findByText(`Signed in as ${sam}`);
+    await settle();
+    return fake;
+  }
+
+  // Makes calls about the weekly email wait until they are let go; the rest answer as before.
+  function hold(fetchSpy: ReturnType<typeof server>["fetchSpy"]) {
+    const answer = fetchSpy.getMockImplementation() as typeof fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fetchSpy.mockImplementation(async (input, init) => {
+      const reply = answer(input, init);
+      if (new URL(new Request(input as RequestInfo, init).url).pathname === path) await held;
+      return reply;
+    });
+    return () => {
+      fetchSpy.mockImplementation(answer);
+      return act(async () => release());
+    };
+  }
+
+  test("starts off, turns on with the shown town, and is still on after the app is closed and opened", async () => {
+    const { asked, weekly } = await openAsSam();
+    expect(toggle().props.value).toBe(false);
+    expect(screen.getByText("Picks for Leeds every Thursday.")).toBeTruthy();
+    await tap(true);
+    await settle();
+    expect(calls(asked, "PUT").map((a) => a.body)).toEqual([{ on: true, townSlug: "leeds" }]);
+    expect(weekly.get(sam)).toEqual({ on: true, townSlug: "leeds" });
+    noProblem();
+    await screen.unmount();
+
+    await renderRouter(appDir, { initialUrl: "/profile" });
+    await screen.findByText(`Signed in as ${sam}`);
+    await waitFor(() => expect(toggle().props.value).toBe(true));
+    // The old field kept on the phone is neither written nor read.
+    await tap(false);
+    await settle();
+    expect(weekly.get(sam)?.on).toBe(false);
+    expect((await stored()).weeklyEmail).not.toBe(false);
+  });
+
+  test("shows off when Profile is opened again after unsubscribing from an email", async () => {
+    const { weekly } = await openAsSam();
+    await tap(true);
+    await settle();
+    await act(() => router.navigate("/"));
+    weekly.set(sam, { on: false, townSlug: "leeds" });
+    await act(() => router.navigate("/profile"));
+    await waitFor(() => expect(toggle().props.value).toBe(false));
+  });
+
+  test("reads the choice again when the app comes back to the front", async () => {
+    const listeners = new Set<(state: AppStateStatus) => void>();
+    jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+      listeners.add(listener as (state: AppStateStatus) => void);
+      return { remove: () => listeners.delete(listener as (state: AppStateStatus) => void) } as never;
+    });
+    const { weekly } = await openAsSam();
+    expect(toggle().props.value).toBe(false);
+    weekly.set(sam, { on: true, townSlug: "leeds" });
+    await act(async () => {
+      for (const tell of [...listeners]) tell("active");
+    });
+    await waitFor(() => expect(toggle().props.value).toBe(true));
+  });
+
+  test("moves at once, and ignores taps until the server has answered", async () => {
+    const { asked, fetchSpy, weekly } = await openAsSam();
+    const release = hold(fetchSpy);
+    await tap(true);
+    expect(toggle().props.value).toBe(true);
+    await tap(false);
+    expect(toggle().props.value).toBe(true);
+    await release();
+    expect(toggle().props.value).toBe(true);
+    expect(calls(asked, "PUT")).toHaveLength(1);
+    expect(weekly.get(sam)?.on).toBe(true);
+  });
+
+  test("ignores taps until the first read has answered", async () => {
+    const fake = server();
+    fake.weekly.set(sam, { on: true, townSlug: "leeds" });
+    const release = hold(fake.fetchSpy);
+    await openAsSam(fake);
+    await tap(true);
+    await settle();
+    expect(toggle().props.value).toBe(false);
+    expect(calls(fake.asked, "PUT")).toEqual([]);
+    expect(screen.queryByTestId("sheet")).toBeNull();
+    await release();
+    expect(toggle().props.value).toBe(true);
+  });
+
+  test("a read still on its way when the switch is tapped does not undo the tap", async () => {
+    const { asked, fetchSpy } = await openAsSam();
+    await act(() => router.navigate("/"));
+    // The stand-in answers 'off' to this read before the tap; the answer arrives after it.
+    const release = hold(fetchSpy);
+    await act(() => router.navigate("/profile"));
+    await waitFor(() => expect(calls(asked, "GET")).toHaveLength(2));
+    await tap(true);
+    await release();
+    expect(toggle().props.value).toBe(true);
+  });
+
+  test("with no network it goes back and says why, and works once the network is there", async () => {
+    const { fetchSpy, weekly } = await openAsSam();
+    const answer = fetchSpy.getMockImplementation() as typeof fetch;
+    offline();
+    await tap(true);
+    expect(await screen.findByText(offlineLine)).toBeTruthy();
+    expect(toggle().props.value).toBe(false);
+    fetchSpy.mockImplementation(answer);
+    await tap(true);
+    await settle();
+    noProblem();
+    expect(toggle().props.value).toBe(true);
+    expect(weekly.get(sam)?.on).toBe(true);
+  });
+
+  test("when the server refuses, it goes back and says so", async () => {
+    const { sessions } = await openAsSam();
+    sessions.clear();
+    await tap(true);
+    expect(await screen.findByText(failedLine)).toBeTruthy();
+    expect(toggle().props.value).toBe(false);
+  });
+
+  test("when the first read gets no answer it says so, instead of only looking off", async () => {
+    const fake = server();
+    const answer = fake.fetchSpy.getMockImplementation() as typeof fetch;
+    fake.weekly.set(sam, { on: true, townSlug: "leeds" });
+    fake.fetchSpy.mockImplementation((input, init) =>
+      new URL(new Request(input as RequestInfo, init).url).pathname === path
+        ? Promise.reject(new TypeError("Network request failed"))
+        : answer(input, init),
+    );
+    await openAsSam(fake);
+    expect(await screen.findByText(offlineLine)).toBeTruthy();
+    fake.fetchSpy.mockImplementation(answer);
+    await act(() => router.navigate("/"));
+    await act(() => router.navigate("/profile"));
+    await waitFor(() => expect(toggle().props.value).toBe(true));
+    noProblem();
+  });
+
+  test("signing out shows it off and leaves the choice on the account alone", async () => {
+    const { weekly } = await openAsSam();
+    await tap(true);
+    await settle();
+    await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+    await joinPanel();
+    expect(toggle().props.value).toBe(false);
+    expect(screen.getByText("Picks for your town every Thursday. Needs a free account.")).toBeTruthy();
+    expect(weekly.get(sam)?.on).toBe(true);
+  });
+
+  test("the developer screen opens the switch on, off and failed, with no real calls", async () => {
+    const { asked } = server();
+    await renderRouter(appDir, { initialUrl: "/dev" });
+    for (const [label, on, problem] of [
+      ["on", true, null],
+      ["off", false, null],
+      ["failed", false, failedLine],
+    ] as const) {
+      await fireEvent.press(await screen.findByText(`Profile weekly email: ${label}`));
+      expect(await screen.findByText("Signed in as sam@example.com")).toBeTruthy();
+      expect(toggle().props.value).toBe(on);
+      if (problem) expect(screen.getByText(problem)).toBeTruthy();
+      else noProblem();
+      await act(() => router.navigate("/dev"));
+    }
+    expect(asked.some((a) => a.path === path)).toBe(false);
   });
 });

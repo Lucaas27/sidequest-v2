@@ -6,6 +6,9 @@
   "compatibility_flags": ["nodejs_compat"],
   // Workers Logs: the factory reads errors and mail quota from here.
   "observability": { "enabled": true },
+  // The weekly email, every 2 minutes on Thursday mornings. These hours are UTC and cover 8am to noon UK time in both
+  // summer and winter; the code checks the UK hours itself.
+  "triggers": { "crons": ["*/2 7-11 * * THU"] },
   "vars": {
     // Sign-in is on for staging. The live app has its own switch, in wrangler.production.jsonc.
     "AUTH_ENABLED": "true",

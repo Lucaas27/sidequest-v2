@@ -92,6 +92,9 @@ const accountStates = [
   { label: "delete failed", account: "delete-failed" },
 ] as const;
 
+// The weekly email switch as a signed-in person sees it. Nothing is really changed.
+const weeklyEmailStates = ["on", "off", "failed"] as const;
+
 // Every state Explore can be opened in: fake listings (empty, few, many), loading and error.
 const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   ...devStates.map((state) => ({
@@ -106,7 +109,7 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
 // The Map tab opens in the same states (design/map-*.html): fake listings, loading and error.
 const mapPreviews = explorePreviews;
 
-// Which update is running, then jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states, Saved and Profile with reminders off, Profile signed in, the sign-in sheet in each of its states, and the wait after tapping the emailed link. Below it, every shared phone piece.
+// Which update is running, then jump-to-state: opens Explore and Map in each state, and Details, the quiz and Saved in each of their states, Saved and Profile with reminders off, Profile signed in, its weekly email switch, the sign-in sheet in each of its states, and the wait after tapping the emailed link. Below it, every shared phone piece.
 export function DevScreen() {
   const router = useRouter();
   const theme = useTheme();
@@ -173,6 +176,14 @@ export function DevScreen() {
       {accountStates.map(({ label, account }) => (
         <Pressable key={label} onPress={() => router.push({ pathname: "/profile", params: { account } })}>
           <Text style={row}>Profile: {label}</Text>
+        </Pressable>
+      ))}
+      {weeklyEmailStates.map((weeklyEmail) => (
+        <Pressable
+          key={weeklyEmail}
+          onPress={() => router.push({ pathname: "/profile", params: { account: "signed-in", weeklyEmail } })}
+        >
+          <Text style={row}>Profile weekly email: {weeklyEmail}</Text>
         </Pressable>
       ))}
       {signInStates.map(({ label, signIn }) => (

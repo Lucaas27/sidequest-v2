@@ -20,6 +20,10 @@ declare namespace Cloudflare {
     // The phone app's address scheme that sign-in links open. Defaults to sidequest-v2; staging builds share it.
     APP_SCHEME?: string;
     SUPPORT_EMAIL?: string;
+    // The website's own address, for links in emails. Without it, it is worked out from the API's workers.dev address.
+    WEB_URL?: string;
+    // The most weekly emails in one week, sent on one morning. Defaults to 80: sign-in emails share Resend's 100 a day.
+    WEEKLY_EMAIL_DAILY_CAP?: string;
     // Event and tour providers. Without a key that source is left off.
     SKIDDLE_API_KEY?: string;
     SKIDDLE_AFFILIATE_TAG?: string;

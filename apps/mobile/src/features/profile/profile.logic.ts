@@ -13,9 +13,27 @@ export function reminderText(hours: number): string {
   return `${hours} ${hours === 1 ? "hour" : "hours"} before`;
 }
 
-// The line under Weekly email. It speaks of 'your town', so it reads the same whichever town is picked.
-export function weeklyEmailText(): string {
-  return "Picks for your town every Thursday.";
+// The line under Weekly email. signedIn holds the shown town's name, and is null when nobody is signed in.
+export function weeklyEmailText(signedIn: { town: string | undefined } | null): string {
+  if (!signedIn) return "Picks for your town every Thursday. Needs a free account.";
+  return `Picks for ${signedIn.town ?? "your town"} every Thursday.`;
+}
+
+// Why the weekly email choice could not be read or changed.
+export function weeklyEmailProblem(error: AuthError): string {
+  return error === "no_network" ? offlineText : "Something went wrong with your weekly email. Try again in a moment.";
+}
+
+// The switch's states for the developer screen (?weeklyEmail=...), whoever is really signed in.
+export const weeklyEmailPreviews = {
+  on: { on: true, problem: null },
+  off: { on: false, problem: null },
+  failed: { on: false, problem: "failed" },
+} satisfies Record<string, { on: boolean; problem: AuthError | null }>;
+export type WeeklyEmailPreview = keyof typeof weeklyEmailPreviews;
+
+export function weeklyEmailPreview(name: string | undefined): WeeklyEmailPreview | null {
+  return name !== undefined && Object.hasOwn(weeklyEmailPreviews, name) ? (name as WeeklyEmailPreview) : null;
 }
 
 export const benefits = [

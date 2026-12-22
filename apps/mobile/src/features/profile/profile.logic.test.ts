@@ -11,6 +11,7 @@ import {
   type SheetAccount,
   signInCheck,
   signInSheet,
+  weeklyEmailProblem,
   weeklyEmailText,
 } from "./profile.logic";
 
@@ -27,8 +28,16 @@ test("the reminder reads in hours before", () => {
   expect(reminderText(1)).toBe("1 hour before");
 });
 
-test("the weekly email line speaks of your town, not one town", () => {
-  expect(weeklyEmailText()).toBe("Picks for your town every Thursday.");
+test("the weekly email line asks for an account, or names the town once signed in", () => {
+  expect(weeklyEmailText(null)).toBe("Picks for your town every Thursday. Needs a free account.");
+  expect(weeklyEmailText({ town: "Leeds" })).toBe("Picks for Leeds every Thursday.");
+});
+
+test("a weekly email choice that did not go through says why", () => {
+  expect(weeklyEmailProblem("no_network")).toBe(
+    "You’re offline, or we can’t be reached. Check your connection and try again.",
+  );
+  expect(weeklyEmailProblem("failed")).toBe("Something went wrong with your weekly email. Try again in a moment.");
 });
 
 test("Privacy and Help point at the API's own pages, or nowhere without an API address", () => {

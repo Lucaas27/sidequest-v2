@@ -9,7 +9,6 @@ import {
   setFamilyFirst,
   setFilters,
   setReminderHours,
-  setWeeklyEmail,
   shownTownSlug,
   toggleSaved,
 } from "./phone-state.logic.ts";
@@ -140,14 +139,9 @@ describe("Profile choices", () => {
   });
 });
 
-describe("setWeeklyEmail", () => {
-  it("turns the weekly email off and on again, without changing the old state", () => {
-    const start = defaultPhoneState();
-    const off = setWeeklyEmail(start, false);
-    expect(off.weeklyEmail).toBe(false);
-    expect(start.weeklyEmail).toBe(true);
-    expect(setWeeklyEmail(off, true).weeklyEmail).toBe(true);
-    expect(parsePhoneState(JSON.stringify(off)).weeklyEmail).toBe(false);
+describe("the old weeklyEmail field", () => {
+  it("still reads back as kept, because older phones sync it", () => {
+    expect(parsePhoneState(JSON.stringify({ ...defaultPhoneState(), weeklyEmail: false })).weeklyEmail).toBe(false);
   });
 });
 

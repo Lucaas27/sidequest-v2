@@ -32,6 +32,18 @@ test("sends town page addresses to the town page", async () => {
   expect(asked).toEqual([]);
 });
 
+test("sends a pick's address to the pick page", async () => {
+  const { env: e, asked } = env();
+  const ask = (path: string) => route(new Request(`https://site.test${path}`), e, noCache, new Date(sampleNow));
+  const response = await ask("/whats-on/leeds/lds-ghosts-lantern-walk");
+  expect(response.status).toBe(200);
+  expect(await response.text()).toContain("Ghosts of Old Leeds lantern walk");
+  const broken = await ask("/whats-on/leeds/%E0%A4%A");
+  expect(broken.status).toBe(404);
+  expect(await broken.text()).toContain("We could not find that town");
+  expect(asked).toEqual([]);
+});
+
 test("sends the front page, the developer page and files to the static site", async () => {
   const { env: e, asked } = env();
   for (const path of ["/", "/dev", "/assets/index.js", "/whats-on"]) {

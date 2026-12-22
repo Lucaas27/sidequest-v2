@@ -105,12 +105,12 @@ the day starts again at midnight UTC. Past a limit Resend refuses every email, s
 resets.
 
 Two optional settings belong to the weekly send. They are plain values, not secrets, and go under `vars` in
-`apps/api/wrangler.jsonc`. The send itself arrives in a separate change; until then nothing reads them.
+`apps/api/wrangler.jsonc`.
 
 - `WEB_URL`: the website's address, used for the links in the email. Without it the address is worked out from the API's
   own `workers.dev` address (`-api-` becomes `-web-`). Set it when the website gets its own domain.
-- `WEEKLY_EMAIL_DAILY_CAP`: the most weekly emails to send in one day. Keep it well below 100 on the free plan, so that
-  sign-in codes can still go out.
+- `WEEKLY_EMAIL_DAILY_CAP`: the most weekly emails to send in one day. Without it the limit is 80, and `0` sends
+  nothing. Keep it well below 100 on the free plan, so that sign-in codes can still go out.
 
 The live app does not send the weekly email. It still needs all of these. Changing a production settings or workflow
 file needs the owner's permission first.
@@ -212,6 +212,8 @@ workspace's `typecheck` and `test`.
 ## Workers Logs
 
 Both API Worker configs set `"observability": {"enabled": true}`, so the factory can read errors from Workers Logs. The web Worker serves static assets only and has no script, so it is left alone. `POST /errors` takes phone error reports (JSON `message`, and optionally `stack`, `fatal`, `version`, `updateId`; at most 8 KB; 30 a minute per isolate, and every request counts toward that cap, valid or not) and logs one `phone-error` line. The route has no login, so anyone who knows the API address can add a bounded line of plain text (at most 200 characters, 5 lines a message, one Slack message per app per 15 minutes) to the owner's Slack; it is never markup. After each Resend send the mailer logs a `resend-quota` line from Resend's daily and monthly quota headers.
+
+On the test version the API also runs by itself every 2 minutes on Thursday mornings (`triggers` in `apps/api/wrangler.jsonc`) and sends the weekly email from 08:00 to 11:59 UK time. Each run that did something logs one `weekly-email` line with the town, what happened and how many people, never an address. It stops at 80 people a week unless `WEEKLY_EMAIL_DAILY_CAP` under `vars` says otherwise; `0` sends nothing. The production config has no schedule. To try it on your machine, run `npx wrangler dev` in `apps/api` and open `/cdn-cgi/handler/scheduled?time=<milliseconds>` with the time of a Thursday morning.
 
 ## Phone errors
 
