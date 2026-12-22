@@ -88,6 +88,39 @@ Worker. Each one is optional: without it that source stays off and nothing fails
   (https://partnerresources.viator.com/) once your partner account is approved. Staging talks to Viator's sandbox, so
   use the sandbox key there.
 
+## Emails and the weekly picks
+
+Until a sender address is set, emails come from Resend's test address, and Resend delivers those only to the email
+address of the owner's own Resend account. To let the test version email other people, the owner does this, in order:
+
+1. Verify a domain with Resend: add a domain you own at https://resend.com/domains, copy the DNS records it shows to
+   where the domain is managed, and wait until Resend says it is verified.
+2. Add the repository secret `MAIL_FROM` (GitHub, Settings, Secrets and variables, Actions): an address at that domain,
+   such as `Sidequest <picks@example.com>`. `RESEND_API_KEY` must be there too, from the same Resend account.
+3. Run Set up staging again (GitHub, Actions, Set up staging, Run workflow). It copies the address to the staging
+   Worker, or says `MAIL_FROM is not set`. Removing the repository secret later does not remove the copy on the Worker.
+
+Resend's free plan allows 100 emails a day and 3,000 a month. Sign-in codes and the weekly email share both limits, and
+the day starts again at midnight UTC. Past a limit Resend refuses every email, so nobody can sign in by email until it
+resets.
+
+Two optional settings belong to the weekly send. They are plain values, not secrets, and go under `vars` in
+`apps/api/wrangler.jsonc`. The send itself arrives in a separate change; until then nothing reads them.
+
+- `WEB_URL`: the website's address, used for the links in the email. Without it the address is worked out from the API's
+  own `workers.dev` address (`-api-` becomes `-web-`). Set it when the website gets its own domain.
+- `WEEKLY_EMAIL_DAILY_CAP`: the most weekly emails to send in one day. Keep it well below 100 on the free plan, so that
+  sign-in codes can still go out.
+
+The live app does not send the weekly email. It still needs all of these. Changing a production settings or workflow
+file needs the owner's permission first.
+
+- the Thursday schedule in `apps/api/wrangler.production.jsonc`;
+- sign-in switched on (`AUTH_ENABLED` in the same file), because people turn the email on from their account;
+- the live provider keys, `SKIDDLE_API_KEY` and `VIATOR_API_KEY`, on the production Worker;
+- `MAIL_FROM` on the production Worker. `setup-production.yml` passes on `RESEND_API_KEY` but neither the sender address
+  nor the provider keys.
+
 ## Privacy and support pages, and the reviewer's sign-in
 
 The API serves `GET /privacy` and `GET /support` as plain HTML for every app, with or without a web app. The text lives in

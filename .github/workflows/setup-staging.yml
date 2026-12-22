@@ -48,6 +48,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
           SKIDDLE_API_KEY: ${{ secrets.SKIDDLE_API_KEY }}
           SKIDDLE_AFFILIATE_TAG: ${{ secrets.SKIDDLE_AFFILIATE_TAG }}
           VIATOR_API_KEY: ${{ secrets.VIATOR_API_KEY }}
@@ -70,6 +71,11 @@ jobs:
             printf %s "$RESEND_API_KEY" | npx wrangler secret put RESEND_API_KEY --name "$API" > /dev/null
           else
             echo "RESEND_API_KEY is not set; email stays switched off."
+          fi
+          if [ -n "$MAIL_FROM" ]; then
+            printf %s "$MAIL_FROM" | npx wrangler secret put MAIL_FROM --name "$API" > /dev/null
+          else
+            echo "MAIL_FROM is not set; Resend's test sender reaches only the owner."
           fi
           if [ -n "$SKIDDLE_API_KEY" ]; then
             printf %s "$SKIDDLE_API_KEY" | npx wrangler secret put SKIDDLE_API_KEY --name "$API" > /dev/null
