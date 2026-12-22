@@ -38,6 +38,14 @@ describe("GET /privacy and /support", () => {
     expect(section).toContain("Deleting your account deletes");
   });
 
+  it("says who supplies the map and what they learn when it loads", async () => {
+    const section = await privacySection("The map");
+    expect(section).toContain("OpenFreeMap supplies the streets on the Map tab");
+    expect(section).toContain("which area is being looked at");
+    expect(section).toContain("your phone’s internet address");
+    expect(await privacySection("Who sees it")).toContain("the map supplier");
+  });
+
   it("says an account can be deleted in Profile", async () => {
     const section = await privacySection("Deleting your data");
     expect(section).toContain("in Profile in the app");

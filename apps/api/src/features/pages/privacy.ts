@@ -18,8 +18,10 @@ export const privacyPage = `<!doctype html>
 <p>An email delivery service sends it for us. It gets your email address and the email itself.</p>
 <p>You can stop it at any time. Tap the unsubscribe link in the email, or turn off Weekly email in Profile in the app.</p>
 <p>Deleting your account deletes everything we keep for the weekly email.</p>
+<h2>The map</h2>
+<p>OpenFreeMap supplies the streets on the Map tab. Loading them tells OpenFreeMap which area is being looked at and your phone’s internet address.</p>
 <h2>Who sees it</h2>
-<p>We do not sell your data. We share it only with the services that run the app, such as hosting and email delivery.</p>
+<p>We do not sell your data. We share it only with the services that run the app, such as hosting, email delivery and the map supplier.</p>
 <h2>Deleting your data</h2>
 <p>You can delete your account at any time in Profile in the app. Sign in, then tap Delete my account. This deletes your account and the data we keep with it for good. The things you’ve saved and chosen stay on your phone.</p>
 <p>If you need help, see the support page for how to reach us.</p>
