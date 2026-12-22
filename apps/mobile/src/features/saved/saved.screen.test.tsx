@@ -1,8 +1,9 @@
-import { defaultPhoneState, type Listing, sampleListings } from "@app/shared";
+import { accountStateFromPhone, defaultPhoneState, type Listing, sampleListings } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
+import { server } from "../../test/sign-in-server.fake";
 
 // The real app/ folder and root layout, so Saved reads the kept saved list exactly as on the phone.
 const appDir = "./app";
@@ -148,6 +149,38 @@ test("with a server, a saved listing stays in Saved and opens after changing tow
 
     await act(() => router.navigate("/saved"));
     expect(await screen.findByText("Nothing saved yet")).toBeTruthy();
+  } finally {
+    delete process.env.EXPO_PUBLIC_API_URL;
+  }
+});
+
+test("after signing in, something saved on another phone shows on Saved and opens", async () => {
+  process.env.EXPO_PUBLIC_API_URL = "https://api.example.com";
+  jest.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const { states } = server();
+    const listing: Listing = {
+      ...sampleListings()[0],
+      title: "Saved on the other phone",
+      start: "2099-12-18T20:00:00+00:00",
+      end: null,
+      recurring: null,
+      dateConfirmed: true,
+    };
+    states.set(
+      "sam@example.com",
+      accountStateFromPhone({ ...defaultPhoneState(), savedIds: [listing.id] }, [listing], new Date()),
+    );
+    await fetch("https://api.example.com/api/auth/email-otp/send-verification-otp", {
+      method: "POST",
+      body: JSON.stringify({ email: "sam@example.com", type: "sign-in" }),
+    });
+    await renderRouter(appDir, { initialUrl: "/sign-in?email=sam%40example.com&code=123456" });
+    await screen.findByRole("header", { name: "You’re signed in" });
+    await act(() => router.navigate("/saved"));
+    await fireEvent.press(await screen.findByText("Saved on the other phone"));
+    expect(screen).toHavePathname(`/listing/${listing.id}`);
+    expect(await screen.findByRole("header", { name: "Saved on the other phone" })).toBeTruthy();
   } finally {
     delete process.env.EXPO_PUBLIC_API_URL;
   }
