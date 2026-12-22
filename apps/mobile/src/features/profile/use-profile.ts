@@ -11,7 +11,6 @@ import {
   setFamilyFirst,
   setFilters,
   setReminderHours,
-  setWeeklyEmail,
   type TownChoice,
   townChoices,
 } from "@app/shared";
@@ -43,8 +42,9 @@ import {
   signInCheck,
   signInPreviews,
   signInSheet,
-  weeklyEmailText,
+  type WeeklyEmailPreview,
 } from "./profile.logic";
+import { useWeeklyEmail, type WeeklyEmailView } from "./use-weekly-email";
 
 // The filter groups Profile changes (time and the day stay on Explore), plus the reminder hours.
 type ProfileFilterKey = Extract<FilterKey, "budget" | "distance" | "mood">;
@@ -70,8 +70,7 @@ export type ProfileView = {
   distance: string;
   moods: string;
   familyFirst: boolean;
-  weeklyEmail: boolean;
-  weeklyEmailNote: string;
+  weeklyEmail: WeeklyEmailView;
   reminder: string;
   // The note under Saved reminders when the phone refuses notifications, else null.
   remindersOff: string | null;
@@ -223,7 +222,7 @@ function useSignedIn(
         deleteSheet: { ...deleteSheet(shown ?? "ask"), open: shown !== null },
       },
       actions: {
-        signOut: show(undefined),
+        signOut: () => router.setParams({ account: undefined, weeklyEmail: undefined }),
         openDelete: show("delete"),
         deleteAccount: () => {},
         closeDelete: show("signed-in"),
@@ -275,6 +274,7 @@ export function useProfile(
   preview: SignInPreview | null = null,
   linked: LinkParams = {},
   accountShown: AccountPreview | null = null,
+  weeklyEmailShown: WeeklyEmailPreview | null = null,
 ): { view: ProfileView; actions: ProfileActions } {
   const { state, update } = usePhoneState();
   const reminders = useReminders();
@@ -291,6 +291,8 @@ export function useProfile(
     // Only its own sheet: another may have been opened while the server was slow.
     () => setSheet((s) => (s.kind === "delete" ? { kind: "none" } : s)),
   );
+  // The made-up signed-in page has no account to ask, so its switch is off unless the address says otherwise.
+  const weekly = useWeeklyEmail(weeklyEmailShown ?? (accountShown ? "off" : null), openSignIn);
   const summary = filterSummary(state.filters);
   const links = aboutLinks(process.env.EXPO_PUBLIC_API_URL);
   const filterGroup = sheet.kind === "filter" ? filterChoices(state.filters).find((g) => g.key === sheet.key) : null;
@@ -304,8 +306,7 @@ export function useProfile(
     distance: summary.distance.text,
     moods: moodsText(state.filters),
     familyFirst: state.filters.familyFirst,
-    weeklyEmail: state.weeklyEmail,
-    weeklyEmailNote: weeklyEmailText(),
+    weeklyEmail: weekly.view,
     reminder: reminderText(state.reminderHours),
     remindersOff: remindersOffForced || reminders.permission === "off" ? remindersOffText : null,
     hasLinks: { privacy: links.privacy !== null, help: links.help !== null },
@@ -351,7 +352,7 @@ export function useProfile(
     openFilter: (key) => setSheet({ kind: "filter", key }),
     chooseFilter: (key, value) => update((s) => setFilters(s, chooseFilter(s.filters, key as FilterKey, value))),
     setFamilyFirst: (on) => update((s) => setFamilyFirst(s, on)),
-    setWeeklyEmail: (on) => update((s) => setWeeklyEmail(s, on)),
+    setWeeklyEmail: weekly.set,
     openReminders: () => setSheet({ kind: "reminder" }),
     chooseReminder: (value) => update((s) => setReminderHours(s, Number(value))),
     openSettings: reminders.openSettings,

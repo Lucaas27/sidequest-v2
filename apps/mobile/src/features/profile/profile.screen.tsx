@@ -19,7 +19,7 @@ import { devEnabled } from "../../dev/dev-enabled";
 import { DevLink } from "../../dev/dev-link";
 import { RemindersOffNote } from "../../ui/reminders-off-note";
 import { DeleteSheet } from "./delete-sheet";
-import { accountPreview, benefits, moneyLines, signInPreview } from "./profile.logic";
+import { accountPreview, benefits, moneyLines, signInPreview, weeklyEmailPreview } from "./profile.logic";
 import { SignInSheet } from "./sign-in-sheet";
 import { useProfile } from "./use-profile";
 
@@ -29,6 +29,7 @@ export function ProfileScreen() {
     reminders?: string;
     signIn?: string;
     account?: string;
+    weeklyEmail?: string;
     link?: string;
     email?: string;
     code?: string;
@@ -38,6 +39,7 @@ export function ProfileScreen() {
     devEnabled() ? signInPreview(params.signIn) : null,
     params,
     devEnabled() ? accountPreview(params.account) : null,
+    devEnabled() ? weeklyEmailPreview(params.weeklyEmail) : null,
   );
   const theme = useTheme();
   return (
@@ -95,8 +97,10 @@ export function ProfileScreen() {
         <Section title="Staying in touch">
           <SwitchRow
             title="Weekly email"
-            note={view.weeklyEmailNote}
-            value={view.weeklyEmail}
+            note={view.weeklyEmail.note}
+            problem={view.weeklyEmail.problem}
+            value={view.weeklyEmail.on}
+            faded={view.weeklyEmail.needsAccount}
             onChange={actions.setWeeklyEmail}
           />
           <LinkRow
@@ -184,7 +188,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function RowText({ title, note }: { title: string; note?: string }) {
+function RowText({ title, note, problem }: { title: string; note?: string; problem?: string | null }) {
+  const theme = useTheme();
   return (
     <View style={styles.rowText}>
       <Body>{title}</Body>
@@ -192,6 +197,13 @@ function RowText({ title, note }: { title: string; note?: string }) {
         <Body size="sm" tone="secondary">
           {note}
         </Body>
+      ) : null}
+      {problem ? (
+        <View accessibilityRole="alert" accessibilityLiveRegion="polite">
+          <Body size="sm" style={{ color: theme.primary }}>
+            {problem}
+          </Body>
+        </View>
       ) : null}
     </View>
   );
@@ -238,39 +250,39 @@ function LinkRow({
   );
 }
 
-// A row with an on/off switch. A disabled switch is drawn faded, like the mockup's weekly email.
+// A row with an on/off switch, and what went wrong with it. A faded switch still takes taps: the mockup draws the weekly
+// email so when it needs an account.
 function SwitchRow({
   title,
   note,
-  label,
+  problem,
   value,
   onChange,
-  disabled = false,
+  faded = false,
   last = false,
 }: {
   title: string;
   note?: string;
-  label?: string;
+  problem?: string | null;
   value: boolean;
-  onChange?: (on: boolean) => void;
-  disabled?: boolean;
+  onChange: (on: boolean) => void;
+  faded?: boolean;
   last?: boolean;
 }) {
   const theme = useTheme();
   const rowStyle = useRowStyle(last);
   return (
     <View style={rowStyle}>
-      <RowText title={title} note={note} />
+      <RowText title={title} note={note} problem={problem} />
       <Switch
         accessibilityRole="switch"
-        accessibilityLabel={label ?? title}
-        accessibilityState={{ disabled, checked: value }}
+        accessibilityLabel={title}
+        accessibilityState={{ checked: value }}
         value={value}
-        disabled={disabled}
-        onValueChange={disabled ? undefined : onChange}
+        onValueChange={onChange}
         trackColor={{ false: theme.line, true: theme.secondary }}
         thumbColor={theme.card}
-        style={disabled ? styles.faded : null}
+        style={faded ? styles.faded : null}
       />
     </View>
   );

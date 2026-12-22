@@ -62,11 +62,6 @@ export function setFamilyFirst(state: PhoneState, on: boolean): PhoneState {
   return { ...state, familyFirst: on, filters: { ...state.filters, familyFirst: on } };
 }
 
-// The Weekly email switch on Profile.
-export function setWeeklyEmail(state: PhoneState, on: boolean): PhoneState {
-  return { ...state, weeklyEmail: on };
-}
-
 // A town picked on Explore or Profile. It stays picked, even when location is on.
 export function pickTown(state: PhoneState, slug: string): PhoneState {
   return { ...state, townSlug: slug, townPicked: true };
