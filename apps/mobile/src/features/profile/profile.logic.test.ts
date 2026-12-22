@@ -2,6 +2,7 @@ import { defaultFilters } from "@app/shared";
 import {
   aboutLinks,
   codeDigits,
+  deleteSheet,
   emptySignIn,
   linkedForm,
   linkResult,
@@ -153,4 +154,12 @@ test("a problem with Apple or Google is said by the buttons, not at the email", 
     providerError: null,
   });
   expect(signInSheet(both, { ...failed, problem: null, busy: true }).button).toBe("Email me a link");
+});
+
+test("the delete sheet asks, waits, and says what went wrong", () => {
+  expect(deleteSheet("ask")).toMatchObject({ error: null, button: "Delete account", back: "Keep my account" });
+  expect(deleteSheet("deleting")).toMatchObject({ error: null, button: "Deleting…", back: null });
+  const words = (["no_network", "too_many_tries", "failed"] as const).map((step) => deleteSheet(step));
+  expect(new Set(words.map((w) => w.error)).size).toBe(3);
+  for (const w of words) expect(w).toMatchObject({ button: "Delete account", back: "Keep my account" });
 });

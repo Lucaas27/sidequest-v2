@@ -24,12 +24,18 @@ import { useMyLocation } from "../../store/location";
 import { usePhoneState } from "../../store/phone-state";
 import { useReminders } from "../../store/reminders";
 import {
+  type AccountPreview,
   aboutLinks,
+  accountPreviews,
   codeDigits,
+  type DeleteSheetView,
+  type DeleteStep,
+  deleteSheet,
   emptySignIn,
   type LinkParams,
   linkedForm,
   moodsText,
+  previewEmail,
   reminderText,
   type SignInForm,
   type SignInPreview,
@@ -48,12 +54,15 @@ type OpenSheet =
   | { kind: "filter"; key: ProfileFilterKey }
   | { kind: "reminder" }
   | { kind: "sign-in" }
+  | { kind: "delete" }
   | { kind: "money" };
 
 // The reminder hours, shown in the same sheet as the filters.
 type ChoiceGroup = { key: string; title: string; multi: boolean; options: FilterOption[] };
 
 export type ProfileView = {
+  // Who is signed in and the words on the sign-out link, or null to show the join panel.
+  signedIn: { email: string; signOut: string } | null;
   town: string;
   useLocation: boolean;
   locationNote: string;
@@ -71,6 +80,7 @@ export type ProfileView = {
   filterSheet: { open: boolean; title: string; groups: FilterGroup[] };
   reminderSheet: { open: boolean; groups: ChoiceGroup[] };
   signInSheet: SignInSheetView & { open: boolean };
+  deleteSheet: DeleteSheetView & { open: boolean };
   moneySheetOpen: boolean;
 };
 
@@ -81,6 +91,10 @@ export type ProfileActions = {
   continueWith: (provider: Provider) => void;
   backToEmail: () => void;
   closeSignIn: () => void;
+  signOut: () => void;
+  openDelete: () => void;
+  deleteAccount: () => void;
+  closeDelete: () => void;
   openTowns: () => void;
   pickTown: (slug: string) => void;
   setUseLocation: (on: boolean) => void;
@@ -96,6 +110,8 @@ export type ProfileActions = {
   openHelp: () => void;
   closeSheet: () => void;
 };
+
+type SignedInActions = Pick<ProfileActions, "signOut" | "openDelete" | "deleteAccount" | "closeDelete">;
 
 // The sign-in sheet's steps. Whether someone is signed in comes only from useAccount().
 // linked: how the emailed link went, from Profile's address, when it was opened by one.
@@ -183,11 +199,82 @@ function useSignIn(
   };
 }
 
+// The signed-in panel, signing out and deleting the account.
+// preview: the developer screen shows one fixed state (?account=...); taps there only move between states.
+function useSignedIn(
+  preview: AccountPreview | null,
+  sheetOpen: boolean,
+  openSheet: () => void,
+  closeSheet: () => void,
+): { view: Pick<ProfileView, "signedIn" | "deleteSheet">; actions: SignedInActions } {
+  const account = useAccount();
+  const router = useRouter();
+  const [step, setStep] = useState<DeleteStep>("ask");
+  const [signingOut, setSigningOut] = useState(false);
+  // True from the first tap until the server's answer, so a second tap in the same moment sends nothing.
+  const waiting = useRef(false);
+
+  if (preview) {
+    const show = (next: AccountPreview | undefined) => () => router.setParams({ account: next });
+    const shown = accountPreviews[preview].delete;
+    return {
+      view: {
+        signedIn: { email: previewEmail, signOut: "Sign out" },
+        deleteSheet: { ...deleteSheet(shown ?? "ask"), open: shown !== null },
+      },
+      actions: {
+        signOut: show(undefined),
+        openDelete: show("delete"),
+        deleteAccount: () => {},
+        closeDelete: show("signed-in"),
+      },
+    };
+  }
+
+  const once = async (call: () => Promise<void>) => {
+    if (waiting.current) return;
+    waiting.current = true;
+    await call();
+    waiting.current = false;
+  };
+
+  return {
+    view: {
+      signedIn: account.email ? { email: account.email, signOut: signingOut ? "Signing out…" : "Sign out" } : null,
+      deleteSheet: { ...deleteSheet(step), open: sheetOpen && account.email !== null },
+    },
+    actions: {
+      signOut: () =>
+        void once(async () => {
+          setSigningOut(true);
+          // An error only means the server did not hear; the phone is signed out either way.
+          await account.signOut();
+          setSigningOut(false);
+        }),
+      openDelete: () => {
+        if (!waiting.current) setStep("ask");
+        openSheet();
+      },
+      deleteAccount: () =>
+        void once(async () => {
+          setStep("deleting");
+          const error = await account.deleteAccount();
+          setStep(error ?? "ask");
+          // The sheet may have been closed while waiting; a failure must still be seen.
+          if (error) openSheet();
+          else closeSheet();
+        }),
+      closeDelete: closeSheet,
+    },
+  };
+}
+
 // remindersOffForced: the developer screen shows the refused-notifications note (?reminders=off).
 export function useProfile(
   remindersOffForced = false,
   preview: SignInPreview | null = null,
   linked: LinkParams = {},
+  accountShown: AccountPreview | null = null,
 ): { view: ProfileView; actions: ProfileActions } {
   const { state, update } = usePhoneState();
   const reminders = useReminders();
@@ -197,11 +284,19 @@ export function useProfile(
   const close = () => setSheet({ kind: "none" });
   const openSignIn = () => setSheet({ kind: "sign-in" });
   const signIn = useSignIn(preview, linked, sheet.kind === "sign-in", openSignIn, close);
+  const signedIn = useSignedIn(
+    accountShown,
+    sheet.kind === "delete",
+    () => setSheet({ kind: "delete" }),
+    // Only its own sheet: another may have been opened while the server was slow.
+    () => setSheet((s) => (s.kind === "delete" ? { kind: "none" } : s)),
+  );
   const summary = filterSummary(state.filters);
   const links = aboutLinks(process.env.EXPO_PUBLIC_API_URL);
   const filterGroup = sheet.kind === "filter" ? filterChoices(state.filters).find((g) => g.key === sheet.key) : null;
 
   const view: ProfileView = {
+    ...signedIn.view,
     town: town?.name ?? "",
     useLocation: state.useLocation,
     locationNote: location.note,
@@ -240,6 +335,7 @@ export function useProfile(
   };
 
   const actions: ProfileActions = {
+    ...signedIn.actions,
     openSignIn,
     typeSignIn: signIn.type,
     submitSignIn: signIn.submit,

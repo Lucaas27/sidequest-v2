@@ -30,7 +30,7 @@ async function emailSent(email = "sam@example.com") {
 }
 
 async function onProfile() {
-  await screen.findByRole("header", { name: "Make Sidequest yours" });
+  await screen.findByRole("header", { name: "Profile" });
   expect(screen).toHavePathname("/profile");
 }
 

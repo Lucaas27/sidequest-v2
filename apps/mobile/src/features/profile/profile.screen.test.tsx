@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { Linking } from "react-native";
+import { sendLink, signInWithCode } from "../../auth/auth";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
 import { provider } from "../../test/provider-sign-in.fake";
 import { allOn, offline, server } from "../../test/sign-in-server.fake";
@@ -428,5 +429,165 @@ describe("signing in with Apple or Google", () => {
     expect(provider.appleAsked).toBe(1);
     expect(provider.googlePages).toHaveLength(0);
     await act(async () => close());
+  });
+});
+
+describe("signed in", () => {
+  const sheet = () => within(screen.getByTestId("sheet"));
+  const press = (name: string) => fireEvent.press(sheet().getByRole("button", { name }));
+  const deletes = (asked: { method: string; path: string }[]) => asked.filter((a) => a.method === "DELETE");
+  const kept = { savedIds: ["lds-ghosts-lantern-walk"], townSlug: "manchester", townPicked: true, reminderHours: 4 };
+
+  // Someone who signed in earlier and has saved things and choices on this phone opens Profile.
+  async function openSignedIn() {
+    const fake = server();
+    await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify(kept));
+    await sendLink("sam@example.com");
+    await signInWithCode("sam@example.com", "123456");
+    await renderRouter(appDir, { initialUrl: "/profile" });
+    await screen.findByText("Signed in as sam@example.com");
+    return fake;
+  }
+
+  async function openDelete() {
+    const fake = await openSignedIn();
+    await fireEvent.press(screen.getByRole("button", { name: "Delete my account" }));
+    expect(sheet().getByRole("header", { name: "Delete your account?" })).toBeTruthy();
+    return fake;
+  }
+
+  async function joinPanel() {
+    expect(await screen.findByRole("button", { name: "Sign in or join free" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Make Sidequest yours" })).toBeTruthy();
+    expect(screen.queryByText(/Signed in as/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete my account" })).toBeNull();
+    expect(screen.queryByTestId("sheet")).toBeNull();
+  }
+
+  test("Profile shows the email, Sign out and Delete my account instead of the join panel", async () => {
+    await openSignedIn();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete my account" })).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "Make Sidequest yours" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign in or join free" })).toBeNull();
+  });
+
+  test("signed out, there is no Sign out or Delete my account", async () => {
+    server();
+    await openProfile();
+    await act(async () => {});
+    await joinPanel();
+  });
+
+  test("Sign out brings the join panel back and keeps saved things and choices", async () => {
+    const { sessions, asked } = await openSignedIn();
+    await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+    await joinPanel();
+    expect(sessions.size).toBe(0);
+    expect(deletes(asked)).toEqual([]);
+    expect(await stored()).toMatchObject(kept);
+  });
+
+  test("Sign out works on the phone with no network too", async () => {
+    await openSignedIn();
+    offline();
+    await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+    await joinPanel();
+  });
+
+  test("Delete my account asks first, and Keep my account sends nothing", async () => {
+    const { asked, sessions } = await openDelete();
+    expect(sheet().getByRole("button", { name: "Delete account" })).toBeTruthy();
+    await press("Keep my account");
+    expect(screen.queryByTestId("sheet")).toBeNull();
+    expect(screen.getByText("Signed in as sam@example.com")).toBeTruthy();
+    expect(deletes(asked)).toEqual([]);
+    expect(sessions.size).toBe(1);
+  });
+
+  test("Delete account deletes it once, signs out and keeps saved things and choices", async () => {
+    const { asked, sessions } = await openDelete();
+    const button = sheet().getByRole("button", { name: "Delete account" });
+    await act(async () => {
+      button.props.onClick?.();
+      button.props.onClick?.();
+    });
+    await joinPanel();
+    // The stand-in only deletes, and forgets the session, when the request carries it.
+    expect(deletes(asked).map((a) => a.path)).toEqual(["/account"]);
+    expect(sessions.size).toBe(0);
+    expect(await stored()).toMatchObject(kept);
+  });
+
+  test("with no network the sheet says so, stays signed in, and trying again works", async () => {
+    const { fetchSpy, sessions } = await openDelete();
+    const answer = fetchSpy.getMockImplementation() as typeof fetch;
+    offline();
+    await press("Delete account");
+    expect(await sheet().findByText(/You’re offline/)).toBeTruthy();
+    expect(screen.getByText("Signed in as sam@example.com")).toBeTruthy();
+    expect(sessions.size).toBe(1);
+    fetchSpy.mockImplementation(answer);
+    await press("Delete account");
+    await joinPanel();
+    expect(sessions.size).toBe(0);
+  });
+
+  test("when the server cannot delete it the sheet says so, and opening it again starts fresh", async () => {
+    const { sessions } = await openDelete();
+    sessions.clear();
+    await press("Delete account");
+    expect(await sheet().findByText(/We couldn’t delete your account/)).toBeTruthy();
+    expect(screen.getByText("Signed in as sam@example.com")).toBeTruthy();
+    await press("Keep my account");
+    await fireEvent.press(screen.getByRole("button", { name: "Delete my account" }));
+    expect(sheet().queryByText(/We couldn’t delete your account/)).toBeNull();
+  });
+
+  test("a delete that fails after the sheet was closed opens it again to say so", async () => {
+    const { fetchSpy } = await openDelete();
+    let fail = () => {};
+    fetchSpy.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(new TypeError("Network request failed"));
+        }),
+    );
+    await press("Delete account");
+    expect(await sheet().findByRole("button", { name: "Deleting…" })).toBeTruthy();
+    // It is already on its way, so the account can no longer be kept from here.
+    expect(sheet().queryByRole("button", { name: "Keep my account" })).toBeNull();
+    await press("Close");
+    expect(screen.queryByTestId("sheet")).toBeNull();
+    await act(async () => fail());
+    expect(await screen.findByTestId("sheet")).toBeTruthy();
+    expect(sheet().getByText(/You’re offline/)).toBeTruthy();
+  });
+
+  test("the developer screen opens the signed-in page and each state of the delete sheet, with no real calls", async () => {
+    const { asked } = server();
+    await renderRouter(appDir, { initialUrl: "/dev" });
+    for (const [label, words] of [
+      ["delete account", /can’t undo/],
+      ["deleting", /can’t undo/],
+      ["delete, no network", /You’re offline/],
+      ["delete failed", /We couldn’t delete your account/],
+    ] as const) {
+      await fireEvent.press(await screen.findByText(`Profile: ${label}`));
+      await screen.findByTestId("sheet");
+      expect(sheet().getByText(words)).toBeTruthy();
+      await press("Close");
+      expect(screen.queryByTestId("sheet")).toBeNull();
+      await act(() => router.navigate("/dev"));
+    }
+    await fireEvent.press(await screen.findByText("Profile: signed in"));
+    expect(await screen.findByText("Signed in as sam@example.com")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Delete my account" }));
+    await press("Delete account");
+    await press("Keep my account");
+    await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+    await joinPanel();
+    expect(asked.some((a) => a.method === "DELETE" || a.path === "/api/auth/sign-out")).toBe(false);
   });
 });

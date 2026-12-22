@@ -1,5 +1,15 @@
 import { borderWidth, radius, space } from "@app/ui";
-import { Body, FilterSheet, Heading, Icon, InfoSheet, PrimaryButton, TownSheet, useTheme } from "@app/ui/native";
+import {
+  Body,
+  FilterSheet,
+  Heading,
+  Icon,
+  InfoSheet,
+  PrimaryButton,
+  TextButton,
+  TownSheet,
+  useTheme,
+} from "@app/ui/native";
 import { useLocalSearchParams } from "expo-router";
 import { Check, ChevronRight } from "lucide-react-native";
 import type { ReactNode } from "react";
@@ -8,7 +18,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { devEnabled } from "../../dev/dev-enabled";
 import { DevLink } from "../../dev/dev-link";
 import { RemindersOffNote } from "../../ui/reminders-off-note";
-import { benefits, moneyLines, signInPreview } from "./profile.logic";
+import { DeleteSheet } from "./delete-sheet";
+import { accountPreview, benefits, moneyLines, signInPreview } from "./profile.logic";
 import { SignInSheet } from "./sign-in-sheet";
 import { useProfile } from "./use-profile";
 
@@ -17,6 +28,7 @@ export function ProfileScreen() {
   const params = useLocalSearchParams<{
     reminders?: string;
     signIn?: string;
+    account?: string;
     link?: string;
     email?: string;
     code?: string;
@@ -25,6 +37,7 @@ export function ProfileScreen() {
     params.reminders === "off" && devEnabled(),
     devEnabled() ? signInPreview(params.signIn) : null,
     params,
+    devEnabled() ? accountPreview(params.account) : null,
   );
   const theme = useTheme();
   return (
@@ -34,20 +47,27 @@ export function ProfileScreen() {
           <Heading>Profile</Heading>
         </View>
 
-        <View style={[styles.join, { backgroundColor: theme.quiet }]}>
-          <Heading level={2}>Make Sidequest yours</Heading>
-          <View style={styles.benefits}>
-            {benefits.map((b) => (
-              <View key={b} style={styles.benefit}>
-                <Icon icon={Check} size={16} color={theme.secondary} />
-                <Body size="sm" tone="secondary" style={styles.flex}>
-                  {b}
-                </Body>
-              </View>
-            ))}
+        {view.signedIn ? (
+          <View style={[styles.panel, styles.signedIn, { backgroundColor: theme.quiet }]}>
+            <Body style={styles.semibold}>{`Signed in as ${view.signedIn.email}`}</Body>
+            <TextButton label={view.signedIn.signOut} onPress={actions.signOut} />
           </View>
-          <PrimaryButton label="Sign in or join free" block onPress={actions.openSignIn} />
-        </View>
+        ) : (
+          <View style={[styles.panel, { backgroundColor: theme.quiet }]}>
+            <Heading level={2}>Make Sidequest yours</Heading>
+            <View style={styles.benefits}>
+              {benefits.map((b) => (
+                <View key={b} style={styles.benefit}>
+                  <Icon icon={Check} size={16} color={theme.secondary} />
+                  <Body size="sm" tone="secondary" style={styles.flex}>
+                    {b}
+                  </Body>
+                </View>
+              ))}
+            </View>
+            <PrimaryButton label="Sign in or join free" block onPress={actions.openSignIn} />
+          </View>
+        )}
 
         <Section title="Your town">
           <LinkRow
@@ -96,7 +116,12 @@ export function ProfileScreen() {
         <Section title="About">
           <LinkRow title="Is Sidequest free?" onPress={actions.openMoney} />
           <LinkRow title="Privacy" onPress={view.hasLinks.privacy ? actions.openPrivacy : undefined} />
-          <LinkRow title="Help and feedback" onPress={view.hasLinks.help ? actions.openHelp : undefined} last />
+          <LinkRow
+            title="Help and feedback"
+            onPress={view.hasLinks.help ? actions.openHelp : undefined}
+            last={!view.signedIn}
+          />
+          {view.signedIn ? <LinkRow title="Delete my account" onPress={actions.openDelete} last /> : null}
         </Section>
 
         {/* Staging only: the way into the developer screen. Not in the mockup and never shown in production. */}
@@ -138,6 +163,7 @@ export function ProfileScreen() {
         onBack={actions.backToEmail}
         onClose={actions.closeSignIn}
       />
+      <DeleteSheet view={view.deleteSheet} onDelete={actions.deleteAccount} onClose={actions.closeDelete} />
       <InfoSheet
         visible={view.moneySheetOpen}
         title="Is Sidequest free?"
@@ -253,7 +279,10 @@ function SwitchRow({
 const styles = StyleSheet.create({
   page: { paddingHorizontal: space[4], paddingBottom: space[7] },
   head: { paddingTop: space[2], paddingBottom: space[4] },
-  join: { gap: space[3], borderRadius: radius.card, paddingVertical: space[5], paddingHorizontal: space[4] },
+  panel: { gap: space[3], borderRadius: radius.card, paddingVertical: space[5], paddingHorizontal: space[4] },
+  // The link below brings its own room, so the panel needs less at the bottom.
+  signedIn: { gap: space[1], paddingBottom: space[2] },
+  semibold: { fontWeight: "600" },
   benefits: { gap: space[2] },
   benefit: { flexDirection: "row", alignItems: "flex-start", gap: space[2] },
   flex: { flex: 1 },
