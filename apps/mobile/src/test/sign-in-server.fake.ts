@@ -1,13 +1,15 @@
-import type { SignInOptions } from "@app/shared";
+import { AccountState, type SignInOptions } from "@app/shared";
 
 // The network edge only: a stand-in for the phone's fetch that answers like our sign-in server would.
 // It sends one emailed code per address, sets a session cookie for the right code, and knows the session by it.
+// It also keeps each person's account copy, as GET and PUT /account/state do; `states` holds them by address.
 export const allOn: SignInOptions = { enabled: true, email: true, apple: false, google: false };
 const sessionCookie = "better-auth.session_token";
 
 export function server(options: SignInOptions = allOn) {
   const codes = new Map<string, string>();
   const sessions = new Map<string, string>();
+  const states = new Map<string, AccountState>();
   const asked: { method: string; path: string; body: unknown }[] = [];
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
@@ -47,13 +49,25 @@ export function server(options: SignInOptions = allOn) {
     }
     if (pathname === "/account" && request.method === "DELETE") {
       if (!email) return json({ error: "sign_in_needed" }, 401);
-      // Every session of that person goes with the account. Like the real server, the reply clears no cookie.
+      // Every session of that person, and their account copy, goes with the account. Like the real server, the reply
+      // clears no cookie.
       for (const [kept, owner] of sessions) if (owner === email) sessions.delete(kept);
+      states.delete(email);
       return json({ deleted: true });
+    }
+    if (pathname === "/account/state") {
+      if (!email) return json({ error: "sign_in_needed" }, 401);
+      if (request.method === "PUT") {
+        const sent = AccountState.safeParse(body);
+        if (!sent.success) return json({ error: "bad_account_state" }, 400);
+        states.set(email, sent.data);
+      }
+      const state = states.get(email);
+      return state ? json(state) : json({ error: "no_account_state" }, 404);
     }
     return json({ error: "not_found" }, 404);
   });
-  return { fetchSpy, asked, sessions };
+  return { fetchSpy, asked, sessions, states };
 }
 
 // The network is gone: no call gets an answer.

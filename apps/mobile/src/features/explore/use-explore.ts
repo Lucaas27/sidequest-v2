@@ -26,6 +26,7 @@ import {
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { setScreenPreview, useScreenPreview } from "../../dev/screen-preview";
+import { useAccount } from "../../store/account";
 import { useListings } from "../../store/listings";
 import { useMyLocation } from "../../store/location";
 import { usePhoneState } from "../../store/phone-state";
@@ -56,7 +57,8 @@ export type ExploreView = {
   pills: FilterSummary;
   // True while any filter is on, so the Clear all chip shows.
   filtersOn: boolean;
-  freePicks: { lead: string; rest: string };
+  // null when signed in, as every pick is open then.
+  freePicks: { lead: string; rest: string } | null;
   newThisWeek: ExploreCard[];
   hasMoreNew: boolean;
   resultsTitle: string;
@@ -85,7 +87,7 @@ export type ExploreActions = {
   toggleSave: (id: string) => void;
   openListing: (id: string) => void;
   openQuiz: () => void;
-  openProfile: () => void;
+  joinFree: () => void;
   openMap: () => void;
   openSaved: () => void;
   seeAllNew: () => void;
@@ -104,6 +106,7 @@ export type ExploreActions = {
 export function useExplore(): { view: ExploreView; actions: ExploreActions } {
   const { state, ready, update } = usePhoneState();
   const { listings: allListings, towns, town, now, status: listingsStatus, refresh } = useListings();
+  const signedIn = useAccount().status === "signed-in";
   const preview = useScreenPreview();
   const router = useRouter();
   const location = useMyLocation();
@@ -140,7 +143,7 @@ export function useExplore(): { view: ExploreView; actions: ExploreActions } {
     chips: dayChips(now).map((c) => ({ ...c, selected: c.chip === filters.day })),
     pills: filterSummary(filters),
     filtersOn: hasFiltersOn(filters),
-    freePicks: freePicksText(freePicksLeft(openedTodayCount(state, now), now), dailyFreePicks(now)),
+    freePicks: signedIn ? null : freePicksText(freePicksLeft(openedTodayCount(state, now), now), dailyFreePicks(now)),
     newThisWeek: (allNew ? sections.newThisWeek : sections.newThisWeek.slice(0, newRowLength)).map(card),
     hasMoreNew: !allNew && sections.newThisWeek.length > newRowLength,
     resultsTitle: resultsTitle(filters.day),
@@ -163,7 +166,7 @@ export function useExplore(): { view: ExploreView; actions: ExploreActions } {
     toggleSave: (id) => update((s) => toggleSaved(s, id)),
     openListing: (id) => router.push({ pathname: "/listing/[id]", params: { id } }),
     openQuiz: () => router.push("/quiz"),
-    openProfile: () => router.navigate("/profile"),
+    joinFree: () => router.navigate({ pathname: "/profile", params: { link: "join" } }),
     openMap: () => router.navigate("/map"),
     openSaved: () => router.navigate("/saved"),
     seeAllNew: () => setAllNew(true),

@@ -6,6 +6,7 @@ import * as Updates from "expo-updates";
 import { useEffect } from "react";
 import { installErrorReporting, reportError } from "../src/errors/report";
 import { AccountProvider } from "../src/store/account";
+import { AccountSync } from "../src/store/account-sync";
 import { ListingsProvider } from "../src/store/listings";
 import { LocationProvider } from "../src/store/location";
 import { PhoneStateProvider } from "../src/store/phone-state";
@@ -35,6 +36,7 @@ export default function RootLayout() {
       <AccountProvider>
         <LocationProvider>
           <ListingsProvider>
+            <AccountSync />
             <RemindersProvider>
               <StatusBar style={scheme === "dark" ? "light" : "dark"} />
               <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.background } }}>

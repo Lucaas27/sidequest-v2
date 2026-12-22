@@ -1,8 +1,10 @@
-import { defaultPhoneState, sampleListings } from "@app/shared";
+import { defaultPhoneState, type ListingsReply, sampleListings } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { Linking } from "react-native";
+import { keptAccountKey } from "../../store/account.logic";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
+import { allOn, server } from "../../test/sign-in-server.fake";
 
 // The real app/ folder and the real root layout, so Details opens exactly as on the phone.
 const appDir = "./app";
@@ -139,4 +141,128 @@ test("with a server address, a listing on its way shows Loading details, then op
   } finally {
     delete process.env.EXPO_PUBLIC_API_URL;
   }
+});
+
+// What the phone has kept: details already opened on that UK day, and anything saved.
+async function kept(date: string, ids: string[], savedIds: string[] = []) {
+  const state = { ...defaultPhoneState(), townPicked: true, savedIds, openedToday: { date, ids } };
+  await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify(state));
+}
+
+const friday = "2026-12-18";
+const others = sampleListings()
+  .map((l) => l.id)
+  .filter((id) => id !== "lds-ghosts-lantern-walk");
+
+test("on a weekday the 4th new details page asks you to join free, and is not counted", async () => {
+  await kept(friday, others.slice(0, 3));
+  await open("lds-ghosts-lantern-walk");
+  expect(await screen.findByRole("header", { name: "You’ve seen today’s 3 free picks" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "Ghosts of Old Leeds lantern walk" })).toBeTruthy();
+  expect(screen.getByText("A free account shows you everything. Picks reset at midnight.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+  expect(screen.queryByText("From: Viator")).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Book on/ })).toBeNull();
+  await act(async () => {});
+  expect((await stored()).openedToday).toEqual({ date: friday, ids: others.slice(0, 3) });
+});
+
+test("the 3rd new details page opens, and stays open once it is counted", async () => {
+  await kept(friday, others.slice(0, 2));
+  await open("lds-ghosts-lantern-walk");
+  expect(await screen.findByText("From: Viator")).toBeTruthy();
+  await act(async () => {});
+  expect((await stored()).openedToday.ids).toHaveLength(3);
+  expect(screen.getByText("From: Viator")).toBeTruthy();
+});
+
+test("with no picks left, one already seen today and a saved one still open", async () => {
+  await kept(friday, ["lds-ghosts-lantern-walk", ...others.slice(0, 2)]);
+  await open("lds-ghosts-lantern-walk");
+  expect(await screen.findByText("From: Viator")).toBeTruthy();
+
+  await kept(friday, others.slice(0, 3), ["lds-ghosts-lantern-walk"]);
+  await open("lds-ghosts-lantern-walk");
+  expect(await screen.findByText("From: Viator")).toBeTruthy();
+});
+
+test("Join free on the locked page opens the sign-in sheet on Profile", async () => {
+  await kept(friday, others.slice(0, 3));
+  await open("lds-ghosts-lantern-walk");
+  await fireEvent.press(await screen.findByRole("button", { name: "Join free" }));
+  expect(screen).toHavePathname("/profile");
+  expect(within(await screen.findByTestId("sheet")).getByText("Accounts are coming soon")).toBeTruthy();
+});
+
+test("the developer screen can show the locked state", async () => {
+  await open("lds-ghosts-lantern-walk", "?state=locked");
+  expect(await screen.findByRole("header", { name: "You’ve seen today’s 3 free picks" })).toBeTruthy();
+  await act(async () => {});
+  expect((await stored()).openedToday.ids).toEqual([]);
+});
+
+// With a server address the app uses the phone's own clock, so these can pick the day.
+describe("with a server address", () => {
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_API_URL = "https://api.example.com";
+  });
+  afterEach(() => {
+    delete process.env.EXPO_PUBLIC_API_URL;
+    jest.useRealTimers();
+  });
+
+  // The sign-in server's answers, plus the listings.
+  function serve() {
+    const { fetchSpy } = server(allOn);
+    const signIn = fetchSpy.getMockImplementation() as typeof fetch;
+    const reply: ListingsReply = {
+      listings: sampleListings(),
+      fetchedAt: "2026-12-18T18:00:00+00:00",
+      sources: { skiddle: "ok", viator: "ok" },
+    };
+    fetchSpy.mockImplementation(async (input, init) =>
+      String(input).includes("/listings?") ? new Response(JSON.stringify(reply)) : signIn(input, init),
+    );
+  }
+
+  async function openAt(now: string) {
+    jest.useFakeTimers({ now: new Date(now) });
+    await open("lds-ghosts-lantern-walk");
+  }
+
+  test("on Saturday the 6th new one opens and the 7th asks you to join free", async () => {
+    serve();
+    await kept("2026-12-19", others.slice(0, 5));
+    await openAt("2026-12-19T09:00:00Z");
+    expect(await screen.findByText("From: Viator")).toBeTruthy();
+
+    await kept("2026-12-19", others.slice(0, 6));
+    await openAt("2026-12-19T09:00:00Z");
+    expect(await screen.findByRole("header", { name: "You’ve seen today’s 6 free picks" })).toBeTruthy();
+  });
+
+  test("signed in, every details page opens", async () => {
+    serve();
+    await kept(friday, others.slice(0, 5));
+    const account = { options: allOn, email: "sam@example.com" };
+    await AsyncStorage.setItem(keptAccountKey, JSON.stringify(account));
+    // The server is not reached for the session, so what the phone kept is used.
+    const answers = jest.mocked(globalThis.fetch).getMockImplementation() as typeof fetch;
+    jest.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (new Request(input as RequestInfo, init).url.includes("get-session")) throw new TypeError("offline");
+      return answers(input, init);
+    });
+    await openAt("2026-12-18T18:00:00Z");
+    expect(await screen.findByText("From: Viator")).toBeTruthy();
+    expect(screen.queryByText(/free picks/)).toBeNull();
+  });
+
+  test("a locked page left open past midnight opens by itself, as the picks reset", async () => {
+    serve();
+    await kept("2026-12-21", others.slice(0, 3));
+    await openAt("2026-12-21T23:58:30Z");
+    expect(await screen.findByRole("header", { name: "You’ve seen today’s 3 free picks" })).toBeTruthy();
+    await act(async () => jest.advanceTimersByTime(3 * 60_000));
+    expect(await screen.findByText("From: Viator")).toBeTruthy();
+  });
 });

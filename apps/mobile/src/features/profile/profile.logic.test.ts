@@ -103,6 +103,10 @@ test("how the emailed link went reaches Profile as the sheet to open", () => {
   expect(linkedForm(linkResult(null, null))).toEqual({ ...emptySignIn, problem: "bad_link" });
 });
 
+test("Join free elsewhere in the app opens the sheet at its first step", () => {
+  expect(linkedForm({ link: "join" })).toEqual(emptySignIn);
+});
+
 test("Profile opened without a link, or with words it does not know, opens no sheet", () => {
   expect(linkedForm({})).toBeNull();
   expect(linkedForm({ link: "something", ...link })).toBeNull();

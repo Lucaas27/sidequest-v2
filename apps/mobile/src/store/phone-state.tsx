@@ -2,7 +2,7 @@ import { defaultPhoneState, PhoneState, parsePhoneState } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
-// Where the phone keeps the person's choices. Only on the phone: nothing here goes over the internet.
+// Where the phone keeps the person’s choices. They leave it only for a signed-in person’s account (account-sync.tsx).
 export const PHONE_STATE_KEY = "sidequest.phoneState.v1";
 
 type Updater = (state: PhoneState) => PhoneState;

@@ -165,7 +165,8 @@ export function linkResult(link: SignInLink | null, error: AuthError | null): Li
 
 // The sheet to open for that address, or null when Profile was not opened by a link.
 export function linkedForm({ link, email, code }: LinkParams): SignInForm | null {
-  if (link === "signed_in") return emptySignIn;
+  // 'join' is not from the email: Explore and a locked details page open Profile with it from their Join free button.
+  if (link === "signed_in" || link === "join") return emptySignIn;
   if (link === "bad_link") return { ...emptySignIn, problem: "bad_link" };
   if (!link || !linkProblems.includes(link)) return null;
   const sent = SignInLink.safeParse({ email, code });

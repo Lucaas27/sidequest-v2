@@ -52,3 +52,16 @@ export function accountStateFromPhone(state: PhoneState, saved: readonly Listing
     updatedAt: new Date(now).toISOString(),
   };
 }
+
+// What the phone remembers between syncs with the account, so it can tell a new save from a removed one and which
+// side's choices are newer.
+export const KeptSync = z.object({
+  // The choices (not the saved things) as last seen, to notice a change.
+  choices: z.string(),
+  // When they last changed; the start of 1970 when they never have.
+  changedAt: z.iso.datetime(),
+  // The account last synced with, and the saved ids it held then.
+  email: z.email().nullable(),
+  accountSavedIds: z.array(z.string().min(1)),
+});
+export type KeptSync = z.infer<typeof KeptSync>;

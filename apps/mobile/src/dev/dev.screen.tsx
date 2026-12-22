@@ -48,12 +48,13 @@ function Running({ color }: { color: string }) {
   );
 }
 
-// Details states from design/details-*.html. "Full" is the lantern walk, "Empty" an id that no longer exists.
+// Details states from design/details-*.html, and the locked page once today's free picks are used up. "Full" is the lantern walk, "Empty" an id that no longer exists.
 const detailsStates = [
   { label: "full", id: "lds-ghosts-lantern-walk", state: undefined },
   { label: "empty", id: "dev-gone-listing", state: undefined },
   { label: "loading", id: "lds-ghosts-lantern-walk", state: "loading" },
   { label: "error", id: "lds-ghosts-lantern-walk", state: "error" },
+  { label: "locked", id: "lds-ghosts-lantern-walk", state: "locked" },
 ] as const;
 
 // Quiz states from design/quiz-*.html, all at question 2 as drawn.
