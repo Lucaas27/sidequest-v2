@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { createAuth, defaultAppScheme } from "./auth/auth.ts";
+import { createAuth, defaultAppScheme, getSession } from "./auth/auth.ts";
+import { accountRoute } from "./features/account/account.route.ts";
 import { errorsRoute } from "./features/errors/errors.route.ts";
 import { healthRoute } from "./features/health/health.route.ts";
 import { listingsRoute } from "./features/listings/listings.route.ts";
@@ -64,6 +65,7 @@ export function createApp(env: Cloudflare.Env, options: AppOptions = {}) {
         now: () => new Date(),
       }),
     )
+    .route("/", accountRoute({ database: env.DB, signedIn: (headers) => getSession(auth, headers) }))
     .all("/api/auth/*", (c) => auth.handler(c.req.raw));
 }
 
