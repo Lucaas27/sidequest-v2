@@ -23,6 +23,18 @@ export function lastMarker(comments, { exclude, only, needFingerprint } = {}) {
   return found;
 }
 
+// Whether the newest phone build of this fingerprint failed. Runs that built nothing do not count.
+export function buildFailed(comments, fingerprint) {
+  const ordered = [...comments].sort((a, b) => a.id - b.id);
+  let failed = false;
+  for (const comment of ordered) {
+    if (comment.login !== BOT) continue;
+    const marker = parseReleaseMarker(comment.body ?? "");
+    if (marker?.kind === "build" && marker.fingerprint === fingerprint) failed = !marker.ok;
+  }
+  return failed;
+}
+
 // The last successful production release that carries a fingerprint: what the phone app was last built from.
 export function lastProductionMarker(comments) {
   const ordered = [...comments].sort((a, b) => a.id - b.id);
@@ -46,6 +58,11 @@ if (process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === imp
     .split("\n")
     .filter((line) => line.trim())
     .map((line) => JSON.parse(line));
+  const failedBuild = option("--failed-build");
+  if (failedBuild) {
+    console.log(buildFailed(comments, failedBuild));
+    process.exit(0);
+  }
   const found = args.includes("--production")
     ? lastProductionMarker(comments)
     : lastMarker(comments, {

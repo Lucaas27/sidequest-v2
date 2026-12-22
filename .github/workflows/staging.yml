@@ -27,6 +27,7 @@ jobs:
       waiting: ${{ steps.summary.outputs.waiting }}
       fingerprint: ${{ steps.decide.outputs.fingerprint }}
       preview: ${{ steps.web.outputs.url }}
+      api_url: ${{ steps.api.outputs.url }}
       phone_preview: ${{ steps.phone_preview.outputs.url }}
     steps:
       - uses: actions/checkout@v4
@@ -112,24 +113,27 @@ jobs:
           APP_VARIANT: staging
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' || github.run_attempt > 1 }}
         run: |
           FP=$(node scripts/fingerprint.mjs)
+          COMMENTS="$RUNNER_TEMP/comments.jsonl"
+          gh api "repos/$REPO/comments" --paginate --jq '.[] | {id, commit_id, login: .user.login, body} | tojson' > "$COMMENTS"
           # Only comments by the Actions bot on earlier commits count.
-          PREVIOUS=$(gh api "repos/$REPO/comments" --paginate --jq '.[] | {id, commit_id, login: .user.login, body} | tojson' | node scripts/last-marker.mjs --exclude "$GITHUB_SHA" --need-fingerprint | jq -r '.fingerprint // empty')
-          KIND=$(node scripts/native-changed.mjs "$PREVIOUS" "$FP")
+          PREVIOUS=$(node scripts/last-marker.mjs --exclude "$GITHUB_SHA" --need-fingerprint < "$COMMENTS" | jq -r '.fingerprint // empty')
+          # A build that failed for this same app is not repeated on every merge; a run started by hand tries again.
+          FAILED=false
+          if [ "$BY_HAND" != true ]; then FAILED=$(node scripts/last-marker.mjs --failed-build "$FP" < "$COMMENTS"); fi
+          KIND=$(node scripts/native-changed.mjs "$PREVIOUS" "$FP" "$FAILED")
           echo "fingerprint=$FP" >> "$GITHUB_OUTPUT"
           echo "kind=$KIND" >> "$GITHUB_OUTPUT"
-      - name: Update or build the phone app
+      - name: Update the phone app
         id: phone
-        if: steps.asc.outputs.ready == 'true'
+        # A build runs in the phone_build job, on a Mac.
+        if: steps.asc.outputs.ready == 'true' && steps.decide.outputs.kind == 'update'
         shell: bash
         env:
           APP_VARIANT: staging
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
-          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
-          KIND: ${{ steps.decide.outputs.kind }}
           # Inlined into the bundle by an update; the phone reports its errors to this address.
           EXPO_PUBLIC_API_URL: ${{ steps.api.outputs.url }}
           # Public, and the same id the staging API checks Google's tokens against. Without it the app has no Google button.
@@ -137,21 +141,7 @@ jobs:
         run: |
           SUBJECT=$(git log -1 --format=%s)
           cd apps/mobile
-          if [ "$KIND" = update ]; then
-            npx eas-cli update --branch staging --message="$SUBJECT" --non-interactive
-          else
-            ASC_FILE="$RUNNER_TEMP/asc-key.p8"
-            trap 'rm -f "$ASC_FILE"' EXIT
-            printf %s "$APP_STORE_CONNECT_KEY" | base64 -d > "$ASC_FILE"
-            export EXPO_ASC_API_KEY_PATH="$ASC_FILE" EXPO_ASC_KEY_ID="$APP_STORE_CONNECT_KEY_ID" EXPO_ASC_ISSUER_ID="$APP_STORE_CONNECT_ISSUER"
-            # Sending to TestFlight without a terminal needs the App Store Connect app's ID and key in eas.json.
-            TEAM=$(cd ../.. && node scripts/submit-profile.mjs staging)
-            export EXPO_APPLE_TEAM_ID="$TEAM"
-            # A new native feature can need a permission from Apple that the signing profile lacks, and the build cannot add it
-            # without a terminal. When nothing changed the profile still works, so a failure here does not stop the build.
-            (cd ../.. && node scripts/ios-signing.mjs staging) || echo "::warning::Apple's permissions could not be checked; the build uses the signing profile it has."
-            npx eas-cli build --platform ios --profile staging --non-interactive --auto-submit
-          fi
+          npx eas-cli update --branch staging --message="$SUBJECT" --non-interactive
       - name: Note a cancellation
         if: cancelled()
         run: echo "CANCELLED=true" >> "$GITHUB_ENV"
@@ -177,16 +167,64 @@ jobs:
             # The web app and the API went out; these are the phone's own steps, for the factory to list.
             WAITING=app_store_connect_key
             if grep -q EAS_PROJECT_ID_PLACEHOLDER apps/mobile/app.config.ts 2>/dev/null; then WAITING="$WAITING,expo_project"; fi
-          elif [ "$PHONE" != success ]; then REASON="The phone release failed, so the phone stays on the last good version."
+          elif [ "$KIND" = skip ]; then KIND=none; REASON="The phone app needs a new build, but the last build of the same app setup failed, so it was not repeated. Fix the cause, then run the Staging workflow by hand."
+          # The phone_build job builds next, and the marker job reports how that went.
+          elif [ "$KIND" != build ] && [ "$PHONE" != success ]; then REASON="The phone release failed, so the phone stays on the last good version."
           else OK=true
           fi
           echo "ok=$OK" >> "$GITHUB_OUTPUT"
           echo "kind=${KIND:-none}" >> "$GITHUB_OUTPUT"
           echo "reason=$REASON" >> "$GITHUB_OUTPUT"
           echo "waiting=${WAITING:-}" >> "$GITHUB_OUTPUT"
+  phone_build:
+    # Runs on GitHub's Mac, which is free for a public repository. Expo's servers allow only 15 iPhone builds a month for free.
+    needs: release
+    if: needs.release.outputs.ok == 'true' && needs.release.outputs.kind == 'build'
+    # Its Xcode must be new enough for this Expo version.
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the phone app and send it to TestFlight
+        id: phone_build
+        shell: bash
+        env:
+          APP_VARIANT: staging
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
+          # Built into the app, as in an update; the phone reports its errors to this address.
+          EXPO_PUBLIC_API_URL: ${{ needs.release.outputs.api_url }}
+          # Public, and the same id the staging API checks Google's tokens against. Without it the app has no Google button.
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+        run: |
+          cd apps/mobile
+          ASC_FILE="$RUNNER_TEMP/asc-key.p8"
+          trap 'rm -f "$ASC_FILE"' EXIT
+          printf %s "$APP_STORE_CONNECT_KEY" | base64 -d > "$ASC_FILE"
+          export EXPO_ASC_API_KEY_PATH="$ASC_FILE" EXPO_ASC_KEY_ID="$APP_STORE_CONNECT_KEY_ID" EXPO_ASC_ISSUER_ID="$APP_STORE_CONNECT_ISSUER"
+          # Sending to TestFlight without a terminal needs the App Store Connect app's ID and key in eas.json.
+          TEAM=$(cd ../.. && node scripts/submit-profile.mjs staging)
+          export EXPO_APPLE_TEAM_ID="$TEAM"
+          # A new native feature can need a permission from Apple that the signing profile lacks, and the build cannot add it
+          # without a terminal. When nothing changed the profile still works, so a failure here does not stop the build.
+          (cd ../.. && node scripts/ios-signing.mjs staging) || echo "::warning::Apple's permissions could not be checked; the build uses the signing profile it has."
+          # --local builds here instead of on Expo's servers; Expo still keeps the build number and the signing files.
+          npx eas-cli build --platform ios --profile staging --non-interactive --local --output "$RUNNER_TEMP/app.ipa"
+          npx eas-cli submit --platform ios --profile staging --path "$RUNNER_TEMP/app.ipa" --non-interactive
   marker:
     # Posts the one marker comment. It runs no install step and only the small scripts it needs.
-    needs: release
+    needs: [release, phone_build]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -210,6 +248,7 @@ jobs:
           REASON: ${{ needs.release.outputs.reason }}
           FINGERPRINT: ${{ needs.release.outputs.fingerprint }}
           WAITING: ${{ needs.release.outputs.waiting }}
+          PHONE_BUILD: ${{ needs.phone_build.result }}
           PREVIEW: ${{ needs.release.outputs.preview }}
           PHONE_PREVIEW: ${{ needs.release.outputs.phone_preview }}
         run: |
@@ -219,6 +258,12 @@ jobs:
             KIND=none
             REASON="The staging run stopped before it could report."
             if [ "$RELEASE_RESULT" = cancelled ]; then REASON="The run was cancelled before it finished."; fi
+          fi
+          if [ "$OK" = true ] && [ "$KIND" = build ] && [ "$PHONE_BUILD" != success ]; then
+            OK=false
+            REASON="The phone release failed, so the phone stays on the last good version."
+            # A cancelled build says nothing about the app, so the next merge may try again.
+            if [ "$PHONE_BUILD" = cancelled ]; then KIND=none; REASON="The phone build was cancelled before it finished."; fi
           fi
           RESULT=$(jq -nc --arg kind "${KIND:-none}" --arg ok "$OK" --arg preview "${PREVIEW:-}" --arg reason "$REASON" --arg fp "$FINGERPRINT" --arg waiting "${WAITING:-}" --arg phone "${PHONE_PREVIEW:-}" '{kind: $kind, ok: ($ok == "true")} + (if $preview != "" then {preview: $preview} else {} end) + (if $reason != "" then {reason: $reason} else {} end) + (if $fp != "" then {fingerprint: $fp} else {} end) + (if $waiting != "" then {waiting: ($waiting | split(","))} else {} end) + (if $phone != "" then {phonePreview: $phone} else {} end)')
           # A plain assignment, so a rejected result stops the step instead of posting an empty comment.

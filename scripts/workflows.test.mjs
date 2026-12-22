@@ -31,7 +31,7 @@ test("no workflow uses pull_request_target", () => {
 
 test("staging.yml: the release job only reads, the marker job alone writes and always runs", () => {
   const { release, marker, ...others } = docs.staging.jobs;
-  assert.deepEqual(Object.keys(others), []);
+  assert.deepEqual(Object.keys(others), ["phone_build"]);
   assert.equal(release.permissions.contents, "read");
   assert.equal(marker.permissions.contents, "write");
   assert.equal(marker.if, "always()");
@@ -533,7 +533,7 @@ test("release.yml starts by hand only, with required sha and version, and the ma
   assert.equal(inputs.sha.required, true);
   assert.equal(inputs.version.required, true);
   assert.deepEqual(release.permissions, { contents: "read" });
-  assert.deepEqual(Object.keys(release.jobs).sort(), ["marker", "release"]);
+  assert.deepEqual(Object.keys(release.jobs).sort(), ["marker", "phone_build", "release"]);
   assert.equal(rel.permissions.contents, "read");
   assert.equal(release.jobs.marker.permissions.contents, "write");
   assert.equal(release.jobs.marker.if, "always()");
@@ -573,7 +573,6 @@ test("release.yml orders check, restore point, migrations, deploys, live checks,
   for (let i = 1; i < order.length; i += 1)
     assert.ok(at(order[i - 1]) < at(order[i]), `${order[i - 1]} before ${order[i]}`);
   assert.ok(at("phone_update") > at("rollback") && at("phone_update") < at("summary"));
-  assert.ok(at("phone_build") > at("rollback") && at("phone_build") < at("summary"));
   assert.match(stepOf("restore").run, /d1 time-travel info "\$DB" --json/);
   assert.match(stepOf("restore").run, /deployments list --name "\$API" --json/);
   assert.match(stepOf("restore").run, /deployments list --name "\$WEB" --json/);
@@ -605,7 +604,7 @@ test("release.yml scopes secrets to the steps that use them", () => {
   assert.equal(stepOf("rollback").env.EXPO_TOKEN, undefined);
   assert.equal(stepOf("restore").env.EXPO_TOKEN, undefined);
   for (const step of rel.steps) {
-    if (["keys", "phone_build"].includes(step.id)) continue;
+    if (step.id === "keys") continue;
     assert.doesNotMatch(JSON.stringify(step.env ?? {}), /secrets\.APP_STORE_CONNECT/, step.id);
   }
   assert.match(JSON.stringify(stepOf("keys").env), /APP_STORE_CONNECT_KEY/);
@@ -648,15 +647,10 @@ test("release.yml ships the phone only after the live check passed, from the las
   assert.match(decide.run, /last-marker\.mjs --production/);
   assert.match(decide.run, /native-changed\.mjs/);
   const update = stepOf("phone_update");
-  const build = stepOf("phone_build");
-  for (const step of [update, build]) {
-    assert.match(step.if, /steps\.live\.outcome == 'success'/);
-    assert.equal(step.env.APP_VARIANT, "production");
-  }
+  assert.match(update.if, /steps\.live\.outcome == 'success'/);
+  assert.equal(update.env.APP_VARIANT, "production");
   assert.match(update.if, /kind == 'update'/);
-  assert.match(build.if, /kind == 'build'/);
   assert.match(update.run, /eas-cli update --branch production --message "v\$VERSION"/);
-  assert.match(build.run, /eas-cli build --platform ios --profile production --non-interactive --auto-submit/);
   assert.equal(update.env.VERSION, "${{ inputs.version }}");
   assert.match(stepOf("summary").run, /OUT_FP="\$FINGERPRINT"/);
 });
@@ -664,8 +658,8 @@ test("release.yml ships the phone only after the live check passed, from the las
 test("phone builds fill in the submit profile first, so sending to TestFlight never stops to ask", () => {
   // Without a terminal, Expo's submit needs the App Store Connect app ID and key in eas.json, and the team ID.
   const cases = [
-    [docs.staging.jobs.release.steps.find((s) => s.id === "phone").run, "staging"],
-    [stepOf("phone_build").run, "production"],
+    [macBuild("staging").run, "staging"],
+    [macBuild("release").run, "production"],
   ];
   for (const [run, profile] of cases) {
     const fill = run.indexOf(`node scripts/submit-profile.mjs ${profile}`);
@@ -679,11 +673,11 @@ test("phone builds fill in the submit profile first, so sending to TestFlight ne
 test("release.yml gives the phone app the release's own version, so a new build is never an old version", () => {
   // Apple refuses a new build on a version it has approved. The fingerprint leaves the version out, so this does not
   // turn an update into a build; the update carries it too, so the version the app shows stays the release's.
-  for (const id of ["phone_build", "phone_update"]) {
-    assert.equal(stepOf(id).env.APP_VERSION, "${{ inputs.version }}", id);
+  for (const step of [macBuild("release"), stepOf("phone_update")]) {
+    assert.equal(step.env.APP_VERSION, "${{ inputs.version }}", step.id);
   }
   // EAS Build evaluates app.config.ts with the profile's env, so the build step writes the version there, once checked.
-  const run = stepOf("phone_build").run;
+  const run = macBuild("release").run;
   const check = run.indexOf('[[ "$APP_VERSION" =~ ^[0-9]{1,6}');
   const write = run.indexOf(".build.production.env.APP_VERSION = $v");
   assert.ok(check >= 0 && write > check, "the version is validated before it is written");
@@ -793,7 +787,6 @@ test("release.yml summary reasons cover every step that can stop the run", () =>
     "migrate",
     "api",
     "phone_update",
-    "phone_build",
     "live",
     "rollback",
   ]) {
@@ -1268,4 +1261,125 @@ test("a phone build first brings Apple's permissions and signing up to date, and
     assert.ok(build > sync, file);
     assert.match(text.slice(sync, build), /::warning::/);
   }
+});
+
+function macBuild(name) {
+  return docs[name].jobs.phone_build.steps.find((s) => s.id === "phone_build");
+}
+
+test("phone builds run on GitHub's Macs, not on Expo's servers, which allow only 15 a month for free", () => {
+  for (const [name, profile] of [
+    ["staging", "staging"],
+    ["release", "production"],
+  ]) {
+    const job = docs[name].jobs.phone_build;
+    assert.match(job["runs-on"], /^macos-/, name);
+    assert.ok(job["timeout-minutes"], name);
+    assert.equal(job.needs, "release", name);
+    assert.equal(job.permissions.contents, "read", name);
+    assert.equal(job.if, "needs.release.outputs.ok == 'true' && needs.release.outputs.kind == 'build'", name);
+    const step = macBuild(name);
+    assert.equal(step.env.APP_VARIANT, profile, name);
+    assert.equal(step.env.EXPO_PUBLIC_API_URL, "${{ needs.release.outputs.api_url }}", name);
+    const build = step.run.indexOf(
+      `npx eas-cli build --platform ios --profile ${profile} --non-interactive --local --output "$RUNNER_TEMP/app.ipa"`,
+    );
+    const submit = step.run.indexOf(
+      `npx eas-cli submit --platform ios --profile ${profile} --path "$RUNNER_TEMP/app.ipa" --non-interactive`,
+    );
+    assert.ok(build > 0 && submit > build, `${name} builds on the runner, then sends the file`);
+    for (const line of text[name].split("\n").filter((l) => /eas-cli build/.test(l))) assert.match(line, /--local/);
+  }
+  assert.equal(macBuild("staging").env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID, "${{ secrets.GOOGLE_CLIENT_ID }}");
+  const checkout = docs.release.jobs.phone_build.steps.find((s) => s.uses?.startsWith("actions/checkout"));
+  assert.equal(checkout.with.ref, "${{ inputs.sha }}");
+});
+
+// Runs a step's script for real and returns what it wrote to GITHUB_OUTPUT.
+function outputOf(run, env) {
+  const root = mkdtempSync(`${tmpdir()}/step-`);
+  try {
+    const result = spawnSync("bash", ["-eo", "pipefail", "-c", run], {
+      cwd: new URL("..", import.meta.url),
+      env: { ...process.env, ...env, GITHUB_OUTPUT: `${root}/output` },
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return readFileSync(`${root}/output`, "utf8");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("the staging marker says the phone build failed only when it did", () => {
+  const { marker } = docs.staging.jobs;
+  assert.deepEqual(marker.needs, ["release", "phone_build"]);
+  const step = marker.steps.find((s) => s.id === "build");
+  assert.equal(step.env.PHONE_BUILD, "${{ needs.phone_build.result }}");
+  const out = (env) =>
+    JSON.parse(
+      outputOf(step.run, { RELEASE_RESULT: "success", REASON: "", FINGERPRINT: "f1", ...env }).match(/\{.*\}/)[0],
+    );
+  const built = out({ OK: "true", KIND: "build", PHONE_BUILD: "success" });
+  assert.deepEqual([built.ok, built.kind], [true, "build"]);
+  const failed = out({ OK: "true", KIND: "build", PHONE_BUILD: "failure" });
+  assert.deepEqual([failed.ok, failed.kind, failed.fingerprint], [false, "build", "f1"]);
+  assert.match(failed.reason, /phone release failed/);
+  // A cancelled build says nothing about the app, so it must not count as a failed one.
+  const cancelled = out({ OK: "true", KIND: "build", PHONE_BUILD: "cancelled" });
+  assert.deepEqual([cancelled.ok, cancelled.kind], [false, "none"]);
+  const update = out({ OK: "true", KIND: "update", PHONE_BUILD: "skipped" });
+  assert.deepEqual([update.ok, update.kind], [true, "update"]);
+});
+
+test("the release marker counts the phone as released only when its build worked", () => {
+  const { marker } = docs.release.jobs;
+  assert.deepEqual(marker.needs, ["release", "phone_build"]);
+  const step = marker.steps.find((s) => s.id === "build");
+  assert.equal(step.env.PHONE_BUILD, "${{ needs.phone_build.result }}");
+  const out = (env) =>
+    JSON.parse(
+      outputOf(step.run, {
+        RELEASE_RESULT: "success",
+        SHA: "a".repeat(40),
+        VERSION: "1.2.3",
+        OK: "true",
+        REASON: "",
+        ROLLED_BACK: "",
+        DEPLOYED: "true",
+        FINGERPRINT: "f1",
+        BOOKMARK: "",
+        BOOKMARK_AT: "",
+        API_URL: "",
+        ...env,
+      }).match(/\{.*\}/)[0],
+    );
+  const built = out({ KIND: "build", PHONE_BUILD: "success" });
+  assert.deepEqual([built.ok, built.kind, built.fingerprint], [true, "build", "f1"]);
+  for (const result of ["failure", "cancelled", "skipped"]) {
+    const failed = out({ KIND: "build", PHONE_BUILD: result });
+    assert.deepEqual([failed.ok, failed.kind, failed.fingerprint, failed.deployed], [false, "none", undefined, true]);
+    assert.match(failed.reason, /live on v1\.2\.3, but the phone release failed/);
+  }
+  const update = out({ KIND: "update", PHONE_BUILD: "skipped" });
+  assert.deepEqual([update.ok, update.kind], [true, "update"]);
+});
+
+test("the staging summary hands a build on, and says why a failed one is not repeated", () => {
+  const { run } = docs.staging.jobs.release.steps.find((s) => s.id === "summary");
+  const out = (KIND, PHONE) =>
+    outputOf(run, { CHECK: "success", API: "success", WEB: "success", READY: "true", KIND, PHONE });
+  assert.match(out("build", "skipped"), /^ok=true\nkind=build$/m);
+  assert.match(out("update", "success"), /^ok=true\nkind=update$/m);
+  assert.match(out("update", "failure"), /^ok=false$/m);
+  assert.match(out("", "skipped"), /^ok=false\nkind=none$/m);
+  const skipped = out("skip", "skipped");
+  assert.match(skipped, /^ok=false\nkind=none$/m);
+  assert.match(skipped, /last build of the same app setup failed/);
+});
+
+test("staging.yml repeats a failed phone build only when someone starts the run by hand", () => {
+  const decide = docs.staging.jobs.release.steps.find((s) => s.id === "decide");
+  assert.equal(decide.env.BY_HAND, "${{ github.event_name == 'workflow_dispatch' || github.run_attempt > 1 }}");
+  assert.match(decide.run, /last-marker\.mjs --failed-build "\$FP"/);
 });
