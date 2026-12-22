@@ -1,4 +1,5 @@
 import {
+  distanceKm,
   type LatLng,
   Listing,
   type ListingLabel,
@@ -10,6 +11,7 @@ import {
   type UkDateTime,
   ukDateTimeFromWallClock,
   ukTowns,
+  type ViatorItinerary,
   type ViatorLocation,
   type ViatorProduct,
   type ViatorSchedule,
@@ -152,6 +154,41 @@ function placeText(location: ViatorLocation & { name: string }): string {
   return street && street !== location.name ? `${location.name}, ${street}` : location.name;
 }
 
+// Viator takes at most 500 places in one call: 30 products with a start and 15 stops each stay under it.
+const stopsToRead = 15;
+
+// The references of the places a tour stops at, in order. Places it only drives past are left out.
+export function viatorStopRefs(itinerary: ViatorItinerary | undefined): string[] {
+  if (!itinerary) return [];
+  const items = [...(itinerary.itineraryItems ?? []), ...(itinerary.days ?? []).flatMap((d) => d.items ?? [])];
+  const refs = [
+    ...items.filter((i) => !i.passByWithoutStopping).map((i) => i.pointOfInterestLocation?.location.ref),
+    itinerary.activityInfo?.location?.ref,
+    ...(itinerary.pointsOfInterest ?? []).map((p) => p.ref),
+    ...(itinerary.routes ?? []).flatMap((r) => r.stops ?? []).map((s) => s.stopLocation?.ref),
+  ];
+  return [...new Set(refs.filter((ref) => ref !== undefined))].slice(0, stopsToRead);
+}
+
+// A stop further than this from the town says little about where the tour starts, for example Stonehenge from London.
+const stopNearTownKm = 25;
+
+// The first stop with a name and coordinates near the town, to stand in for a meeting point that has none.
+export function viatorStop(
+  product: ViatorProduct,
+  places: ReadonlyMap<string, ViatorLocation>,
+  town: LatLng,
+): ViatorLocation | undefined {
+  return viatorStopRefs(product.itinerary)
+    .map((ref) => places.get(ref))
+    .find(
+      (p) =>
+        p?.center &&
+        p.name?.trim() &&
+        distanceKm(town, { lat: p.center.latitude, lng: p.center.longitude }) <= stopNearTownKm,
+    );
+}
+
 const day = 86_400_000;
 // Only a start within this many days of now is shown; anything later stays under 'Dates not confirmed'.
 const daysAhead = 14;
@@ -219,15 +256,23 @@ function endAfter(product: ViatorProduct, start: UkDateTime): UkDateTime | null 
 }
 
 // One Viator experience as a Sidequest listing, or null when it cannot be shown:
-// no start location with coordinates, no https photo, no price in pounds, or anything else Listing refuses.
+// no start location or stop with coordinates, no https photo, no price in pounds, or anything else Listing refuses.
 // With a schedule that has a start in the next 14 days (see nextStart) the listing gets that start, an end from
 // its fixed length and a weekly repeat when it runs on one weekday. Without one, start is null and the listing
 // shows under 'Dates not confirmed'.
+// Most meeting points are Google places, which Viator sends without coordinates. The listing is then placed at `stop`,
+// one of the tour's stops, and marked approxPlace so nothing calls that the meeting point.
 export function viatorToListing(
   product: ViatorProduct,
-  location: ViatorLocation | undefined,
-  { now, schedule }: { now: UkDateTime; schedule?: ViatorSchedule | undefined },
+  start: ViatorLocation | undefined,
+  {
+    now,
+    schedule,
+    stop,
+  }: { now: UkDateTime; schedule?: ViatorSchedule | undefined; stop?: ViatorLocation | undefined },
 ): Listing | null {
+  const approxPlace = !(start?.center && start.name?.trim());
+  const location = approxPlace ? stop : start;
   if (!location?.center || !location.name?.trim()) return null;
   const photo = largestPhoto(product);
   if (photo === null) return null;
@@ -264,7 +309,8 @@ export function viatorToListing(
     moods: moodOrder.filter((m) => hasAny(tags, moodTags[m])),
     outdoor: hasAny(tags, outdoorTags),
     ages: null,
-    meetingPoint: placeText(named),
+    meetingPoint: approxPlace ? `Visits ${named.name}` : placeText(named),
+    ...(approxPlace ? { approxPlace } : {}),
     description: product.description?.trim() || product.title.trim(),
     addedAt: now,
     bookUrl: product.productUrl,

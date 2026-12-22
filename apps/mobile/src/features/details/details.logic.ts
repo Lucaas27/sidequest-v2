@@ -133,6 +133,12 @@ export function lockedText(now: Date | string): { title: string; body: string } 
   };
 }
 
+// Where people go. A tour placed at one of its stops says where to find the real meeting point.
+function placeLine(listing: Listing): string {
+  const place = listing.meetingPoint ?? `${listing.venue}, ${listing.area}`;
+  return listing.approxPlace ? `${place}. The meeting point is on the booking page.` : place;
+}
+
 export function detailsView(listing: Listing, now: Date | string, from: LatLng): DetailsView {
   const source = sourceNames[listing.source];
   const price = priceText(listing);
@@ -149,9 +155,13 @@ export function detailsView(listing: Listing, now: Date | string, from: LatLng):
     timeLine: timeLine(listing),
     priceLine: note ? `${price} ${note}` : price,
     ages: listing.ages,
-    place: listing.meetingPoint ?? `${listing.venue}, ${listing.area}`,
-    distance: distanceText(km),
-    walk: minutes <= longestWalkMinutes ? `${minutes} minute${minutes === 1 ? "" : "s"} on foot` : null,
+    place: placeLine(listing),
+    distance: distanceText(km, listing),
+    // No walking time to a stop on the tour: that is not where people set off for.
+    walk:
+      !listing.approxPlace && minutes <= longestWalkMinutes
+        ? `${minutes} minute${minutes === 1 ? "" : "s"} on foot`
+        : null,
     weather:
       listing.outdoor && listing.forecast
         ? { temp: `${Math.round(listing.forecast.tempC)}°C`, summary: listing.forecast.summary }

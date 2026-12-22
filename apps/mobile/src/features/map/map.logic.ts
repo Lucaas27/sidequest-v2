@@ -42,7 +42,7 @@ export function mapCard(listing: Listing, from: LatLng, now: Date | string): Map
     title: listing.title,
     when: whenText(listing, now) ?? "Date to be confirmed",
     price: priceText(listing),
-    distance: distanceText(distanceKm(from, listing)),
+    distance: distanceText(distanceKm(from, listing), listing),
     labels: listing.labels.map((label) => ({ text: labelText(label), tone: label === "free" ? "free" : "plain" })),
   };
 }

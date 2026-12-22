@@ -14,7 +14,14 @@ import { describe, expect, it } from "vitest";
 import ViatorSchedulesFixture from "./fixtures/viator-leeds-schedules.json";
 import locationsJson from "./fixtures/viator-locations-bulk.json";
 import productsJson from "./fixtures/viator-products-search.json";
-import { nextStart, viatorDestinationFor, viatorDestinations, viatorToListing } from "./viator.logic.ts";
+import {
+  nextStart,
+  viatorDestinationFor,
+  viatorDestinations,
+  viatorStop,
+  viatorStopRefs,
+  viatorToListing,
+} from "./viator.logic.ts";
 
 // Recorded from Viator's test service (London, prices in GBP). The products' pricingInfo and logistics
 // come from the product details reply for the same product code.
@@ -255,5 +262,71 @@ describe("viatorToListing with a schedule", () => {
       expect(sections.datesNotConfirmed.map((d) => d.id)).toEqual([l.id]);
       expect(sections.results).toEqual([]);
     }
+  });
+});
+
+describe("viatorStopRefs", () => {
+  const at = (ref: string) => ({ location: { ref } });
+
+  it("gives the stops of each kind of tour, without places it only drives past", () => {
+    expect(
+      viatorStopRefs({
+        itineraryItems: [
+          { pointOfInterestLocation: at("PAST"), passByWithoutStopping: true },
+          { pointOfInterestLocation: at("A"), passByWithoutStopping: false },
+          {},
+          { pointOfInterestLocation: at("B") },
+        ],
+      }),
+    ).toEqual(["A", "B"]);
+    expect(viatorStopRefs({ days: [{ items: [{ pointOfInterestLocation: at("A") }] }, {}] })).toEqual(["A"]);
+    expect(viatorStopRefs({ activityInfo: at("A"), pointsOfInterest: [{ ref: "B" }] })).toEqual(["A", "B"]);
+    expect(viatorStopRefs({ routes: [{ stops: [{ stopLocation: { ref: "A" } }] }] })).toEqual(["A"]);
+    expect(viatorStopRefs(undefined)).toEqual([]);
+  });
+
+  it("gives at most 15, so 30 tours fit in one places call of 500", () => {
+    const itineraryItems = Array.from({ length: 40 }, (_, i) => ({ pointOfInterestLocation: at(`P${i}`) }));
+    expect(viatorStopRefs({ itineraryItems })).toHaveLength(15);
+  });
+});
+
+describe("viatorStop", () => {
+  const london = { lat: 51.5074, lng: -0.1278 };
+  const tower = locations.find((l) => l.name === "Tower of London");
+  const google = locations.find((l) => l.provider === "GOOGLE");
+  const stonehenge = ViatorLocation.parse({
+    provider: "TRIPADVISOR",
+    reference: "STONEHENGE",
+    name: "Stonehenge",
+    center: { latitude: 51.1789, longitude: -1.8262 },
+  });
+  const places = new Map([tower, google, stonehenge].flatMap((l) => (l ? [[l.reference, l] as const] : [])));
+  const visits = (...refs: (string | undefined)[]) => ({
+    ...product("265520P3"),
+    itinerary: { pointsOfInterest: refs.map((ref) => ({ ref: ref ?? "" })) },
+  });
+
+  it("picks the first stop with coordinates near the town", () => {
+    expect(viatorStop(visits(google?.reference, "STONEHENGE", tower?.reference), places, london)?.name).toBe(
+      "Tower of London",
+    );
+  });
+
+  it("gives nothing when no stop is near the town or has coordinates", () => {
+    expect(viatorStop(visits(google?.reference, "STONEHENGE"), places, london)).toBeUndefined();
+    expect(viatorStop(product("265520P3"), places, london)).toBeUndefined();
+  });
+
+  it("places a tour with no usable meeting point at its stop, and says it is a visit", () => {
+    const l = Listing.parse(viatorToListing(product("265520P3"), locationOf("265520P3"), { now, stop: tower }));
+    expect(l).toMatchObject({ lat: 51.508026, lng: -0.076073, venue: "Tower of London", approxPlace: true });
+    expect(l.meetingPoint).toBe("Visits Tower of London");
+  });
+
+  it("keeps the real meeting point when it has coordinates", () => {
+    const l = Listing.parse(viatorToListing(product("265520P3"), parliamentSquare, { now, stop: tower }));
+    expect(l.meetingPoint).toBe("Parliament Square");
+    expect(l.approxPlace).toBeUndefined();
   });
 });

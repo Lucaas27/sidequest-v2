@@ -43,7 +43,7 @@ export function savedCard(listing: Listing, hours: number, now: Date | string, f
     photo: listing.photo,
     when: whenText(listing, now) ?? "Date not confirmed",
     price: priceText(listing),
-    distance: distanceText(distanceKm(from, listing)),
+    distance: distanceText(distanceKm(from, listing), listing),
     reminder: reminderText(listing, hours, now),
   };
 }
@@ -65,7 +65,7 @@ export function savedView(groups: SavedGroups, hours: number, now: Date | string
           label: startsInText(soon, now),
           title: soon.title,
           // 'Today, 19:30 · Meets outside Leeds Minster · 1.2 km'
-          detail: [whenText(soon, now), soon.meetingPoint ?? soon.venue, distanceText(distanceKm(from, soon))]
+          detail: [whenText(soon, now), soon.meetingPoint ?? soon.venue, distanceText(distanceKm(from, soon), soon)]
             .filter(Boolean)
             .join(" · "),
         }

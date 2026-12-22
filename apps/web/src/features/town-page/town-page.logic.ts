@@ -52,7 +52,8 @@ export function eventsJsonLd(listings: readonly Listing[], town: Town, pageUrl: 
             eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
             location: {
               "@type": "Place",
-              name: listing.venue,
+              // A stop on a tour is not where it takes place, so such a tour is only placed in the town.
+              name: listing.approxPlace ? town.name : listing.venue,
               address: { "@type": "PostalAddress", addressLocality: town.name, addressCountry: "GB" },
             },
             image: [listing.photo],

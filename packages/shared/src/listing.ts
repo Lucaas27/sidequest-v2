@@ -66,6 +66,8 @@ export const Listing = z
     ages: z.string().min(1).nullable(),
     // Where people meet, for tours and walks. null when it is simply the venue.
     meetingPoint: z.string().min(1).nullable(),
+    // true when lat, lng and venue are a stop on the tour, because the provider gives no position for where it starts.
+    approxPlace: z.boolean().optional(),
     description: z.string().min(1),
     addedAt: UkDateTime,
     // The provider's affiliate link, opened outside the app.

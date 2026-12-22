@@ -198,3 +198,10 @@ test("robots.txt lets every crawler in, keeps /dev out and names the sitemap", (
     "User-agent: *\nAllow: /\nDisallow: /dev\n\nSitemap: https://site.test/sitemap.xml\n",
   );
 });
+
+test("a tour placed at one of its stops is not listed for search engines as happening at that stop", () => {
+  const [first] = sampleListings().filter((listing) => listing.start !== null);
+  if (!first) throw new Error("no dated sample listing");
+  const data = eventsJsonLd([{ ...first, approxPlace: true }], leeds, "https://example.com/leeds");
+  expect(data.itemListElement[0]?.item.location.name).toBe("Leeds");
+});
