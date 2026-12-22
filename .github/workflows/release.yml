@@ -234,36 +234,6 @@ jobs:
         run: |
           cd apps/mobile
           npx eas-cli update --branch production --message "v$VERSION" --non-interactive
-      - name: Build the phone app and upload it
-        id: phone_build
-        if: steps.live.outcome == 'success' && steps.decide.outputs.kind == 'build'
-        shell: bash
-        env:
-          APP_VARIANT: production
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
-          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
-          # Apple refuses a new build on a version it has already approved, so each build carries its release's version.
-          APP_VERSION: ${{ inputs.version }}
-        run: |
-          cd apps/mobile
-          ASC_FILE="$RUNNER_TEMP/asc-key.p8"
-          trap 'rm -f "$ASC_FILE"' EXIT
-          printf %s "$APP_STORE_CONNECT_KEY" | base64 -d > "$ASC_FILE"
-          export EXPO_ASC_API_KEY_PATH="$ASC_FILE" EXPO_ASC_KEY_ID="$APP_STORE_CONNECT_KEY_ID" EXPO_ASC_ISSUER_ID="$APP_STORE_CONNECT_ISSUER"
-          # Sending to TestFlight without a terminal needs the App Store Connect app's ID and key in eas.json.
-          TEAM=$(cd ../.. && node scripts/submit-profile.mjs production)
-          export EXPO_APPLE_TEAM_ID="$TEAM"
-          # A new native feature can need a permission from Apple that the signing profile lacks, and the build cannot add it
-          # without a terminal. When nothing changed the profile still works, so a failure here does not stop the build.
-          (cd ../.. && node scripts/ios-signing.mjs production) || echo "::warning::Apple's permissions could not be checked; the build uses the signing profile it has."
-          # EAS Build reads app.config.ts on its own servers, with the profile's env and not this shell's, so the version
-          # goes into the profile of this throwaway checkout. Nothing is committed.
-          [[ "$APP_VERSION" =~ ^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$ ]] || { echo "version does not look like 1.2.3."; exit 1; }
-          jq --arg v "$APP_VERSION" '.build.production.env.APP_VERSION = $v' eas.json > "$RUNNER_TEMP/eas.json"
-          cp "$RUNNER_TEMP/eas.json" eas.json
-          npx eas-cli build --platform ios --profile production --non-interactive --auto-submit
       - name: Note a cancellation
         if: cancelled()
         run: echo "CANCELLED=true" >> "$GITHUB_ENV"
@@ -292,7 +262,6 @@ jobs:
           ROLLBACK: ${{ steps.rollback.outcome }}
           ROLLBACK_RESULT: ${{ steps.rollback.outputs.result }}
           PHONE_UPDATE: ${{ steps.phone_update.outcome }}
-          PHONE_BUILD: ${{ steps.phone_build.outcome }}
           KIND: ${{ steps.decide.outputs.kind }}
           WHY: ${{ steps.decide.outputs.why }}
           FINGERPRINT: ${{ steps.decide.outputs.fingerprint }}
@@ -306,8 +275,8 @@ jobs:
           REASON=""
           PHONE_FAILED=false
           PHONE_OK=false
-          if [ "$PHONE_UPDATE" = failure ] || [ "$PHONE_BUILD" = failure ]; then PHONE_FAILED=true; fi
-          if [ "$PHONE_UPDATE" = success ] || [ "$PHONE_BUILD" = success ]; then PHONE_OK=true; fi
+          if [ "$PHONE_UPDATE" = failure ]; then PHONE_FAILED=true; fi
+          if [ "$PHONE_UPDATE" = success ]; then PHONE_OK=true; fi
           # Reasons are fixed sentences; logs never go into the comment.
           if [ "${CANCELLED:-}" = true ]; then REASON="The run was cancelled before it finished."
           elif [ "$VALIDATE" != success ]; then REASON="The commit or the version is not valid, so nothing was released."
@@ -341,7 +310,9 @@ jobs:
           if [ "$API_DEPLOYED" = true ]; then DEPLOYED=true; fi
           if [ "$WEB_DEPLOYED" != true ]; then DEPLOYED=false; fi
           if [ "$ROLLED_BACK" = true ]; then DEPLOYED=false; fi
-          # The phone only counts as released when its step worked, so a skipped build is built next time.
+          # The phone only counts as released when its step worked, so a skipped build is built next time. A build comes after
+          # this job, and the marker job takes it back if the build fails.
+          if [ "$OK" = true ] && [ "$KIND" = build ]; then PHONE_OK=true; fi
           OUT_KIND=none
           OUT_FP=""
           if [ "$PHONE_OK" = true ]; then OUT_KIND="$KIND"; OUT_FP="$FINGERPRINT"; fi
@@ -360,9 +331,26 @@ jobs:
           # Whatever the deploy steps printed, even when the release failed after that.
           echo "api_url=$API_URL" >> "$GITHUB_OUTPUT"
           echo "web_url=${WEB_URL:-}" >> "$GITHUB_OUTPUT"
+  phone_build:
+    # The phone only moves once the Workers are live and checked, and is only built when its native part changed.
+    needs: release
+    if: needs.release.outputs.ok == 'true' && needs.release.outputs.kind == 'build'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/phone-build.yml
+    with:
+      profile: production
+      sha: ${{ inputs.sha }}
+      version: ${{ inputs.version }}
+      api_url: ${{ needs.release.outputs.api_url }}
+    secrets:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
   marker:
     # Posts the one marker comment. It runs no install step and only the small scripts it needs.
-    needs: release
+    needs: [release, phone_build]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -381,6 +369,7 @@ jobs:
         shell: bash
         env:
           RELEASE_RESULT: ${{ needs.release.result }}
+          PHONE_BUILD: ${{ needs.phone_build.result }}
           OK: ${{ needs.release.outputs.ok }}
           KIND: ${{ needs.release.outputs.kind }}
           REASON: ${{ needs.release.outputs.reason }}
@@ -403,6 +392,13 @@ jobs:
             KIND=none
             REASON="The release run stopped before it could report."
             if [ "$RELEASE_RESULT" = cancelled ]; then REASON="The run was cancelled before it finished."; fi
+          fi
+          # The servers are live, but a build the phone needed failed. It does not count as released, so it is built next time.
+          if [ "$OK" = true ] && [ "$KIND" = build ] && [ "$PHONE_BUILD" != success ]; then
+            OK=false
+            KIND=none
+            FINGERPRINT=""
+            REASON="The API and web app are live on v$VERSION, but the phone release failed, so phones stay on the last version."
           fi
           RESULT=$(jq -nc --arg ok "$OK" --arg kind "${KIND:-none}" --arg version "$VERSION" --arg reason "$REASON" --arg rb "$ROLLED_BACK" --arg dep "$DEPLOYED" --arg fp "$FINGERPRINT" --arg bookmark "$BOOKMARK" --arg at "$BOOKMARK_AT" --arg api "$API_URL" --arg web "${WEB_URL:-}" '{step: "release", ok: ($ok == "true"), kind: $kind} + (if $version != "" then {version: $version} else {} end) + (if $rb != "" then {rolledBack: ($rb == "true")} else {} end) + (if $dep != "" then {deployed: ($dep == "true")} else {} end) + (if $bookmark != "" then {bookmark: $bookmark} else {} end) + (if $at != "" then {bookmarkAt: $at} else {} end) + (if $reason != "" then {reason: $reason} else {} end) + (if $fp != "" then {fingerprint: $fp} else {} end) + (if $api != "" then {apiUrl: $api} else {} end) + (if $web != "" then {webUrl: $web} else {} end)')
           # A plain assignment, so a rejected result stops the step instead of posting an empty comment.

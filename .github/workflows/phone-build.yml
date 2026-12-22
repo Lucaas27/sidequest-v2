@@ -42,6 +42,8 @@ jobs:
     # profile still works, so a failure here is only a warning. It needs Linux's own `script` command, so not a Mac.
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,6 +68,8 @@ jobs:
     # macOS with Xcode 27, fastlane and CocoaPods, which a local Expo build needs.
     runs-on: xcode-27
     timeout-minutes: 75
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:

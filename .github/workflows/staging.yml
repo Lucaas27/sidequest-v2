@@ -26,6 +26,7 @@ jobs:
       reason: ${{ steps.summary.outputs.reason }}
       waiting: ${{ steps.summary.outputs.waiting }}
       fingerprint: ${{ steps.decide.outputs.fingerprint }}
+      api_url: ${{ steps.api.outputs.url }}
       preview: ${{ steps.web.outputs.url }}
       phone_preview: ${{ steps.phone_preview.outputs.url }}
     steps:
@@ -119,17 +120,14 @@ jobs:
           KIND=$(node scripts/native-changed.mjs "$PREVIOUS" "$FP")
           echo "fingerprint=$FP" >> "$GITHUB_OUTPUT"
           echo "kind=$KIND" >> "$GITHUB_OUTPUT"
-      - name: Update or build the phone app
+      - name: Update the phone app
         id: phone
-        if: steps.asc.outputs.ready == 'true'
+        # A build is the phone_build job's work, on a Mac.
+        if: steps.asc.outputs.ready == 'true' && steps.decide.outputs.kind == 'update'
         shell: bash
         env:
           APP_VARIANT: staging
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
-          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
-          APP_STORE_CONNECT_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
-          KIND: ${{ steps.decide.outputs.kind }}
           # Inlined into the bundle by an update; the phone reports its errors to this address.
           EXPO_PUBLIC_API_URL: ${{ steps.api.outputs.url }}
           # Public, and the same id the staging API checks Google's tokens against. Without it the app has no Google button.
@@ -137,21 +135,7 @@ jobs:
         run: |
           SUBJECT=$(git log -1 --format=%s)
           cd apps/mobile
-          if [ "$KIND" = update ]; then
-            npx eas-cli update --branch staging --message="$SUBJECT" --non-interactive
-          else
-            ASC_FILE="$RUNNER_TEMP/asc-key.p8"
-            trap 'rm -f "$ASC_FILE"' EXIT
-            printf %s "$APP_STORE_CONNECT_KEY" | base64 -d > "$ASC_FILE"
-            export EXPO_ASC_API_KEY_PATH="$ASC_FILE" EXPO_ASC_KEY_ID="$APP_STORE_CONNECT_KEY_ID" EXPO_ASC_ISSUER_ID="$APP_STORE_CONNECT_ISSUER"
-            # Sending to TestFlight without a terminal needs the App Store Connect app's ID and key in eas.json.
-            TEAM=$(cd ../.. && node scripts/submit-profile.mjs staging)
-            export EXPO_APPLE_TEAM_ID="$TEAM"
-            # A new native feature can need a permission from Apple that the signing profile lacks, and the build cannot add it
-            # without a terminal. When nothing changed the profile still works, so a failure here does not stop the build.
-            (cd ../.. && node scripts/ios-signing.mjs staging) || echo "::warning::Apple's permissions could not be checked; the build uses the signing profile it has."
-            npx eas-cli build --platform ios --profile staging --non-interactive --auto-submit
-          fi
+          npx eas-cli update --branch staging --message="$SUBJECT" --non-interactive
       - name: Note a cancellation
         if: cancelled()
         run: echo "CANCELLED=true" >> "$GITHUB_ENV"
@@ -177,16 +161,33 @@ jobs:
             # The web app and the API went out; these are the phone's own steps, for the factory to list.
             WAITING=app_store_connect_key
             if grep -q EAS_PROJECT_ID_PLACEHOLDER apps/mobile/app.config.ts 2>/dev/null; then WAITING="$WAITING,expo_project"; fi
-          elif [ "$PHONE" != success ]; then REASON="The phone release failed, so the phone stays on the last good version."
+          elif [ "$KIND" != build ] && [ "$PHONE" != success ]; then REASON="The phone release failed, so the phone stays on the last good version."
           else OK=true
           fi
           echo "ok=$OK" >> "$GITHUB_OUTPUT"
           echo "kind=${KIND:-none}" >> "$GITHUB_OUTPUT"
           echo "reason=$REASON" >> "$GITHUB_OUTPUT"
           echo "waiting=${WAITING:-}" >> "$GITHUB_OUTPUT"
+  phone_build:
+    # Only when the native part of the app changed; everything else reaches phones as an update.
+    needs: release
+    if: needs.release.outputs.ok == 'true' && needs.release.outputs.kind == 'build'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/phone-build.yml
+    with:
+      profile: staging
+      sha: ${{ github.sha }}
+      api_url: ${{ needs.release.outputs.api_url }}
+    secrets:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      APP_STORE_CONNECT_KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
   marker:
     # Posts the one marker comment. It runs no install step and only the small scripts it needs.
-    needs: release
+    needs: [release, phone_build]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -205,6 +206,7 @@ jobs:
         shell: bash
         env:
           RELEASE_RESULT: ${{ needs.release.result }}
+          PHONE_BUILD: ${{ needs.phone_build.result }}
           OK: ${{ needs.release.outputs.ok }}
           KIND: ${{ needs.release.outputs.kind }}
           REASON: ${{ needs.release.outputs.reason }}
@@ -219,6 +221,12 @@ jobs:
             KIND=none
             REASON="The staging run stopped before it could report."
             if [ "$RELEASE_RESULT" = cancelled ]; then REASON="The run was cancelled before it finished."; fi
+          fi
+          # The servers went out, but a build the phone needed did not. The next run then builds again.
+          if [ "$OK" = true ] && [ "$KIND" = build ] && [ "$PHONE_BUILD" != success ]; then
+            OK=false
+            REASON="The phone release failed, so the phone stays on the last good version."
+            if [ "$PHONE_BUILD" = cancelled ]; then REASON="The run was cancelled before it finished."; fi
           fi
           RESULT=$(jq -nc --arg kind "${KIND:-none}" --arg ok "$OK" --arg preview "${PREVIEW:-}" --arg reason "$REASON" --arg fp "$FINGERPRINT" --arg waiting "${WAITING:-}" --arg phone "${PHONE_PREVIEW:-}" '{kind: $kind, ok: ($ok == "true")} + (if $preview != "" then {preview: $preview} else {} end) + (if $reason != "" then {reason: $reason} else {} end) + (if $fp != "" then {fingerprint: $fp} else {} end) + (if $waiting != "" then {waiting: ($waiting | split(","))} else {} end) + (if $phone != "" then {phonePreview: $phone} else {} end)')
           # A plain assignment, so a rejected result stops the step instead of posting an empty comment.

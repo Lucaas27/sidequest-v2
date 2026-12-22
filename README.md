@@ -253,9 +253,10 @@ These shapes come from the Wrangler and EAS CLI documentation and source, not fr
 - `eas-cli update --branch production --message ... --non-interactive` is expected to publish a new update group and
   exit 0 without a prompt. Its output (the update group) is not parsed, and the phone is never rolled back: it runs only
   after the live check passed.
-- `eas-cli build --platform ios --profile production --non-interactive --auto-submit` with an App Store Connect key
-  (`EXPO_ASC_API_KEY_PATH`, `EXPO_ASC_KEY_ID`, `EXPO_ASC_ISSUER_ID`) is expected to upload the build without asking for an
-  Apple sign-in. Not run against a real account.
+- `phone-build.yml` builds the iPhone app on GitHub's `xcode-27` Mac with `eas-cli build --local` and sends it with
+  `eas-cli submit`. Run for real for staging on 2026-12-22 (build 35, 25 minutes); not yet for production. Expo keeps
+  the signing files and build numbers. GitHub's Macs are free while this repository is public; on a private one they
+  are charged by the minute.
 - The `GITHUB_TOKEN` of a dispatched run is expected to be allowed to post the marker comment on the run's input `sha`
   (or `marker_sha`), which is not the commit the run started from.
 - `wrangler d1 time-travel restore <db> --bookmark ...` asks "OK to proceed (y/N)" with a default of no. The Wrangler
