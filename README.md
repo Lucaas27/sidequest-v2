@@ -184,6 +184,13 @@ Both API Worker configs set `"observability": {"enabled": true}`, so the factory
 
 The phone app reports its JavaScript errors (`apps/mobile/src/errors/report.ts`) to its own API's `/errors` route: the global handler is chained, and the root layout exports an Expo Router `ErrorBoundary`. The API address comes from `EXPO_PUBLIC_API_URL`, which `staging.yml` and `release.yml` set from the API deploy step in the env of the `eas update` step, so an update bakes it into the bundle. When it is absent (development, or a store build before its first update; EAS cloud builds do not get the runner's env) nothing is reported. So a build-only release reports errors only after its next update. In `staging.yml` a deploy that does not print the API address only warns (the address is left empty and the phone does not report); `release.yml` still fails, because its live checks need the address.
 
+## Sign in with Apple and Google on the phone
+
+The sign-in sheet shows each button only when the API's `/sign-in/options` says it is on and the phone can do it.
+
+- Apple: iPhones only. `ios.usesAppleSignIn` in `app.config.ts` asks for the capability, so it needs a new store build.
+- Google: iPhones only for now. Make an OAuth client of type iOS in Google Cloud. The app reads its id from `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and the API reads it from `GOOGLE_CLIENT_ID`; both must be the same id, because the API refuses a token made for another. `staging.yml` gives the `GOOGLE_CLIENT_ID` repository secret to the `eas update` step. `release.yml` does not yet, so the live app has no Google button. As with the API address, a store build has the id only after its next update.
+
 ## Unproven
 
 These shapes come from the Wrangler and EAS CLI documentation and source, not from a real production release. Each reader

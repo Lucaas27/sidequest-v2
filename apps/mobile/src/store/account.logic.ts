@@ -1,4 +1,5 @@
 import type { KeptAccount, SignInOptions } from "@app/shared";
+import type { Provider } from "../auth/auth";
 
 export type AccountStatus = "off" | "signed-out" | "signed-in";
 
@@ -9,6 +10,13 @@ export const keptAccountKey = "sidequest.account.v1";
 export function accountStatus(options: SignInOptions | null, email: string | null): AccountStatus {
   if (!options?.enabled) return "off";
   return email ? "signed-in" : "signed-out";
+}
+
+// The Continue with buttons to show, in order: on at the server, and possible on this phone. Apple comes first, as Apple
+// asks for on iPhones.
+export function offeredProviders(options: SignInOptions | null, canUse: (provider: Provider) => boolean): Provider[] {
+  if (!options?.enabled) return [];
+  return (["apple", "google"] as const).filter((provider) => options[provider] && canUse(provider));
 }
 
 // What the phone knows after asking the server. A step that got no answer falls back on what was kept before.

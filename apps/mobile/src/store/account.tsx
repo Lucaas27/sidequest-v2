@@ -2,9 +2,9 @@ import { KeptAccount, type SignInOptions } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import * as auth from "../auth/auth";
-import { type AccountStatus, accountStatus, keptAccountKey, settleAccount } from "./account.logic";
+import { type AccountStatus, accountStatus, keptAccountKey, offeredProviders, settleAccount } from "./account.logic";
 
-export type { AuthError } from "../auth/auth";
+export type { AuthError, Provider } from "../auth/auth";
 
 export type Account = {
   status: AccountStatus;
@@ -12,11 +12,15 @@ export type Account = {
   email: string | null;
   // Which ways to sign in the server offers, or null before it has answered (or with no server address).
   options: SignInOptions | null;
+  // The Continue with buttons to show: what the server offers and this phone can do.
+  providers: readonly auth.Provider[];
   // False until the server has answered, or the phone has given up and used what it kept.
   checked: boolean;
   // Each gives null when it worked, or why it did not.
   sendLink: (email: string) => Promise<auth.AuthError | null>;
   signInWithCode: (email: string, code: string) => Promise<auth.AuthError | null>;
+  signInWithApple: () => Promise<auth.AuthError | null>;
+  signInWithGoogle: () => Promise<auth.AuthError | null>;
   signOut: () => Promise<auth.AuthError | null>;
   // Deletes the account for good, then signs the phone out. When it did not work the person stays signed in.
   deleteAccount: () => Promise<auth.AuthError | null>;
@@ -98,9 +102,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return sent.ok ? null : sent.error;
   }, []);
 
-  const signInWithCode = useCallback(
-    async (email: string, code: string) => {
-      const signedIn = await auth.signInWithCode(email, code);
+  const settleSignIn = useCallback(
+    (signedIn: auth.AuthResult<{ email: string }>) => {
       if (!signedIn.ok) return signedIn.error;
       chosen.current = { email: signedIn.value.email };
       // The link in the email can open the app from closed, before the server has said what it offers.
@@ -110,6 +113,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     },
     [settle],
   );
+
+  const signInWithCode = useCallback(
+    async (email: string, code: string) => settleSignIn(await auth.signInWithCode(email, code)),
+    [settleSignIn],
+  );
+  const signInWithApple = useCallback(async () => settleSignIn(await auth.signInWithApple()), [settleSignIn]);
+  const signInWithGoogle = useCallback(async () => settleSignIn(await auth.signInWithGoogle()), [settleSignIn]);
 
   // Only who is signed in changes; what the phone has saved and chosen stays.
   const forget = useCallback(() => {
@@ -140,13 +150,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       status,
       email: status === "signed-in" ? email : null,
       options,
+      providers: offeredProviders(options, auth.canUse),
       checked,
       sendLink,
       signInWithCode,
+      signInWithApple,
+      signInWithGoogle,
       signOut,
       deleteAccount,
     };
-  }, [account, checked, sendLink, signInWithCode, signOut, deleteAccount]);
+  }, [account, checked, sendLink, signInWithCode, signInWithApple, signInWithGoogle, signOut, deleteAccount]);
   return <AccountContext.Provider value={value}>{children}</AccountContext.Provider>;
 }
 

@@ -18,7 +18,7 @@ import {
 import { useNavigation, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Linking } from "react-native";
-import { useAccount } from "../../store/account";
+import { type AuthError, type Provider, useAccount } from "../../store/account";
 import { useListings } from "../../store/listings";
 import { useMyLocation } from "../../store/location";
 import { usePhoneState } from "../../store/phone-state";
@@ -88,6 +88,7 @@ export type ProfileActions = {
   openSignIn: () => void;
   typeSignIn: (text: string) => void;
   submitSignIn: () => void;
+  continueWith: (provider: Provider) => void;
   backToEmail: () => void;
   closeSignIn: () => void;
   signOut: () => void;
@@ -151,19 +152,33 @@ function useSignIn(
     if (preview) router.setParams({ signIn: undefined });
   };
 
+  // Waits for one call, then shows `done`, or what went wrong. Cancelling puts the sheet back as it was.
+  const attempt = async (sent: SignInForm, run: () => Promise<AuthError | null>, done: SignInForm) => {
+    const call = Symbol("sign-in");
+    waiting.current = call;
+    setForm({ ...sent, busy: true });
+    const error = await run();
+    if (waiting.current !== call) return;
+    if (error === "cancelled") reset(form);
+    else reset(error ? { ...sent, problem: error } : done);
+  };
+
   const send = async () => {
     if (waiting.current) return;
     const problem = signInCheck(form);
-    if (problem) return setForm({ ...form, problem });
-    const call = Symbol("sign-in");
-    waiting.current = call;
-    const sent = { ...form, email: form.email.trim(), problem: null };
-    setForm({ ...sent, busy: true });
-    const error =
-      sent.step === "email" ? await account.sendLink(sent.email) : await account.signInWithCode(sent.email, sent.code);
-    if (waiting.current !== call) return;
-    if (error) reset({ ...sent, problem: error });
-    else reset(sent.step === "email" ? { ...sent, step: "code", code: "" } : emptySignIn);
+    if (problem) return setForm({ ...form, way: "email", problem });
+    const sent: SignInForm = { ...form, way: "email", email: form.email.trim(), problem: null };
+    if (sent.step === "email") {
+      await attempt(sent, () => account.sendLink(sent.email), { ...sent, step: "code", code: "" });
+    } else {
+      await attempt(sent, () => account.signInWithCode(sent.email, sent.code), emptySignIn);
+    }
+  };
+
+  const continueWith = async (provider: Provider) => {
+    if (preview || waiting.current) return;
+    const run = provider === "apple" ? account.signInWithApple : account.signInWithGoogle;
+    await attempt({ ...form, way: provider, problem: null }, run, emptySignIn);
   };
 
   return {
@@ -176,6 +191,7 @@ function useSignIn(
       if (view.kind !== "email" && view.kind !== "code") close();
       else if (!preview) void send();
     },
+    continueWith: (provider: Provider) => void continueWith(provider),
     back: () => {
       if (!preview) reset({ ...emptySignIn, email: form.email });
     },
@@ -323,6 +339,7 @@ export function useProfile(
     openSignIn,
     typeSignIn: signIn.type,
     submitSignIn: signIn.submit,
+    continueWith: signIn.continueWith,
     backToEmail: signIn.back,
     closeSignIn: signIn.close,
     openTowns: () => setSheet({ kind: "town" }),

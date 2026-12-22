@@ -4,7 +4,8 @@ import { act, fireEvent, renderRouter, screen, within } from "expo-router/testin
 import { Linking } from "react-native";
 import { sendLink, signInWithCode } from "../../auth/auth";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
-import { offline, server } from "../../test/sign-in-server.fake";
+import { provider } from "../../test/provider-sign-in.fake";
+import { allOn, offline, server } from "../../test/sign-in-server.fake";
 
 // The real app/ folder and root layout, so Profile changes the same kept choices Explore reads.
 const appDir = "./app";
@@ -315,6 +316,8 @@ describe("signing in with an emailed code", () => {
       ["wrong code", "Check your email", /That code didn’t work/],
       ["no network", "Sign in or join free", /You’re offline/],
       ["coming soon", "Accounts are coming soon", null],
+      ["Apple and Google", "Sign in or join free", null],
+      ["Apple did not work", "Sign in or join free", /We couldn’t sign you in/],
     ] as const;
     await renderRouter(appDir, { initialUrl: "/dev" });
     for (const [label, title, error] of states) {
@@ -326,6 +329,106 @@ describe("signing in with an emailed code", () => {
       expect(screen.queryByTestId("sheet")).toBeNull();
       await act(() => router.navigate("/dev"));
     }
+  });
+});
+
+describe("signing in with Apple or Google", () => {
+  const both = { ...allOn, apple: true, google: true };
+  const sheet = () => within(screen.getByTestId("sheet"));
+  const press = (name: string) => fireEvent.press(sheet().getByRole("button", { name }));
+  const names = ["Continue with Apple", "Continue with Google"] as const;
+  const ways = [
+    ["apple", "Continue with Apple"],
+    ["google", "Continue with Google"],
+  ] as const;
+
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = "1234-abc.apps.googleusercontent.com";
+  });
+  afterEach(() => {
+    delete process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
+  });
+
+  async function openSignIn(options = both) {
+    const fake = server(options);
+    await openProfile();
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in or join free" }));
+    await sheet().findByRole("header", { name: "Sign in or join free" });
+    return fake;
+  }
+
+  test("with both off on the server, neither button shows", async () => {
+    await openSignIn(allOn);
+    for (const name of names) expect(sheet().queryByRole("button", { name })).toBeNull();
+    expect(sheet().getByLabelText("Email")).toBeTruthy();
+  });
+
+  test("with both on, both buttons show above the email", async () => {
+    await openSignIn();
+    for (const name of names) expect(sheet().getByRole("button", { name })).toBeTruthy();
+    expect(sheet().getByLabelText("Email")).toBeTruthy();
+  });
+
+  test("with only one on, only that one shows", async () => {
+    await openSignIn({ ...both, apple: false });
+    expect(sheet().queryByRole("button", { name: names[0] })).toBeNull();
+    expect(sheet().getByRole("button", { name: names[1] })).toBeTruthy();
+  });
+
+  test("with email off, the buttons show without the email field", async () => {
+    await openSignIn({ ...both, email: false });
+    for (const name of names) expect(sheet().getByRole("button", { name })).toBeTruthy();
+    expect(sheet().queryByLabelText("Email")).toBeNull();
+    await press("Not now");
+    expect(screen.queryByTestId("sheet")).toBeNull();
+  });
+
+  test.each(ways)("signing in with %s lands on Profile, signed in", async (way, name) => {
+    const { sessions } = await openSignIn();
+    provider[way] = { email: "sam@example.com" };
+    await press(name);
+    expect(await sheet().findByRole("header", { name: "You’re signed in" })).toBeTruthy();
+    expect(sheet().getByText("You’re using sam@example.com.")).toBeTruthy();
+    expect([...sessions.values()]).toEqual(["sam@example.com"]);
+    await press("Done");
+    expect(screen.getByRole("header", { name: "Profile" })).toBeTruthy();
+  });
+
+  test.each(ways)("cancelling %s leaves the sheet as it was", async (_way, name) => {
+    await openSignIn();
+    await fireEvent.changeText(sheet().getByLabelText("Email"), "sam@exam");
+    const before = JSON.stringify(screen.toJSON());
+    await press(name);
+    await act(async () => {});
+    expect(JSON.stringify(screen.toJSON())).toBe(before);
+    expect(sheet().queryByRole("alert")).toBeNull();
+    expect(sheet().getByLabelText("Email").props.value).toBe("sam@exam");
+    // The sheet still works after it.
+    await fireEvent.changeText(sheet().getByLabelText("Email"), "sam@example.com");
+    await press("Email me a link");
+    expect(await sheet().findByRole("header", { name: "Check your email" })).toBeTruthy();
+  });
+
+  test.each(ways)("when %s breaks, the sheet says so without blaming the email", async (way, name) => {
+    await openSignIn();
+    provider[way] = "break";
+    await press(name);
+    expect(await sheet().findByText("We couldn’t sign you in. Try again in a moment.")).toBeTruthy();
+    expect(sheet().queryByText(/send the email/)).toBeNull();
+  });
+
+  test("a second tap while Apple’s window is open does not open another", async () => {
+    await openSignIn();
+    let close = () => {};
+    provider.hold = new Promise((resolve) => {
+      close = resolve;
+    });
+    await press(names[0]);
+    await press(names[0]);
+    await press(names[1]);
+    expect(provider.appleAsked).toBe(1);
+    expect(provider.googlePages).toHaveLength(0);
+    await act(async () => close());
   });
 });
 

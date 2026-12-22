@@ -1,7 +1,9 @@
 import { AccountState, type SignInOptions } from "@app/shared";
+import { fakeHash } from "./provider-sign-in.fake";
 
 // The network edge only: a stand-in for the phone's fetch that answers like our sign-in server would.
 // It sends one emailed code per address, sets a session cookie for the right code, and knows the session by it.
+// It takes the Apple and Google tokens made in provider-sign-in.fake.ts, and answers as Google's own token address too.
 // It also keeps each person's account copy, as GET and PUT /account/state do; `states` holds them by address.
 export const allOn: SignInOptions = { enabled: true, email: true, apple: false, google: false };
 const sessionCookie = "better-auth.session_token";
@@ -15,8 +17,15 @@ export function server(options: SignInOptions = allOn) {
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
   const fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input as RequestInfo, init);
-    const { pathname } = new URL(request.url);
+    const { hostname, pathname } = new URL(request.url);
     const text = request.method === "GET" ? "" : await request.text();
+    if (hostname === "oauth2.googleapis.com") {
+      const form = new URLSearchParams(text);
+      const [challenge, address] = (form.get("code") ?? "").split(" ");
+      asked.push({ method: request.method, path: `google${pathname}`, body: Object.fromEntries(form) });
+      if (challenge !== fakeHash(form.get("code_verifier") ?? "")) return json({ error: "invalid_grant" }, 400);
+      return json({ access_token: "google-access", id_token: `google:${address}`, token_type: "Bearer" });
+    }
     const body = text ? JSON.parse(text) : null;
     asked.push({ method: request.method, path: pathname, body });
     const token = (request.headers.get("cookie") ?? "").match(new RegExp(`${sessionCookie}=([^;]+)`))?.[1];
@@ -27,13 +36,22 @@ export function server(options: SignInOptions = allOn) {
       codes.set(body.email, "123456");
       return json({ success: true });
     }
-    if (pathname === "/api/auth/sign-in/email-otp") {
-      if (codes.get(body.email) !== body.otp) return json({ code: "INVALID_OTP", message: "Invalid OTP" }, 400);
+    const signIn = (address: string, more: object = {}) => {
       const made = `token-${sessions.size + 1}`;
-      sessions.set(made, body.email);
-      return json({ token: made, user: { id: "user-1", email: body.email, name: "" } }, 200, {
+      sessions.set(made, address);
+      return json({ ...more, token: made, user: { id: "user-1", email: address, name: "" } }, 200, {
         "set-cookie": `${sessionCookie}=${made}; Max-Age=604800; Path=/; HttpOnly; SameSite=Lax`,
       });
+    };
+    if (pathname === "/api/auth/sign-in/email-otp") {
+      if (codes.get(body.email) !== body.otp) return json({ code: "INVALID_OTP", message: "Invalid OTP" }, 400);
+      return signIn(body.email);
+    }
+    if (pathname === "/api/auth/sign-in/social") {
+      if (!options[body.provider as "apple" | "google"]) return json({ code: "PROVIDER_NOT_FOUND" }, 404);
+      const [from, address] = String(body.idToken?.token).split(":");
+      if (from !== body.provider || !address) return json({ code: "INVALID_TOKEN" }, 401);
+      return signIn(address, { redirect: false });
     }
     if (pathname === "/api/auth/get-session") {
       if (!email) return json(null);

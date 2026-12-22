@@ -8,6 +8,7 @@ import {
   linkResult,
   moodsText,
   reminderText,
+  type SheetAccount,
   signInCheck,
   signInSheet,
   weeklyEmailText,
@@ -39,7 +40,7 @@ test("Privacy and Help point at the API's own pages, or nowhere without an API a
 });
 
 const on = { enabled: true, email: true, apple: false, google: false };
-const signedOut = { status: "signed-out", email: null, options: on } as const;
+const signedOut = { status: "signed-out", email: null, options: on, providers: [] } as const;
 
 test("an email or code is checked before it is sent", () => {
   expect(signInCheck({ ...emptySignIn, email: " sam@example.com " })).toBeNull();
@@ -57,7 +58,7 @@ test("only the digits of a typed or pasted code are kept, six at most", () => {
 });
 
 test("the sheet says accounts are coming soon until an email can be sent", () => {
-  const off = { status: "off", email: null, options: null } as const;
+  const off = { status: "off", email: null, options: null, providers: [] } as const;
   expect(signInSheet(off, emptySignIn).title).toBe("Accounts are coming soon");
   const noEmail = { ...signedOut, options: { ...on, email: false } };
   expect(signInSheet(noEmail, emptySignIn).kind).toBe("soon");
@@ -115,7 +116,7 @@ test("Profile opened without a link, or with words it does not know, opens no sh
 });
 
 test("a link that did not work is never hidden behind coming soon or who is signed in", () => {
-  const off = { status: "off", email: null, options: null } as const;
+  const off = { status: "off", email: null, options: null, providers: [] } as const;
   const badLink = { ...emptySignIn, problem: "bad_link" } as const;
   expect(signInSheet(off, badLink)).toMatchObject({ kind: "not-signed-in", title: "You’re not signed in" });
   expect(signInSheet(off, badLink).lines[0]).toMatch(/That link didn’t work/);
@@ -127,6 +128,32 @@ test("a link that did not work is never hidden behind coming soon or who is sign
   // Tapping a used link again, when it already signed this person in, is not a problem.
   const again = { ...emptySignIn, ...link, step: "code", problem: "wrong_code" } as const;
   expect(signInSheet(signedIn, again).lines).toEqual(["You’re using sam@example.com."]);
+});
+
+test("the Continue with buttons show with the email, and alone when the server cannot email a code", () => {
+  const both = { ...signedOut, providers: ["apple", "google"] } as SheetAccount;
+  const email = signInSheet(both, emptySignIn);
+  expect(email).toMatchObject({ kind: "email", providers: ["apple", "google"] });
+  expect(email.lines[0]).toMatch(/^Or type your email/);
+  expect(signInSheet(signedOut, emptySignIn).lines[0]).toMatch(/^Type your email/);
+  const alone = signInSheet({ ...both, options: { ...on, email: false } }, emptySignIn);
+  expect(alone).toMatchObject({ kind: "providers", providers: ["apple", "google"], button: "Not now" });
+  // Not on the step for the code, where the person has already chosen the email.
+  expect(signInSheet(both, { ...emptySignIn, step: "code" }).providers).toEqual([]);
+});
+
+test("a problem with Apple or Google is said by the buttons, not at the email", () => {
+  const both = { ...signedOut, providers: ["apple", "google"] } as SheetAccount;
+  const failed = { ...emptySignIn, way: "apple", problem: "failed" } as const;
+  expect(signInSheet(both, failed)).toMatchObject({
+    error: null,
+    providerError: "We couldn’t sign you in. Try again in a moment.",
+  });
+  expect(signInSheet(both, { ...emptySignIn, problem: "failed" })).toMatchObject({
+    error: "We couldn’t send the email. Try again in a moment.",
+    providerError: null,
+  });
+  expect(signInSheet(both, { ...failed, problem: null, busy: true }).button).toBe("Email me a link");
 });
 
 test("the delete sheet asks, waits, and says what went wrong", () => {
