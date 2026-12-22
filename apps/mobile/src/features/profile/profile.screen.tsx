@@ -14,10 +14,17 @@ import { useProfile } from "./use-profile";
 
 // Profile, built to design/profile.html. It only shows things; the words and taps come from useProfile.
 export function ProfileScreen() {
-  const params = useLocalSearchParams<{ reminders?: string; signIn?: string }>();
+  const params = useLocalSearchParams<{
+    reminders?: string;
+    signIn?: string;
+    link?: string;
+    email?: string;
+    code?: string;
+  }>();
   const { view, actions } = useProfile(
     params.reminders === "off" && devEnabled(),
     devEnabled() ? signInPreview(params.signIn) : null,
+    params,
   );
   const theme = useTheme();
   return (
