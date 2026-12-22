@@ -8,13 +8,17 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { devEnabled } from "../../dev/dev-enabled";
 import { DevLink } from "../../dev/dev-link";
 import { RemindersOffNote } from "../../ui/reminders-off-note";
-import { accountsSoonLines, benefits, moneyLines } from "./profile.logic";
+import { benefits, moneyLines, signInPreview } from "./profile.logic";
+import { SignInSheet } from "./sign-in-sheet";
 import { useProfile } from "./use-profile";
 
 // Profile, built to design/profile.html. It only shows things; the words and taps come from useProfile.
 export function ProfileScreen() {
-  const params = useLocalSearchParams<{ reminders?: string }>();
-  const { view, actions } = useProfile(params.reminders === "off" && devEnabled());
+  const params = useLocalSearchParams<{ reminders?: string; signIn?: string }>();
+  const { view, actions } = useProfile(
+    params.reminders === "off" && devEnabled(),
+    devEnabled() ? signInPreview(params.signIn) : null,
+  );
   const theme = useTheme();
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: theme.background }}>
@@ -119,11 +123,12 @@ export function ProfileScreen() {
         onChoose={(_key, value) => actions.chooseReminder(value)}
         onClose={actions.closeSheet}
       />
-      <InfoSheet
-        visible={view.accountsSheetOpen}
-        title="Accounts are coming soon"
-        lines={accountsSoonLines}
-        onClose={actions.closeSheet}
+      <SignInSheet
+        view={view.signInSheet}
+        onType={actions.typeSignIn}
+        onSubmit={actions.submitSignIn}
+        onBack={actions.backToEmail}
+        onClose={actions.closeSignIn}
       />
       <InfoSheet
         visible={view.moneySheetOpen}

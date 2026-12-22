@@ -1,4 +1,5 @@
-import { type Filters, moodNames } from "@app/shared";
+import { type Filters, moodNames, SignInLink } from "@app/shared";
+import type { Account, AuthError } from "../../store/account";
 
 // The words on Profile that the shared format functions do not give.
 
@@ -37,4 +38,119 @@ export const moneyLines = [
 export function aboutLinks(apiUrl: string | undefined): { privacy: string | null; help: string | null } {
   const base = apiUrl ? apiUrl.replace(/\/+$/, "") : null;
   return { privacy: base ? `${base}/privacy` : null, help: base ? `${base}/support` : null };
+}
+
+// The sign-in sheet: type an email, then the 6-digit code that was sent to it.
+export type SignInProblem = AuthError | "bad_email" | "short_code";
+export type SignInForm = {
+  step: "email" | "code";
+  email: string;
+  code: string;
+  problem: SignInProblem | null;
+  // True while waiting for the server.
+  busy: boolean;
+};
+export const emptySignIn: SignInForm = { step: "email", email: "", code: "", problem: null, busy: false };
+
+// What is wrong with what was typed at this step, or null when it can be sent.
+export function signInCheck(form: SignInForm): SignInProblem | null {
+  if (form.step === "email") return SignInLink.shape.email.safeParse(form.email.trim()).success ? null : "bad_email";
+  return SignInLink.shape.code.safeParse(form.code).success ? null : "short_code";
+}
+
+// A pasted code can have spaces or a dash in it.
+export function codeDigits(text: string): string {
+  return text.replace(/\D/g, "").slice(0, 6);
+}
+
+function problemText({ step, problem }: SignInForm): string | null {
+  switch (problem) {
+    case null:
+      return null;
+    case "bad_email":
+      return "That doesn’t look like an email address. Check it and try again.";
+    case "short_code":
+      return "Type all 6 digits of the code.";
+    case "wrong_code":
+      return "That code didn’t work. Check it, or get a new one if it’s more than 5 minutes old.";
+    case "no_network":
+      return "You’re offline, or we can’t be reached. Check your connection and try again.";
+    case "too_many_tries":
+      return step === "email"
+        ? "Too many tries. Wait a minute and try again."
+        : "Too many tries. Get a new code and try again.";
+    case "failed":
+      return step === "email"
+        ? "We couldn’t send the email. Try again in a moment."
+        : "We couldn’t sign you in. Try again in a moment.";
+  }
+}
+
+export type SignInSheetView = {
+  kind: "soon" | "email" | "code" | "signed-in";
+  title: string;
+  lines: string[];
+  // What is in the field, on the steps that have one.
+  value: string;
+  error: string | null;
+  // The main button, and the quieter link under it.
+  button: string;
+  back: string | null;
+};
+
+// What the sheet shows. Accounts are 'coming soon' until the server says it can email a code.
+export function signInSheet(account: Pick<Account, "status" | "email" | "options">, form: SignInForm): SignInSheetView {
+  const plain = { value: "", error: null, back: null };
+  if (account.status === "signed-in") {
+    return {
+      ...plain,
+      kind: "signed-in",
+      title: "You’re signed in",
+      lines: [`You’re using ${account.email}.`],
+      button: "Done",
+    };
+  }
+  if (account.status === "off" || !account.options?.email) {
+    return { ...plain, kind: "soon", title: "Accounts are coming soon", lines: accountsSoonLines, button: "OK" };
+  }
+  if (form.step === "email") {
+    return {
+      kind: "email",
+      title: "Sign in or join free",
+      lines: ["Type your email and we’ll send you a code to sign in with. You don’t need a password."],
+      value: form.email,
+      error: problemText(form),
+      button: form.busy ? "Sending…" : "Email me a link",
+      back: null,
+    };
+  }
+  return {
+    kind: "code",
+    title: "Check your email",
+    lines: [`We sent a 6-digit code to ${form.email}. Type it here within 5 minutes.`],
+    value: form.code,
+    error: problemText(form),
+    button: form.busy ? "Signing in…" : "Sign in",
+    back: "Change email or get a new code",
+  };
+}
+
+// The sheet's states for the developer screen (?signIn=...), whatever the server says.
+const previewAccount: Parameters<typeof signInSheet>[0] = {
+  status: "signed-out",
+  email: null,
+  options: { enabled: true, email: true, apple: false, google: false },
+};
+const previewCode: SignInForm = { ...emptySignIn, step: "code", email: "sam@example.com" };
+export const signInPreviews = {
+  email: signInSheet(previewAccount, emptySignIn),
+  code: signInSheet(previewAccount, previewCode),
+  "wrong-code": signInSheet(previewAccount, { ...previewCode, code: "000000", problem: "wrong_code" }),
+  "no-network": signInSheet(previewAccount, { ...emptySignIn, email: "sam@example.com", problem: "no_network" }),
+  soon: signInSheet({ status: "off", email: null, options: null }, emptySignIn),
+};
+export type SignInPreview = keyof typeof signInPreviews;
+
+export function signInPreview(name: string | undefined): SignInPreview | null {
+  return name !== undefined && Object.hasOwn(signInPreviews, name) ? (name as SignInPreview) : null;
 }

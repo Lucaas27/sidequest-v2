@@ -15,13 +15,28 @@ import {
   type TownChoice,
   townChoices,
 } from "@app/shared";
-import { useState } from "react";
+import { useRouter } from "expo-router";
+import { useRef, useState } from "react";
 import { Linking } from "react-native";
+import { useAccount } from "../../store/account";
 import { useListings } from "../../store/listings";
 import { useMyLocation } from "../../store/location";
 import { usePhoneState } from "../../store/phone-state";
 import { useReminders } from "../../store/reminders";
-import { aboutLinks, moodsText, reminderText, weeklyEmailText } from "./profile.logic";
+import {
+  aboutLinks,
+  codeDigits,
+  emptySignIn,
+  moodsText,
+  reminderText,
+  type SignInForm,
+  type SignInPreview,
+  type SignInSheetView,
+  signInCheck,
+  signInPreviews,
+  signInSheet,
+  weeklyEmailText,
+} from "./profile.logic";
 
 // The filter groups Profile changes (time and the day stay on Explore), plus the reminder hours.
 type ProfileFilterKey = Extract<FilterKey, "budget" | "distance" | "mood">;
@@ -30,7 +45,7 @@ type OpenSheet =
   | { kind: "town" }
   | { kind: "filter"; key: ProfileFilterKey }
   | { kind: "reminder" }
-  | { kind: "accounts" }
+  | { kind: "sign-in" }
   | { kind: "money" };
 
 // The reminder hours, shown in the same sheet as the filters.
@@ -53,12 +68,16 @@ export type ProfileView = {
   townSheet: { open: boolean; towns: TownChoice[] };
   filterSheet: { open: boolean; title: string; groups: FilterGroup[] };
   reminderSheet: { open: boolean; groups: ChoiceGroup[] };
-  accountsSheetOpen: boolean;
+  signInSheet: SignInSheetView & { open: boolean };
   moneySheetOpen: boolean;
 };
 
 export type ProfileActions = {
   openSignIn: () => void;
+  typeSignIn: (text: string) => void;
+  submitSignIn: () => void;
+  backToEmail: () => void;
+  closeSignIn: () => void;
   openTowns: () => void;
   pickTown: (slug: string) => void;
   setUseLocation: (on: boolean) => void;
@@ -75,13 +94,70 @@ export type ProfileActions = {
   closeSheet: () => void;
 };
 
+// The sign-in sheet's steps. Whether someone is signed in comes only from useAccount().
+// preview: the developer screen shows one fixed state of the sheet (?signIn=...), where only closing does anything.
+function useSignIn(preview: SignInPreview | null, sheetOpen: boolean, closeSheet: () => void) {
+  const account = useAccount();
+  const router = useRouter();
+  const [form, setForm] = useState<SignInForm>(emptySignIn);
+  // The call being waited for. Closing the sheet or starting again drops it, so a late answer changes nothing.
+  const waiting = useRef<symbol | null>(null);
+  const view = preview ? signInPreviews[preview] : signInSheet(account, form);
+
+  const reset = (next: SignInForm) => {
+    waiting.current = null;
+    setForm(next);
+  };
+  const close = () => {
+    reset(emptySignIn);
+    closeSheet();
+    if (preview) router.setParams({ signIn: undefined });
+  };
+
+  const send = async () => {
+    if (waiting.current) return;
+    const problem = signInCheck(form);
+    if (problem) return setForm({ ...form, problem });
+    const call = Symbol("sign-in");
+    waiting.current = call;
+    const sent = { ...form, email: form.email.trim(), problem: null };
+    setForm({ ...sent, busy: true });
+    const error =
+      sent.step === "email" ? await account.sendLink(sent.email) : await account.signInWithCode(sent.email, sent.code);
+    if (waiting.current !== call) return;
+    if (error) reset({ ...sent, problem: error });
+    else reset(sent.step === "email" ? { ...sent, step: "code", code: "" } : emptySignIn);
+  };
+
+  return {
+    view: { ...view, open: sheetOpen || preview !== null },
+    type: (text: string) => {
+      if (preview || waiting.current) return;
+      setForm((f) => ({ ...f, problem: null, ...(f.step === "email" ? { email: text } : { code: codeDigits(text) }) }));
+    },
+    submit: () => {
+      if (view.kind === "soon" || view.kind === "signed-in") close();
+      else if (!preview) void send();
+    },
+    back: () => {
+      if (!preview) reset({ ...emptySignIn, email: form.email });
+    },
+    close,
+  };
+}
+
 // remindersOffForced: the developer screen shows the refused-notifications note (?reminders=off).
-export function useProfile(remindersOffForced = false): { view: ProfileView; actions: ProfileActions } {
+export function useProfile(
+  remindersOffForced = false,
+  preview: SignInPreview | null = null,
+): { view: ProfileView; actions: ProfileActions } {
   const { state, update } = usePhoneState();
   const reminders = useReminders();
   const { towns, town } = useListings();
   const location = useMyLocation();
   const [sheet, setSheet] = useState<OpenSheet>({ kind: "none" });
+  const close = () => setSheet({ kind: "none" });
+  const signIn = useSignIn(preview, sheet.kind === "sign-in", close);
   const summary = filterSummary(state.filters);
   const links = aboutLinks(process.env.EXPO_PUBLIC_API_URL);
   const filterGroup = sheet.kind === "filter" ? filterChoices(state.filters).find((g) => g.key === sheet.key) : null;
@@ -120,13 +196,16 @@ export function useProfile(remindersOffForced = false): { view: ProfileView; act
         },
       ],
     },
-    accountsSheetOpen: sheet.kind === "accounts",
+    signInSheet: signIn.view,
     moneySheetOpen: sheet.kind === "money",
   };
 
-  const close = () => setSheet({ kind: "none" });
   const actions: ProfileActions = {
-    openSignIn: () => setSheet({ kind: "accounts" }),
+    openSignIn: () => setSheet({ kind: "sign-in" }),
+    typeSignIn: signIn.type,
+    submitSignIn: signIn.submit,
+    backToEmail: signIn.back,
+    closeSignIn: signIn.close,
     openTowns: () => setSheet({ kind: "town" }),
     pickTown: (slug) => {
       update((s) => pickTown(s, slug));

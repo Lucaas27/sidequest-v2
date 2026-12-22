@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { Linking } from "react-native";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
+import { offline, server } from "../../test/sign-in-server.fake";
 
 // The real app/ folder and root layout, so Profile changes the same kept choices Explore reads.
 const appDir = "./app";
@@ -157,4 +158,172 @@ test("on staging a Developer row at the bottom opens the developer screen", asyn
   await openProfile();
   await fireEvent.press(screen.getByRole("button", { name: "Developer" }));
   expect(await screen.findByTestId("dev-screen")).toBeTruthy();
+});
+
+describe("signing in with an emailed code", () => {
+  const sheet = () => within(screen.getByTestId("sheet"));
+  const press = (name: string) => fireEvent.press(sheet().getByRole("button", { name }));
+
+  // Opens the sheet once the server has said accounts are on.
+  async function openSignIn() {
+    await openProfile();
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in or join free" }));
+    await sheet().findByRole("header", { name: "Sign in or join free" });
+  }
+
+  async function askForCode(email = "sam@example.com") {
+    await fireEvent.changeText(sheet().getByLabelText("Email"), email);
+    await press("Email me a link");
+  }
+
+  async function reachCode() {
+    await openSignIn();
+    await askForCode();
+    await sheet().findByRole("header", { name: "Check your email" });
+  }
+
+  test("typing an email and tapping Email me a link shows Check your email", async () => {
+    const { asked } = server();
+    await openSignIn();
+    await askForCode(" sam@example.com ");
+    expect(await sheet().findByRole("header", { name: "Check your email" })).toBeTruthy();
+    expect(sheet().getByText(/sam@example\.com/)).toBeTruthy();
+    expect(asked.find((a) => a.path.endsWith("/send-verification-otp"))?.body).toEqual({
+      email: "sam@example.com",
+      type: "sign-in",
+    });
+  });
+
+  test("the right code signs in", async () => {
+    const { sessions } = server();
+    await reachCode();
+    await fireEvent.changeText(sheet().getByLabelText("6-digit code"), "123456");
+    await press("Sign in");
+    expect(await sheet().findByRole("header", { name: "You’re signed in" })).toBeTruthy();
+    expect(sheet().getByText(/sam@example\.com/)).toBeTruthy();
+    expect([...sessions.values()]).toEqual(["sam@example.com"]);
+    await press("Done");
+    expect(screen.queryByTestId("sheet")).toBeNull();
+  });
+
+  test("a wrong code says so, and the right one still works after it", async () => {
+    server();
+    await reachCode();
+    await fireEvent.changeText(sheet().getByLabelText("6-digit code"), "000000");
+    await press("Sign in");
+    expect(await sheet().findByText(/That code didn’t work/)).toBeTruthy();
+    await fireEvent.changeText(sheet().getByLabelText("6-digit code"), "123456");
+    expect(sheet().queryByText(/That code didn’t work/)).toBeNull();
+    await press("Sign in");
+    expect(await sheet().findByRole("header", { name: "You’re signed in" })).toBeTruthy();
+  });
+
+  test("a code that is too short is not sent", async () => {
+    const { asked } = server();
+    await reachCode();
+    await fireEvent.changeText(sheet().getByLabelText("6-digit code"), "123");
+    await press("Sign in");
+    expect(sheet().getByText("Type all 6 digits of the code.")).toBeTruthy();
+    expect(asked.some((a) => a.path === "/api/auth/sign-in/email-otp")).toBe(false);
+  });
+
+  test("a bad email says so and nothing is sent", async () => {
+    const { asked } = server();
+    await openSignIn();
+    await askForCode("sam@example");
+    expect(sheet().getByText("That doesn’t look like an email address. Check it and try again.")).toBeTruthy();
+    expect(asked.some((a) => a.path.endsWith("/send-verification-otp"))).toBe(false);
+  });
+
+  test("no network says so at both steps and keeps what was typed", async () => {
+    server();
+    await openSignIn();
+    offline();
+    await askForCode();
+    expect(await sheet().findByText(/You’re offline/)).toBeTruthy();
+    expect(sheet().getByLabelText("Email").props.value).toBe("sam@example.com");
+    server();
+    await press("Email me a link");
+    await sheet().findByRole("header", { name: "Check your email" });
+    offline();
+    await fireEvent.changeText(sheet().getByLabelText("6-digit code"), "123456");
+    await press("Sign in");
+    expect(await sheet().findByText(/You’re offline/)).toBeTruthy();
+    expect(sheet().getByLabelText("6-digit code").props.value).toBe("123456");
+  });
+
+  test("a second tap while the email is being sent does not send another", async () => {
+    const { asked } = server();
+    await openSignIn();
+    await fireEvent.changeText(sheet().getByLabelText("Email"), "sam@example.com");
+    const button = sheet().getByRole("button", { name: "Email me a link" });
+    await act(async () => {
+      button.props.onClick?.();
+      button.props.onClick?.();
+    });
+    await sheet().findByRole("header", { name: "Check your email" });
+    expect(asked.filter((a) => a.path.endsWith("/send-verification-otp"))).toHaveLength(1);
+  });
+
+  test("from Check your email you can go back to change the address", async () => {
+    server();
+    await reachCode();
+    await press("Change email or get a new code");
+    expect(sheet().getByRole("header", { name: "Sign in or join free" })).toBeTruthy();
+    expect(sheet().getByLabelText("Email").props.value).toBe("sam@example.com");
+  });
+
+  test("an email still being sent when the sheet is closed does not move the next one on", async () => {
+    const { fetchSpy } = server();
+    await openSignIn();
+    const answer = fetchSpy.getMockImplementation() as typeof fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fetchSpy.mockImplementation(async (input, init) => {
+      await held;
+      return answer(input, init);
+    });
+    await askForCode();
+    expect(sheet().getByRole("button", { name: "Sending…" })).toBeTruthy();
+    await press("Close");
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in or join free" }));
+    await act(async () => release());
+    await act(async () => {});
+    expect(sheet().getByRole("header", { name: "Sign in or join free" })).toBeTruthy();
+  });
+
+  test.each([
+    { enabled: false, email: false },
+    { enabled: true, email: false },
+  ])("with $enabled/$email for accounts and email, the sheet says accounts are coming soon", async (on) => {
+    const { asked } = server({ ...on, apple: false, google: false });
+    await openProfile();
+    await act(async () => {});
+    expect(asked.some((a) => a.path === "/sign-in/options")).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Sign in or join free" }));
+    expect(sheet().getByRole("header", { name: "Accounts are coming soon" })).toBeTruthy();
+    expect(sheet().queryByLabelText("Email")).toBeNull();
+  });
+
+  test("the developer screen opens each state of the sheet, and closing it leaves Profile", async () => {
+    const states = [
+      ["email", "Sign in or join free", null],
+      ["check your email", "Check your email", null],
+      ["wrong code", "Check your email", /That code didn’t work/],
+      ["no network", "Sign in or join free", /You’re offline/],
+      ["coming soon", "Accounts are coming soon", null],
+    ] as const;
+    await renderRouter(appDir, { initialUrl: "/dev" });
+    for (const [label, title, error] of states) {
+      await fireEvent.press(await screen.findByText(`Profile sign-in: ${label}`));
+      expect(await screen.findByTestId("sheet")).toBeTruthy();
+      expect(sheet().getByRole("header", { name: title })).toBeTruthy();
+      if (error) expect(sheet().getByText(error)).toBeTruthy();
+      await press("Close");
+      expect(screen.queryByTestId("sheet")).toBeNull();
+      await act(() => router.navigate("/dev"));
+    }
+  });
 });
