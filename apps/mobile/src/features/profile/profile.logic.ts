@@ -113,6 +113,8 @@ function problemText({ step, way, problem }: SignInForm): string | null {
       return way === "email"
         ? "Too many tries. Wait 10 minutes and try again."
         : "Too many tries. Wait a minute and try again.";
+    case "too_many_emails_today":
+      return "Too many sign-in emails today. Try again tomorrow.";
     case "failed":
       return step === "email" && way === "email"
         ? "We couldn’t send the email. Try again in a moment."
@@ -247,6 +249,11 @@ export const signInPreviews = {
   code: signInSheet(previewAccount, previewCode),
   "wrong-code": signInSheet(previewAccount, { ...previewCode, code: "000000", problem: "wrong_code" }),
   "no-network": signInSheet(previewAccount, { ...emptySignIn, email: "sam@example.com", problem: "no_network" }),
+  "too-many-emails": signInSheet(previewAccount, {
+    ...emptySignIn,
+    email: "sam@example.com",
+    problem: "too_many_emails_today",
+  }),
   providers: signInSheet(previewProviders, emptySignIn),
   "provider-failed": signInSheet(previewProviders, { ...emptySignIn, way: "apple", problem: "failed" }),
   "providers-only": signInSheet(
