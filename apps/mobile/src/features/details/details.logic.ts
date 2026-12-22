@@ -1,4 +1,5 @@
 import {
+  bookingFeeText,
   dailyFreePicks,
   distanceKm,
   distanceText,
@@ -8,7 +9,9 @@ import {
   ListingSource,
   type ListingsReply,
   labelText,
+  placeText,
   priceText,
+  sourceName,
   type Weekday,
   walkMinutes,
 } from "@app/shared";
@@ -72,7 +75,6 @@ export function detailsStatus({
   return source && townAsk[source] === "failed" ? "error" : "empty";
 }
 
-const sourceNames: Record<ListingSource, string> = { skiddle: "Skiddle", viator: "Viator" };
 const shortDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const months = [
   "January",
@@ -169,14 +171,8 @@ export function lockedText(now: Date | string): { title: string; body: string } 
   };
 }
 
-// Where people go. A tour placed at one of its stops says where to find the real meeting point.
-function placeLine(listing: Listing): string {
-  const place = listing.meetingPoint ?? `${listing.venue}, ${listing.area}`;
-  return listing.approxPlace ? `${place}. The meeting point is on the booking page.` : place;
-}
-
 export function detailsView(listing: Listing, now: Date | string, from: LatLng): DetailsView {
-  const source = sourceNames[listing.source];
+  const source = sourceName(listing.source);
   const price = priceText(listing);
   // A price note such as 'Free entry' is already the price text; only add notes like 'per adult'.
   const note = listing.priceGBP > 0 ? listing.priceNote : null;
@@ -191,7 +187,7 @@ export function detailsView(listing: Listing, now: Date | string, from: LatLng):
     timeLine: timeLine(listing),
     priceLine: note ? `${price} ${note}` : price,
     ages: listing.ages,
-    place: placeLine(listing),
+    place: placeText(listing),
     distance: distanceText(km, listing),
     // No walking time to a stop on the tour: that is not where people set off for.
     walk:
@@ -203,7 +199,7 @@ export function detailsView(listing: Listing, now: Date | string, from: LatLng):
         ? { temp: `${Math.round(listing.forecast.tempC)}°C`, summary: listing.forecast.summary }
         : null,
     description: listing.description,
-    feeNote: `Booking opens ${source}’s site. Sidequest may earn a small fee if you book. Your price stays the same.`,
+    feeNote: bookingFeeText(listing.source),
     bookLabel: `Book on ${source}`,
     bookUrl: listing.bookUrl,
     barPrice: price,

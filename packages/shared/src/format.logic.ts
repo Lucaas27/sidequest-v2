@@ -1,4 +1,4 @@
-import type { Listing, ListingLabel, Weekday } from "./listing.ts";
+import type { Listing, ListingLabel, ListingSource, Weekday } from "./listing.ts";
 
 // How listings read on screen, written the way the approved mockups write them. All times are UK time.
 
@@ -111,4 +111,22 @@ const labelNames: Record<ListingLabel, string> = {
 // 'Free', 'Family', 'Accessible / relaxed' or 'Adults only'.
 export function labelText(label: ListingLabel): string {
   return labelNames[label];
+}
+
+// Where people go. A tour placed at one of its stops says where to find the real meeting point.
+export function placeText(listing: Pick<Listing, "venue" | "area" | "meetingPoint" | "approxPlace">): string {
+  const place = listing.meetingPoint ?? `${listing.venue}, ${listing.area}`;
+  return listing.approxPlace ? `${place}. The meeting point is on the booking page.` : place;
+}
+
+const sourceNames: Record<ListingSource, string> = { skiddle: "Skiddle", viator: "Viator" };
+
+// 'Skiddle' or 'Viator', the provider people book with.
+export function sourceName(source: ListingSource): string {
+  return sourceNames[source];
+}
+
+// The note beside a booking link, about the fee the provider may pay us.
+export function bookingFeeText(source: ListingSource): string {
+  return `Booking opens ${sourceName(source)}’s site. Sidequest may earn a small fee if you book. Your price stays the same.`;
 }
