@@ -1,8 +1,8 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextAddress } from "../../test/addresses.ts";
 import { createFakeMailer } from "../mailer/fake.ts";
-import { appleAudience, createAuth, reviewerEmail } from "./auth.ts";
+import { type AuthOptions, appleAudience, createAuth, reviewerEmail } from "./auth.ts";
 
 const base = "http://localhost:8787";
 // Each request comes from its own address unless a test names one, because the limit counts by address.
@@ -208,6 +208,115 @@ describe("auth switched on", () => {
       const code = mailer.sent[0]?.text.match(/\b(\d{6})\b/)?.[1] ?? "";
       expect((await signIn("owner@example.com", code, headers(guesser))).status).toBe(429);
       expect((await signIn("owner@example.com", code, headers())).status).toBe(200);
+    });
+  });
+
+  describe("too many emailed codes from one address in a day", () => {
+    const noon = new Date();
+    noon.setUTCHours(12, 0, 0, 0);
+    // Only the clock is held, so no test runs over midnight UTC.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"], now: noon });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const ask = (mailer: ReturnType<typeof createFakeMailer>, address: string, more: Partial<AuthOptions> = {}) =>
+      createAuth({ ...options(mailer), ...more }).handler(
+        new Request(`${base}/api/auth/email-otp/send-verification-otp`, {
+          method: "POST",
+          headers: headers(address),
+          body: JSON.stringify({ email: more.reviewCode ? reviewerEmail : "person@example.com", type: "sign-in" }),
+        }),
+      );
+    // As if ten minutes went by for everyone, so only the daily limit can refuse.
+    const tenMinutesPass = () => env.DB.prepare('UPDATE "rateLimit" SET "lastRequest" = "lastRequest" - 600000').run();
+    // Asks this often in groups of five, ten minutes apart, and expects each to be answered.
+    const askTimes = async (mailer: ReturnType<typeof createFakeMailer>, address: string, times: number) => {
+      for (let i = 0; i < times; i++) {
+        if (i % 5 === 0) await tenMinutesPass();
+        expect((await ask(mailer, address)).status).toBe(200);
+      }
+    };
+    const refusedForToday = async (res: Response) => {
+      expect(res.status).toBe(429);
+      expect(await res.json()).toMatchObject({ code: "TOO_MANY_EMAILS_TODAY" });
+    };
+
+    it("refuses the sixteenth code of the day, sends no email for it, and still answers another address", async () => {
+      const mailer = createFakeMailer();
+      const flooder = nextAddress();
+      await askTimes(mailer, flooder, 15);
+      await tenMinutesPass();
+      await refusedForToday(await ask(mailer, flooder));
+      expect(mailer.sent).toHaveLength(15);
+
+      expect((await ask(mailer, nextAddress())).status).toBe(200);
+      expect(mailer.sent).toHaveLength(16);
+    });
+
+    it("answers the address again from midnight UTC, and forgets the addresses of the day before", async () => {
+      const mailer = createFakeMailer();
+      const address = nextAddress();
+      await askTimes(mailer, address, 15);
+      const midnight = new Date(noon);
+      midnight.setUTCHours(24, 0, 0, 0);
+      vi.setSystemTime(midnight.getTime() - 1);
+      await refusedForToday(await ask(mailer, address));
+      vi.setSystemTime(midnight);
+      await tenMinutesPass();
+      expect((await ask(mailer, address)).status).toBe(200);
+      expect(mailer.sent).toHaveLength(16);
+      const { results } = await env.DB.prepare('SELECT * FROM "emailed_code_days"').all();
+      expect(results).toEqual([{ day: midnight.toISOString().slice(0, 10), address, count: 1 }]);
+    });
+
+    it("sends no more than fifteen when many requests come at the same moment", async () => {
+      const mailer = createFakeMailer();
+      const address = nextAddress();
+      await askTimes(mailer, address, 13);
+      await tenMinutesPass();
+      const all = await Promise.all(Array.from({ length: 12 }, () => ask(mailer, address)));
+      expect(all.filter((res) => res.status === 200)).toHaveLength(2);
+      expect(mailer.sent).toHaveLength(15);
+    });
+
+    it("does not count requests that the ten minute limit refuses", async () => {
+      const mailer = createFakeMailer();
+      const address = nextAddress();
+      await askTimes(mailer, address, 5);
+      for (let i = 0; i < 12; i++) {
+        const res = await ask(mailer, address);
+        expect(res.status).toBe(429);
+        expect(await res.json()).not.toHaveProperty("code");
+      }
+      await askTimes(mailer, address, 10);
+      await tenMinutesPass();
+      await refusedForToday(await ask(mailer, address));
+      expect(mailer.sent).toHaveLength(15);
+    });
+
+    it("counts one home's IPv6 addresses together, and its neighbour's apart", async () => {
+      const mailer = createFakeMailer();
+      for (let home = 1; home <= 15; home++) {
+        await tenMinutesPass();
+        expect((await ask(mailer, `2001:db8:0:1::${home}`)).status).toBe(200);
+      }
+      await tenMinutesPass();
+      await refusedForToday(await ask(mailer, "2001:db8:0:1:ffff::1"));
+      expect((await ask(mailer, "2001:db8:0:2::1")).status).toBe(200);
+    });
+
+    it("does not count Apple's reviewer, who is sent no email", async () => {
+      const mailer = createFakeMailer();
+      const address = nextAddress();
+      for (let i = 0; i < 16; i++) {
+        await tenMinutesPass();
+        expect((await ask(mailer, address, { reviewCode: "123456" })).status).toBe(200);
+      }
+      expect((await ask(mailer, address)).status).toBe(200);
+      expect(mailer.sent).toHaveLength(1);
     });
   });
 
