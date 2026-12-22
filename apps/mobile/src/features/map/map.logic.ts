@@ -65,6 +65,20 @@ export function stepText(step: MapDirection | ZoomDirection, changed: boolean, a
   return `${changed ? stepWords[step] : `Can’t zoom ${step} any further`}. ${area}`;
 }
 
+// How long the streets may take before the Map tab says that the map can’t load.
+export const mapWaitMs = 10_000;
+
+export type StreetsState = "waiting" | "shown" | "failed";
+export type StreetsEvent = "arrived" | "timeUp" | "cannotDraw" | "tryAgain";
+
+// Streets that arrive always show, even late. Only a map still waiting can fail, so streets on screen stay when the
+// connection drops.
+export function nextStreets(state: StreetsState, event: StreetsEvent): StreetsState {
+  if (event === "arrived") return "shown";
+  if (event === "tryAgain") return "waiting";
+  return state === "waiting" ? "failed" : state;
+}
+
 export type MapCard = {
   id: string;
   photo: string | null;
