@@ -198,15 +198,17 @@ function Lists({ view, actions }: Props) {
   });
   return (
     <>
-      <View style={[styles.limit, { backgroundColor: theme.quiet }]}>
-        <Body size="sm" tone="secondary" style={styles.limitText}>
-          <Body size="sm" style={styles.bold}>
-            {view.freePicks.lead}
-          </Body>{" "}
-          {view.freePicks.rest}
-        </Body>
-        <TextButton label="Join free" onPress={actions.openProfile} />
-      </View>
+      {view.freePicks ? (
+        <View style={[styles.limit, { backgroundColor: theme.quiet }]}>
+          <Body size="sm" tone="secondary" style={styles.limitText}>
+            <Body size="sm" style={styles.bold}>
+              {view.freePicks.lead}
+            </Body>{" "}
+            {view.freePicks.rest}
+          </Body>
+          <TextButton label="Join free" onPress={actions.joinFree} />
+        </View>
+      ) : null}
 
       {view.newThisWeek.length > 0 ? (
         <View style={styles.section} testID="explore-new">

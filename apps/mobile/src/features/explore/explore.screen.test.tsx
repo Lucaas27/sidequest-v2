@@ -1,7 +1,11 @@
-import { defaultPhoneState, sampleListings, setFamilyFirst } from "@app/shared";
+import { defaultPhoneState, sampleListings, setFamilyFirst, toUkDateTime } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
+import { keptAccountKey } from "../../store/account.logic";
+import { keptListingsKey } from "../../store/listings.logic";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
+import { allOn } from "../../test/sign-in-server.fake";
 
 // The real app/ folder, so Explore is tested inside the real tabs and root layout with the sample data.
 const appDir = "./app";
@@ -91,12 +95,47 @@ test("a card opens Details, and the buttons open the quiz, Profile and the map",
   expect(screen).toHavePathname("/quiz");
 
   await openExplore();
-  await fireEvent.press(screen.getByRole("button", { name: "Join free" }));
-  expect(screen).toHavePathname("/profile");
-
   await openExplore();
   await fireEvent.press(screen.getByRole("button", { name: "Show on map" }));
   expect(screen).toHavePathname("/map");
+});
+
+test("Join free opens the sign-in sheet on Profile, and again after closing it", async () => {
+  await openExplore();
+  for (let i = 0; i < 2; i++) {
+    await fireEvent.press(await screen.findByRole("button", { name: "Join free" }));
+    expect(screen).toHavePathname("/profile");
+    const sheet = within(await screen.findByTestId("sheet"));
+    expect(sheet.getByText("Accounts are coming soon")).toBeTruthy();
+    await fireEvent.press(sheet.getByRole("button", { name: "OK" }));
+    expect(screen.queryByTestId("sheet")).toBeNull();
+    await act(() => router.navigate("/"));
+  }
+});
+
+test("signed in, there is no free picks note", async () => {
+  process.env.EXPO_PUBLIC_API_URL = "https://api.example.com";
+  try {
+    // No network: the phone uses the listings and the account it kept.
+    const listings = sampleListings().map((l) => ({ ...l, start: null, end: null, recurring: null }));
+    const day = toUkDateTime(new Date());
+    const today = { ...listings[0], start: day, end: toUkDateTime(new Date(Date.now() + 3_600_000)) };
+    const reply = { listings: [today], fetchedAt: day, sources: { skiddle: "ok", viator: "ok" } };
+    await AsyncStorage.setItem(keptListingsKey("leeds"), JSON.stringify(reply));
+    await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify({ ...defaultPhoneState(), townPicked: true }));
+    await renderRouter(appDir, { initialUrl: "/" });
+    expect(await screen.findByTestId("explore-results")).toBeTruthy();
+    expect(screen.getByText(/free picks left today/)).toBeTruthy();
+
+    const account = { options: allOn, email: "sam@example.com" };
+    await AsyncStorage.setItem(keptAccountKey, JSON.stringify(account));
+    await renderRouter(appDir, { initialUrl: "/" });
+    expect(await screen.findByTestId("explore-results")).toBeTruthy();
+    expect(screen.queryByText(/free picks left today/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Join free" })).toBeNull();
+  } finally {
+    delete process.env.EXPO_PUBLIC_API_URL;
+  }
 });
 
 test("a heart on a card saves it on the phone", async () => {
