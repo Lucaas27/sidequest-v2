@@ -121,7 +121,7 @@ export function reminderPlan(
     const at = reminderAt(listing, hours);
     if (listing.start === null || at === null || at <= nowDate) continue;
     const starts = startsText(new Date(listing.start), at);
-    const body = from ? `${starts} · ${distanceText(distanceKm(from, listing))}` : starts;
+    const body = from ? `${starts} · ${distanceText(distanceKm(from, listing), listing)}` : starts;
     plan.push({ id: listing.id, at: at.toISOString(), title: listing.title, body });
   }
   return plan.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));

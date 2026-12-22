@@ -119,7 +119,7 @@ export function cardFor(listing: Listing, from: LatLng, now: Date | string, save
     title: listing.title,
     when: whenText(listing, now) ?? "Date to be confirmed",
     price: priceText(listing),
-    distance: distanceText(distanceKm(from, listing)),
+    distance: distanceText(distanceKm(from, listing), listing),
     labels: listing.labels.map((label) => ({ text: labelText(label), tone: label === "free" ? "free" : "plain" })),
     saved: savedIds.includes(listing.id),
   };
@@ -132,6 +132,6 @@ export function undatedRow(listing: Listing, from: LatLng): UndatedRow {
   return {
     id: listing.id,
     title: listing.title,
-    detail: [listing.area, distanceText(distanceKm(from, listing)), priceText(listing)].join(" · "),
+    detail: [listing.area, distanceText(distanceKm(from, listing), listing), priceText(listing)].join(" · "),
   };
 }

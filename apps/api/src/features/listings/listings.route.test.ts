@@ -343,6 +343,39 @@ describe("GET /listings with Viator", () => {
     expect(garden).toMatchObject({ id: "viator-450425P4", dateConfirmed: false, start: null });
   });
 
+  // The recorded Leeds walking tour meets at a Google place, which Viator sends without coordinates.
+  function walkingTourWith(itinerary: unknown) {
+    const tour = viatorDetails.find((d) => d.productCode === "172733P1");
+    return providersFetch({
+      viator: (url) =>
+        url.pathname.endsWith("/products/172733P1") ? Response.json({ ...tour, itinerary }) : undefined,
+    });
+  }
+
+  it("lists a tour whose meeting point has no coordinates at a stop near the town", async () => {
+    // The one recorded Leeds place with coordinates stands in for the tour's stop.
+    const ref = "LOC-6eKJ+or5y8o99Qw0C8xWyGt3IV2r5ciu1/VPnJKThTE=";
+    const { fetch, viatorCalls } = walkingTourWith({
+      itineraryItems: [{ pointOfInterestLocation: { location: { ref } } }],
+    });
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    expect(reply.listings.find((l) => l.id === "viator-172733P1")).toMatchObject({
+      meetingPoint: "Visits RHS Garden Harlow Carr",
+      approxPlace: true,
+      dateConfirmed: true,
+    });
+    expect(viatorCalls().filter((c) => c.url.pathname.endsWith("/locations/bulk"))).toHaveLength(1);
+  });
+
+  it("still lists the others when a tour's itinerary has a shape we do not know", async () => {
+    const { fetch } = walkingTourWith({ itineraryItems: "changed" });
+    const route = listingsRoute({ key: "test-key", affiliateTag: "", viator, fetch, cache: await freshCache(), now });
+    const reply = ListingsReply.parse(await (await route.request(leedsWide)).json());
+    expect(reply.sources.viator).toBe("ok");
+    expect(reply.listings.filter((l) => l.source === "viator").map((l) => l.id)).toEqual(["viator-450425P4"]);
+  });
+
   it("asks for at most 10 Viator schedules in one request", async () => {
     // Twelve copies of the Harlow Carr product, so twelve experiences are near enough to list.
     const [garden] = viatorSearch.products.filter((p) => p.productCode === "450425P4");

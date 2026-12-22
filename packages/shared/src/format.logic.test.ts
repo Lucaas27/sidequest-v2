@@ -132,6 +132,12 @@ describe("distanceText", () => {
     expect(distanceText(6)).toBe("6.0 km");
     expect(distanceText(0.44)).toBe("0.4 km");
   });
+
+  it("says 'about' when the place is only a stop on the tour", () => {
+    expect(distanceText(1.2, { approxPlace: true })).toBe("about 1.2 km");
+    expect(distanceText(1.2, { approxPlace: false })).toBe("1.2 km");
+    expect(distanceText(1.2, {})).toBe("1.2 km");
+  });
 });
 
 describe("walkMinutes", () => {

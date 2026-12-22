@@ -105,3 +105,10 @@ test("duration: minutes under two hours, then hours to the nearest half", () => 
   expect(durationText(720)).toBe("about 12 hours");
   expect(durationText(60 * 24 * 3)).toBe("about 3 days");
 });
+
+test("a tour placed at one of its stops says so, with an approximate distance and no walking time", () => {
+  const view = detailsView(listing({ meetingPoint: "Visits City Square", approxPlace: true }), sampleNow, nearby);
+  expect(view.place).toBe("Visits City Square. The meeting point is on the booking page.");
+  expect(view.distance).toBe("about 1.2 km");
+  expect(view.walk).toBeNull();
+});

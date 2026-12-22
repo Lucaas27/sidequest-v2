@@ -16,6 +16,29 @@ export const ViatorImage = z.object({
 });
 export type ViatorImage = z.infer<typeof ViatorImage>;
 
+const ViatorPlaceRef = z.object({ ref: z.string() });
+const ViatorItineraryItems = z
+  .array(
+    z.object({
+      pointOfInterestLocation: z.object({ location: ViatorPlaceRef }).optional(),
+      passByWithoutStopping: z.boolean().optional(),
+    }),
+  )
+  .optional();
+
+// Where a tour goes. Each kind of tour fills in different parts: itineraryItems (standard), days (several days),
+// activityInfo and pointsOfInterest (activities such as a class), routes (hop-on hop-off buses).
+export const ViatorItinerary = z.object({
+  itineraryItems: ViatorItineraryItems,
+  days: z.array(z.object({ items: ViatorItineraryItems })).optional(),
+  activityInfo: z.object({ location: ViatorPlaceRef.optional() }).optional(),
+  pointsOfInterest: z.array(ViatorPlaceRef).optional(),
+  routes: z
+    .array(z.object({ stops: z.array(z.object({ stopLocation: ViatorPlaceRef.optional() })).optional() }))
+    .optional(),
+});
+export type ViatorItinerary = z.infer<typeof ViatorItinerary>;
+
 // One product from POST /products/search. The search reply has no meeting point and no pricing type;
 // pricingInfo and logistics come from the product details reply (GET /products/{code}) and are optional here
 // so a search product can be filled in with them.
@@ -52,11 +75,18 @@ export const ViatorProduct = z.object({
         .optional(),
     })
     .optional(),
+  // Only a stand-in position comes from here, so a shape we do not know is ignored rather than losing the product.
+  itinerary: ViatorItinerary.optional().catch(undefined),
 });
 export type ViatorProduct = z.infer<typeof ViatorProduct>;
 
-// The parts of GET /products/{code} that the search reply lacks: the pricing type and the start points.
-export const ViatorProductDetails = ViatorProduct.pick({ productCode: true, pricingInfo: true, logistics: true });
+// The parts of GET /products/{code} that the search reply lacks: the pricing type, start points and stops.
+export const ViatorProductDetails = ViatorProduct.pick({
+  productCode: true,
+  pricingInfo: true,
+  logistics: true,
+  itinerary: true,
+});
 export type ViatorProductDetails = z.infer<typeof ViatorProductDetails>;
 
 export const ViatorProductsReply = z.object({

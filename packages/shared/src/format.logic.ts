@@ -88,9 +88,9 @@ export function priceText(listing: Pick<Listing, "priceGBP" | "priceFrom" | "pri
   return listing.priceFrom ? `From ${pounds(listing.priceGBP)}` : pounds(listing.priceGBP);
 }
 
-// '1.2 km'.
-export function distanceText(km: number): string {
-  return `${km.toFixed(1)} km`;
+// '1.2 km', or 'about 1.2 km' for a tour placed at one of its stops.
+export function distanceText(km: number, listing: Pick<Listing, "approxPlace"> = {}): string {
+  return `${listing.approxPlace ? "about " : ""}${km.toFixed(1)} km`;
 }
 
 const walkingKmPerHour = 5;

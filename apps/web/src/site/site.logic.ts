@@ -42,7 +42,7 @@ export function siteCard(listing: Listing, from: LatLng, now: Date | string): Si
     photo: listing.photo,
     when: whenText(listing, now),
     price: priceText(listing),
-    distance: distanceText(distanceKm(from, listing)),
+    distance: distanceText(distanceKm(from, listing), listing),
     labels: listing.labels.map((label) =>
       label === "free" ? { text: labelText(label), tone: "free" } : { text: labelText(label) },
     ),

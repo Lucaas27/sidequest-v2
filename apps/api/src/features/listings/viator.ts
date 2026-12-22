@@ -2,7 +2,9 @@ import {
   distanceKm,
   type Listing,
   type ListingsQuery,
+  nearestTown,
   toUkDateTime,
+  ukTowns,
   type ViatorLocation,
   ViatorLocationsReply,
   type ViatorProduct,
@@ -10,7 +12,7 @@ import {
   ViatorProductsReply,
   ViatorSchedule,
 } from "@app/shared";
-import { viatorDestinationFor, viatorToListing } from "./viator.logic.ts";
+import { viatorDestinationFor, viatorStop, viatorStopRefs, viatorToListing } from "./viator.logic.ts";
 
 // Asks Viator for experiences in the destination of the town nearest a point and turns them into listings.
 // Throws when the search or the places call fails, so the caller can mark the source as failed.
@@ -55,8 +57,8 @@ async function post(client: ViatorClient, path: string, body: unknown): Promise<
   return res.json();
 }
 
-// Fills in a search product with its pricing type and start points. A product whose details do not come
-// back is kept as it is; with no start point it is dropped later.
+// Fills in a search product with its pricing type, start points and stops. A product whose details do not come
+// back is kept as it is; with no start point or stop it is dropped later.
 async function withDetails(client: ViatorClient, product: ViatorProduct): Promise<ViatorProduct> {
   try {
     const res = await client.fetch(`${client.baseUrl}/products/${encodeURIComponent(product.productCode)}`, {
@@ -64,7 +66,7 @@ async function withDetails(client: ViatorClient, product: ViatorProduct): Promis
     });
     if (!res.ok) return product;
     const details = ViatorProductDetails.parse(await res.json());
-    return { ...product, pricingInfo: details.pricingInfo, logistics: details.logistics };
+    return { ...product, ...details };
   } catch {
     return product;
   }
@@ -106,7 +108,11 @@ export async function fetchViator(query: ListingsQuery, options: ViatorClient): 
   // Details that ran out of time look like products with no start point. Fail instead, so an empty reply is not kept.
   signal.throwIfAborted();
 
-  const refs = [...new Set(products.map(firstStartRef).filter((r) => r !== undefined))];
+  const refs = [
+    ...new Set(
+      products.flatMap((p) => [firstStartRef(p), ...viatorStopRefs(p.itinerary)]).filter((r) => r !== undefined),
+    ),
+  ];
   let places = new Map<string, ViatorLocation>();
   if (refs.length > 0) {
     const reply = ViatorLocationsReply.parse(await post(client, "/locations/bulk", { locations: refs }));
@@ -114,17 +120,17 @@ export async function fetchViator(query: ListingsQuery, options: ViatorClient): 
   }
 
   const now = toUkDateTime(client.now);
-  const placeOf = (p: ViatorProduct) => {
+  const town = nearestTown(query, ukTowns()) ?? query;
+  const toListing = (p: ViatorProduct, schedule?: ViatorSchedule) => {
     const ref = firstStartRef(p);
-    return ref === undefined ? undefined : places.get(ref);
+    const start = ref === undefined ? undefined : places.get(ref);
+    return viatorToListing(p, start, { now, schedule, stop: viatorStop(p, places, town) });
   };
   // Schedules are read only for products that make a listing near enough, so none are wasted.
   const listed = products.filter((p) => {
-    const listing = viatorToListing(p, placeOf(p), { now });
+    const listing = toListing(p);
     return listing !== null && distanceKm(query, listing) <= query.km;
   });
   const schedules = await Promise.all(listed.slice(0, schedulesToRead).map((p) => scheduleOf(client, p.productCode)));
-  return listed
-    .map((p, i) => viatorToListing(p, placeOf(p), { now, schedule: schedules[i] }))
-    .filter((l) => l !== null);
+  return listed.map((p, i) => toListing(p, schedules[i])).filter((l) => l !== null);
 }
