@@ -115,11 +115,11 @@ export function MapScreen() {
 
 type Props = { view: MapScreenView; actions: MapActions };
 
-// On the web the street map itself carries the name and moves with the arrow keys.
+// On the web the street map itself carries the name and moves with the arrow keys and zooms with plus and minus.
 const web = Platform.OS === "web";
 
-// The streets with the price pins standing on them. Screen readers get the map's name and its move actions from a plain
-// View under the streets: around them, it would hide the pins.
+// The streets with the price pins standing on them. Screen readers get the map's name and its move and zoom
+// actions from a plain View under the streets: around them, it would hide the pins.
 function MapArea({ view, actions }: Props) {
   const theme = useTheme();
   const label = `Map of ${view.area}`;
@@ -139,10 +139,14 @@ function MapArea({ view, actions }: Props) {
           { name: "south", label: "Move map south" },
           { name: "east", label: "Move map east" },
           { name: "west", label: "Move map west" },
+          { name: "zoomIn", label: "Zoom in" },
+          { name: "zoomOut", label: "Zoom out" },
         ]}
         onAccessibilityAction={(e) => {
           const name = e.nativeEvent.actionName;
           if (name === "north" || name === "south" || name === "east" || name === "west") actions.move(name);
+          else if (name === "zoomIn") actions.zoom("in");
+          else if (name === "zoomOut") actions.zoom("out");
         }}
       />
       <StreetMap

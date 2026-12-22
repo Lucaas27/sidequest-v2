@@ -24,17 +24,27 @@ import {
 } from "@app/shared";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Linking } from "react-native";
+import { AccessibilityInfo, Linking } from "react-native";
 import { setScreenPreview, useScreenPreview } from "../../dev/screen-preview";
 import { useListings } from "../../store/listings";
 import { usePhoneState } from "../../store/phone-state";
-import { countText, type MapCard, type MapCredit, mapCard, sameCamera, searchKm } from "./map.logic";
+import {
+  countText,
+  type MapCard,
+  type MapCredit,
+  type MapDirection,
+  mapCard,
+  nextZoom,
+  sameCamera,
+  searchKm,
+  stepText,
+  type ZoomDirection,
+} from "./map.logic";
 import type { StreetMapProps } from "./street-map.types";
 
 export type MapStatus = "loading" | "error" | "empty" | "ready";
 // Where 'Search this area' is: nothing asked, an ask on its way, or the last ask failed (the map keeps its pins).
 export type AreaSearch = "idle" | "searching" | "failed";
-export type MapDirection = "north" | "south" | "east" | "west";
 
 export type MapPin = {
   id: string;
@@ -76,8 +86,9 @@ export type MapActions = {
   layout: (part: Partial<MapLayout>) => void;
   // The map came to rest, moved by a person or by the app.
   settle: (camera: MapCamera, byPerson: boolean) => void;
-  // For screen readers: move half a screen.
+  // For screen readers: move half a screen, or zoom by 1. Each says what happened.
   move: (direction: MapDirection) => void;
+  zoom: (direction: ZoomDirection) => void;
   tapPin: (id: string) => void;
   openListing: (id: string) => void;
   searchThisArea: () => void;
@@ -201,9 +212,11 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
       : [];
 
   const today = dayChips(now).find((c) => c.chip === filters.day);
+  const areaOf = (shownView: MapView) => (town ? areaName(shownView, town, areaListings ?? townListings) : "");
+  const zoomLimits = { min: minMapZoom(view), max: maxMapZoom };
   const screenView: MapScreenView = {
     status,
-    area: town ? areaName(searched?.view ?? view, town, areaListings ?? townListings) : "",
+    area: areaOf(searched?.view ?? view),
     day: { chip: filters.day, label: today?.label ?? filters.day },
     pills: filterSummary(filters),
     count: countText(shown.length),
@@ -212,10 +225,17 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     canSearch: (moved || search === "searching") && status !== "loading" && status !== "error",
     search,
     target: placed.target,
-    zoom: { min: minMapZoom(view), max: maxMapZoom },
+    zoom: zoomLimits,
     covered: { top, bottom },
     creditHeight: layout.credit,
     preview: preview?.name ?? null,
+  };
+
+  // A person's step with a screen reader: go there, and say the step and the area the map now shows.
+  const stepTo = (step: MapDirection | ZoomDirection, center: LatLng, zoom: number) => {
+    const camera = cameraForView(center, zoom, frame);
+    setPlaced((old) => ({ ...sendTo(old, camera, false), personMoves: old.personMoves + 1 }));
+    AccessibilityInfo.announceForAccessibility(stepText(step, true, areaOf(viewFromCamera(camera, frame))));
   };
 
   const openListing = (id: string) => router.push({ pathname: "/listing/[id]", params: { id } });
@@ -234,8 +254,12 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
       const half = { x: view.width / 2, y: view.height / 2 };
       const by = { north: [0, half.y], south: [0, -half.y], east: [-half.x, 0], west: [half.x, 0] }[direction];
       const { center } = panView(view, by[0] ?? 0, by[1] ?? 0);
-      const camera = cameraForView(center, placed.camera.zoom, frame);
-      setPlaced((old) => ({ ...sendTo(old, camera, false), personMoves: old.personMoves + 1 }));
+      stepTo(direction, center, placed.camera.zoom);
+    },
+    zoom: (direction) => {
+      const next = nextZoom(direction, placed.camera.zoom, zoomLimits);
+      if (next !== null) stepTo(direction, view.center, next);
+      else AccessibilityInfo.announceForAccessibility(stepText(direction, false, areaOf(view)));
     },
     // The first tap on a pin shows its card; a tap on the pin already shown opens it.
     tapPin: (id) => (id === selected?.id ? openListing(id) : setSelectedId(id)),

@@ -35,6 +35,36 @@ export function sameCamera(a: MapCamera, b: MapCamera): boolean {
   return Math.hypot(apart.x, apart.y) < 1 && Math.abs(a.zoom - b.zoom) < 0.01;
 }
 
+// The steps a screen reader can ask the map for.
+export type MapDirection = "north" | "south" | "east" | "west";
+export type ZoomDirection = "in" | "out";
+
+// Where a zoom step of 1 ends, never past the limits. null when the map is already at the limit, give or take the little
+// the map rounds when it comes to rest.
+export function nextZoom(
+  direction: ZoomDirection,
+  zoom: number,
+  { min, max }: { min: number; max: number },
+): number | null {
+  const next = direction === "in" ? Math.min(max, zoom + 1) : Math.max(min, zoom - 1);
+  const change = direction === "in" ? next - zoom : zoom - next;
+  return change < 0.01 ? null : next;
+}
+
+const stepWords: Record<MapDirection | ZoomDirection, string> = {
+  north: "Moved north",
+  south: "Moved south",
+  east: "Moved east",
+  west: "Moved west",
+  in: "Zoomed in",
+  out: "Zoomed out",
+};
+
+// What a screen reader says after a step: what happened, then the area the map now shows.
+export function stepText(step: MapDirection | ZoomDirection, changed: boolean, area: string): string {
+  return `${changed ? stepWords[step] : `Can’t zoom ${step} any further`}. ${area}`;
+}
+
 export type MapCard = {
   id: string;
   photo: string | null;

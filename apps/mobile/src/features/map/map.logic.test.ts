@@ -1,5 +1,5 @@
 import { maxMapZoom, pxPerKmAt, sampleListings, sampleNow } from "@app/shared";
-import { countText, mapCard, sameCamera, searchKm } from "./map.logic";
+import { countText, mapCard, nextZoom, sameCamera, searchKm, stepText } from "./map.logic";
 
 const leeds = { lat: 53.7997, lng: -1.5492 };
 const lantern = sampleListings().find((l) => l.id === "lds-ghosts-lantern-walk");
@@ -49,4 +49,25 @@ test("two camera places are the same when the map would look the same, at any zo
     expect(sameCamera(camera, { ...camera, zoom: zoom + 0.001 })).toBe(true);
     expect(sameCamera(camera, { ...camera, zoom: zoom - 0.05 })).toBe(false);
   }
+});
+
+test("a zoom step is 1, shortened to end on the limit, and null when there is nowhere left to go", () => {
+  const limits = { min: 7.5, max: 18 };
+  expect(nextZoom("in", 13, limits)).toBe(14);
+  expect(nextZoom("out", 13, limits)).toBe(12);
+  expect(nextZoom("in", 17.4, limits)).toBe(18);
+  expect(nextZoom("out", 8, limits)).toBe(7.5);
+  expect(nextZoom("in", 18, limits)).toBeNull();
+  expect(nextZoom("out", 7.5, limits)).toBeNull();
+  // The map rounds a little when it comes to rest, on either side of the limit.
+  expect(nextZoom("in", 17.9999, limits)).toBeNull();
+  expect(nextZoom("out", 7.4999, limits)).toBeNull();
+});
+
+test("a screen reader hears what the step did, then where the map is", () => {
+  expect(stepText("west", true, "Holbeck")).toBe("Moved west. Holbeck");
+  expect(stepText("in", true, "Holbeck")).toBe("Zoomed in. Holbeck");
+  expect(stepText("out", true, "Holbeck")).toBe("Zoomed out. Holbeck");
+  expect(stepText("in", false, "Holbeck")).toBe("Can’t zoom in any further. Holbeck");
+  expect(stepText("out", false, "Holbeck")).toBe("Can’t zoom out any further. Holbeck");
 });
