@@ -26,10 +26,10 @@ const devStates: readonly string[] = ["locked", "empty", "loading", "error"];
 // Details for one listing, built to design/details.html and its empty, loading and error states.
 // The locked state has no mockup; it uses the same photo, title and button.
 export function DetailsScreen() {
-  const params = useLocalSearchParams<{ id: string; state?: string }>();
+  const params = useLocalSearchParams<{ id: string; state?: string; town?: string }>();
   const devState =
     params.state && devStates.includes(params.state) && devEnabled() ? (params.state as DetailsDevState) : null;
-  const details = useDetails(String(params.id), devState);
+  const details = useDetails(String(params.id), params.town, devState);
   const theme = useTheme();
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: theme.background }}>
