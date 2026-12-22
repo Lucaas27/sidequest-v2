@@ -1,6 +1,6 @@
 // The only phone file that imports Better Auth. Everything else talks to the sign-in server through this module.
 
-import { AccountState, SessionReply, SignInOptions } from "@app/shared";
+import { AccountState, SessionReply, SignInOptions, type WeeklyEmailChoice, WeeklyEmailReply } from "@app/shared";
 import { expoClient } from "@better-auth/expo/client";
 import { emailOTPClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
@@ -216,23 +216,29 @@ export function deleteAccount(): Promise<AuthResult<null>> {
   });
 }
 
-// How long to wait for the account's copy before giving up, so one lost answer does not hold up later syncs.
+// How long to wait for an answer about the account before giving up, so one lost answer does not hold up later calls.
 const accountTimeoutMs = 20_000;
 
-// One call to /account/state as the signed-in person. It throws when there is no answer.
-async function askAccount(method: "GET" | "PUT", state?: AccountState): Promise<Response> {
+class NotSignedIn extends Error {}
+
+// One call under /account as the signed-in person. It throws when there is no answer.
+async function askAccount(
+  path: "/account/state" | "/account/weekly-email",
+  method: "GET" | "PUT",
+  body?: AccountState | WeeklyEmailChoice,
+): Promise<Response> {
   const base = apiUrl();
   const cookie = await client()?.getCookie();
-  if (!base || !cookie) throw new Error("Nobody is signed in");
+  if (!base || !cookie) throw new NotSignedIn("Nobody is signed in");
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), accountTimeoutMs);
   try {
-    return await fetch(`${base}/account/state`, {
+    return await fetch(`${base}${path}`, {
       method,
       // The session comes from the keychain, not from cookies the phone may keep by itself.
       credentials: "omit",
-      headers: { accept: "application/json", cookie, ...(state ? { "content-type": "application/json" } : {}) },
-      body: state ? JSON.stringify(state) : undefined,
+      headers: { accept: "application/json", cookie, ...(body ? { "content-type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
       signal: stop.signal,
     });
   } finally {
@@ -243,7 +249,7 @@ async function askAccount(method: "GET" | "PUT", state?: AccountState): Promise<
 // The account's copy of the person's saved things and choices, or null when it has none yet. Throws when it cannot
 // be read, so a copy this app does not understand is never written over.
 export async function accountState(): Promise<AccountState | null> {
-  const res = await askAccount("GET");
+  const res = await askAccount("/account/state", "GET");
   if (res.status === 404 && (await res.json())?.error === "no_account_state") return null;
   if (!res.ok) throw new Error(`The server answered ${res.status}`);
   return AccountState.parse(await res.json());
@@ -251,6 +257,31 @@ export async function accountState(): Promise<AccountState | null> {
 
 // Replaces the account's copy. Throws when the server did not take it.
 export async function sendAccountState(state: AccountState): Promise<void> {
-  const res = await askAccount("PUT", state);
+  const res = await askAccount("/account/state", "PUT", state);
   if (!res.ok) throw new Error(`The server answered ${res.status}`);
+}
+
+function askWeeklyEmail(method: "GET" | "PUT", choice?: WeeklyEmailChoice): Promise<AuthResult<boolean>> {
+  return ask(async () => {
+    try {
+      const res = await askAccount("/account/weekly-email", method, choice);
+      if (!res.ok) return { ok: false, error: "failed" };
+      const reply = WeeklyEmailReply.safeParse(await res.json());
+      return reply.success ? { ok: true, value: reply.data.on } : { ok: false, error: "failed" };
+    } catch (error: unknown) {
+      // The phone may have lost its session; that is not the network's fault.
+      if (error instanceof NotSignedIn) return { ok: false, error: "failed" };
+      throw error;
+    }
+  });
+}
+
+// Whether the signed-in person gets the weekly email. The server holds the only copy of this choice.
+export function weeklyEmail(): Promise<AuthResult<boolean>> {
+  return askWeeklyEmail("GET");
+}
+
+// Turns the weekly email on or off for the signed-in person, with the town its picks are for. Gives what is now kept.
+export function setWeeklyEmail(choice: WeeklyEmailChoice): Promise<AuthResult<boolean>> {
+  return askWeeklyEmail("PUT", choice);
 }
