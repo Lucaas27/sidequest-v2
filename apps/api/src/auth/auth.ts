@@ -27,16 +27,12 @@ const codeRoutes = new Set([
 // share an address, so these leave room for more than one person.
 const sendingLimit = { window: 10 * 60, max: 5 };
 const tryingLimit = { window: 10 * 60, max: 10 };
-const signInLimits = Object.fromEntries([
-  // Every route that emails a code, not only the one the app uses.
-  ...[
-    "/email-otp/send-verification-otp",
-    "/email-otp/request-password-reset",
-    "/forget-password/email-otp",
-    "/email-otp/request-email-change",
-  ].map((path) => [path, sendingLimit] as const),
-  ...[...codeRoutes].map((path) => [path, tryingLimit] as const),
-]);
+const signInLimits = {
+  "/email-otp/send-verification-otp": sendingLimit,
+  ...Object.fromEntries([...codeRoutes].map((path) => [path, tryingLimit])),
+};
+// These email a code too, for passwords this app does not have. Each would add its own count to an address's emails.
+const unusedRoutes = ["/email-otp/request-password-reset", "/forget-password/email-otp"];
 
 // Rotating BETTER_AUTH_SECRET resets the tries for the current code; fine, since only the owner can rotate it.
 // Keyed with the auth secret, so a reader of the database cannot reverse a 6-digit code from its key.
@@ -142,6 +138,7 @@ export function createAuth(options: AuthOptions): Auth {
     emailAndPassword: { enabled: false },
     socialProviders: { ...(apple && { apple }), ...(google && { google }) },
     trustedOrigins: ["https://appleid.apple.com", `${appScheme}://`, `${appScheme}://*`],
+    disabledPaths: unusedRoutes,
     // Better Auth only limits by itself when NODE_ENV is "production", which a Worker does not set. The count is in the
     // database because each request can land on another copy of the Worker.
     rateLimit: { enabled: true, storage: "database", customRules: signInLimits },

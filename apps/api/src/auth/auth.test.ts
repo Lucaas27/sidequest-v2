@@ -180,16 +180,18 @@ describe("auth switched on", () => {
       expect(mailer.sent).toHaveLength(5);
     });
 
+    // Each has a count of its own, so leaving them open would give one address more emails.
     it.each(["/email-otp/request-password-reset", "/forget-password/email-otp"])(
-      "holds %s, which emails a code too, to the same limit",
+      "has no %s, which would email a code the app never uses",
       async (path) => {
-        const auth = createAuth(options(createFakeMailer()));
-        const address = nextAddress();
-        const statuses: number[] = [];
-        for (let i = 0; i < 6; i++) {
-          statuses.push((await post(auth, path, { email: "nobody@example.com" }, headers(address))).status);
-        }
-        expect(statuses.indexOf(429)).toBe(5);
+        const mailer = createFakeMailer();
+        const auth = createAuth(options(mailer));
+        await ask(auth, "member@example.com", headers());
+        const code = mailer.sent[0]?.text.match(/\b(\d{6})\b/)?.[1] ?? "";
+        const signedIn = await post(auth, "/sign-in/email-otp", { email: "member@example.com", otp: code }, headers());
+        expect(signedIn.status).toBe(200);
+        expect((await post(auth, path, { email: "member@example.com" }, headers())).status).toBe(404);
+        expect(mailer.sent).toHaveLength(1);
       },
     );
 
