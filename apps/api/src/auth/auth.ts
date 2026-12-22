@@ -38,7 +38,19 @@ async function codeKeyFor(secret: string, code: string): Promise<string> {
 
 export const defaultAppScheme = "sidequest-v2";
 
-export type Auth = { handler(request: Request): Promise<Response> };
+// Who is signed in, as far as the rest of the app needs to know.
+export type SignedIn = { userId: string };
+
+export type Auth = {
+  handler(request: Request): Promise<Response>;
+  // The person behind the session in these headers (cookie or bearer token), or null.
+  getSession(headers: Headers): Promise<SignedIn | null>;
+};
+
+// The signed-in person for a request, or null. Routes call this and never touch Better Auth.
+export function getSession(auth: Auth, headers: Headers): Promise<SignedIn | null> {
+  return auth.getSession(headers);
+}
 
 type Credentials = { clientId?: string; clientSecret?: string };
 
@@ -60,6 +72,9 @@ function signInIsOff(): Auth {
   return {
     async handler() {
       return Response.json({ error: "sign_in_is_off" }, { status: 404 });
+    },
+    async getSession() {
+      return null;
     },
   };
 }
@@ -93,7 +108,7 @@ export function createAuth(options: AuthOptions): Auth {
   // Set by the hook below before a code is made, because generating one cannot wait for the database.
   let fixedCodeOff = false;
   const appScheme = options.appScheme ?? defaultAppScheme;
-  return betterAuth({
+  const instance = betterAuth({
     database: options.database,
     secret: options.secret,
     baseURL: options.baseURL,
@@ -151,4 +166,11 @@ export function createAuth(options: AuthOptions): Auth {
       expo(),
     ],
   });
+  return {
+    handler: (request) => instance.handler(request),
+    async getSession(headers) {
+      const found = await instance.api.getSession({ headers });
+      return found ? { userId: found.user.id } : null;
+    },
+  };
 }
