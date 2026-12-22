@@ -74,6 +74,7 @@ const signInStates = [
   { label: "check your email", signIn: "code" },
   { label: "wrong code", signIn: "wrong-code" },
   { label: "no network", signIn: "no-network" },
+  { label: "too many emails today", signIn: "too-many-emails" },
   { label: "Apple and Google", signIn: "providers" },
   { label: "Apple did not work", signIn: "provider-failed" },
   { label: "Apple and Google, no email", signIn: "providers-only" },

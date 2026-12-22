@@ -38,6 +38,12 @@ describe("GET /privacy and /support", () => {
     expect(section).toContain("Deleting your account deletes");
   });
 
+  it("says the internet address is kept when someone signs in, and why", async () => {
+    const section = await privacySection("What we keep");
+    expect(section).toContain("your internet address");
+    expect(section).toContain("too many sign-in requests");
+  });
+
   it("says who supplies the map and what they learn when it loads", async () => {
     const section = await privacySection("The map");
     expect(section).toContain("OpenFreeMap supplies the streets on the Map tab");

@@ -138,6 +138,14 @@ value, kept in the D1 table `reviewer_code_tries` under a SHA-256 of the code (m
 A wrong code on any route that takes one counts. Once the count is reached the fixed code is refused and no longer handed
 out again: a new code request makes a random one that is mailed to nobody. A new review has a new code, so it starts at 0.
 
+Sign-in requests are limited for each client address, read from Cloudflare's `cf-connecting-ip` and counted in the D1 table
+`rateLimit` (migration `0006_rate_limit.sql`): 5 emailed codes and 10 tries at a code, then a wait of 10 minutes. One
+address also gets at most 15 emailed codes a day, counted in `emailed_code_days` (migration `0007_emailed_code_days.sql`),
+where each day's first request clears the days before. The day starts at midnight UTC, like Resend's. 15 stays under the
+20 emails that are left once the weekly email has used its 80, so think of both when changing `WEEKLY_EMAIL_DAILY_CAP`.
+The numbers are in `apps/api/src/auth/auth.ts`, and the phone's message names the 10 minutes, so change both together. Without
+`BETTER_AUTH_SECRET` sign-in stays off, also on your own machine: pass one to `wrangler dev` with `--env-file`.
+
 ## Store listing
 
 `apps/mobile/store.config.json` is the App Store listing that `eas metadata:push` reads (`submit.production.ios.metadataPath` in `eas.json`). It holds the name (`title`), subtitle, description, keywords, categories, age-rating answers (`advisory`), release choice and reviewer notes. Screenshot paths are relative to `apps/mobile`. The six pictures in `store/screenshots/` are made from the app's sample data by `node apps/mobile/store/make-screenshots.mjs`; run it again when a pictured screen changes. `store/app-privacy.md` is a draft of the App Privacy answers, which Apple takes only in App Store Connect.

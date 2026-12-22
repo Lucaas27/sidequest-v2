@@ -12,6 +12,7 @@ export const privacyPage = `<!doctype html>
 <p>This page says what this app keeps about you and why.</p>
 <h2>What we keep</h2>
 <p>If you sign in, we keep your email address and the data you add to the app. We keep it so the app can show it back to you.</p>
+<p>When you sign in, or ask to, we also keep your internet address. We use it to stop anyone sending too many sign-in requests.</p>
 <h2>The weekly email</h2>
 <p>We send the weekly email of picks for your town only if you turn it on. It starts switched off.</p>
 <p>To send it, we keep your choice, your town and the week we last sent it. We also keep when you last changed your choice, and a private code that makes your unsubscribe link work.</p>

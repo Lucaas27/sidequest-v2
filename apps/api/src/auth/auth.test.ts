@@ -1,9 +1,16 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextAddress } from "../../test/addresses.ts";
 import { createFakeMailer } from "../mailer/fake.ts";
-import { appleAudience, createAuth, reviewerEmail } from "./auth.ts";
+import { type AuthOptions, appleAudience, createAuth, reviewerEmail } from "./auth.ts";
 
 const base = "http://localhost:8787";
+// Each request comes from its own address unless a test names one, because the limit counts by address.
+const headers = (address = nextAddress()) => ({
+  "content-type": "application/json",
+  origin: base,
+  "cf-connecting-ip": address,
+});
 
 describe("auth switched off", () => {
   it("answers every auth route with 404 sign_in_is_off", async () => {
@@ -18,6 +25,24 @@ describe("auth switched off", () => {
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual({ error: "sign_in_is_off" });
     }
+  });
+});
+
+describe("auth switched on without its secret", () => {
+  it.each([undefined, ""])("behaves as sign-in off when the secret is %j", async (secret) => {
+    const mailer = createFakeMailer();
+    const auth = createAuth({ enabled: true, mailer, database: env.DB, secret, baseURL: base, reviewCode: "123456" });
+    const res = await auth.handler(
+      new Request(`${base}/api/auth/email-otp/send-verification-otp`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ email: "person@example.com", type: "sign-in" }),
+      }),
+    );
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "sign_in_is_off" });
+    expect(mailer.sent).toHaveLength(0);
+    expect(await auth.getSession(new Headers())).toBeNull();
   });
 });
 
@@ -36,7 +61,7 @@ describe("auth switched on", () => {
     const res = await auth.handler(
       new Request(`${base}/api/auth/email-otp/send-verification-otp`, {
         method: "POST",
-        headers: { "content-type": "application/json", origin: base },
+        headers: headers(),
         body: JSON.stringify({ email: "person@example.com", type: "sign-in" }),
       }),
     );
@@ -52,7 +77,7 @@ describe("auth switched on", () => {
     await auth.handler(
       new Request("https://api.example.com/api/auth/email-otp/send-verification-otp", {
         method: "POST",
-        headers: { "content-type": "application/json", origin: base },
+        headers: headers(),
         body: JSON.stringify({ email: "a+b@example.com", type: "sign-in" }),
       }),
     );
@@ -73,7 +98,7 @@ describe("auth switched on", () => {
       createAuth({ ...options(createFakeMailer()), appScheme: "sidequest-v2" }).handler(
         new Request(`${base}/api/auth/email-otp/send-verification-otp`, {
           method: "POST",
-          headers: { "content-type": "application/json", origin, cookie: "a=b" },
+          headers: { ...headers(), origin, cookie: "a=b" },
           body: JSON.stringify({ email: "person@example.com", type: "sign-in" }),
         }),
       );
@@ -86,11 +111,213 @@ describe("auth switched on", () => {
     const res = await auth.handler(
       new Request(`${base}/api/auth/sign-in/email`, {
         method: "POST",
-        headers: { "content-type": "application/json", origin: base },
+        headers: headers(),
         body: JSON.stringify({ email: "person@example.com", password: "password-1234" }),
       }),
     );
     expect(res.status).toBeGreaterThanOrEqual(400);
+  });
+
+  describe("too many requests from one address", () => {
+    const post = (auth: ReturnType<typeof createAuth>, path: string, body: object, sent: Record<string, string>) =>
+      auth.handler(
+        new Request(`${base}/api/auth${path}`, { method: "POST", headers: sent, body: JSON.stringify(body) }),
+      );
+    const ask = (auth: ReturnType<typeof createAuth>, email: string, sent: Record<string, string>) =>
+      post(auth, "/email-otp/send-verification-otp", { email, type: "sign-in" }, sent);
+
+    it("refuses a sixth code request, sends no email for it, and still answers another address", async () => {
+      const mailer = createFakeMailer();
+      const flooder = nextAddress();
+      // The Worker makes a new auth for every request, so the count must live outside it.
+      for (let i = 0; i < 5; i++) {
+        expect((await ask(createAuth(options(mailer)), `flood-${i}@example.com`, headers(flooder))).status).toBe(200);
+      }
+      const refused = await ask(createAuth(options(mailer)), "flood-6@example.com", headers(flooder));
+      expect(refused.status).toBe(429);
+      expect(Number(refused.headers.get("x-retry-after"))).toBeGreaterThan(0);
+      expect(mailer.sent).toHaveLength(5);
+
+      expect((await ask(createAuth(options(mailer)), "neighbour@example.com", headers())).status).toBe(200);
+      expect(mailer.sent).toHaveLength(6);
+    });
+
+    it("answers the address again once ten minutes have passed", async () => {
+      const auth = createAuth(options(createFakeMailer()));
+      const address = nextAddress();
+      for (let i = 0; i < 5; i++) await ask(auth, "waiter@example.com", headers(address));
+      const passes = (minutes: number) =>
+        env.DB.prepare('UPDATE "rateLimit" SET "lastRequest" = "lastRequest" - ? WHERE "key" LIKE ?')
+          .bind(minutes * 60_000, `${address}|%`)
+          .run();
+      await passes(9);
+      expect((await ask(auth, "waiter@example.com", headers(address))).status).toBe(429);
+      await passes(1);
+      expect((await ask(auth, "waiter@example.com", headers(address))).status).toBe(200);
+    });
+
+    it("counts by cf-connecting-ip, whatever x-forwarded-for says", async () => {
+      const auth = createAuth(options(createFakeMailer()));
+      const address = nextAddress();
+      const statuses: number[] = [];
+      for (let i = 0; i < 6; i++) {
+        const sent = { ...headers(address), "x-forwarded-for": nextAddress() };
+        statuses.push((await ask(auth, "hider@example.com", sent)).status);
+      }
+      expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
+    });
+
+    it("counts requests sent at the same moment", async () => {
+      const mailer = createFakeMailer();
+      const address = nextAddress();
+      const all = await Promise.all(
+        Array.from({ length: 12 }, (_, i) =>
+          ask(createAuth(options(mailer)), `rush-${i}@example.com`, headers(address)),
+        ),
+      );
+      expect(all.filter((res) => res.status === 200)).toHaveLength(5);
+      expect(all.filter((res) => res.status === 429)).toHaveLength(7);
+      expect(mailer.sent).toHaveLength(5);
+    });
+
+    // Each has a count of its own, so leaving them open would give one address more emails.
+    it.each(["/email-otp/request-password-reset", "/forget-password/email-otp"])(
+      "has no %s, which would email a code the app never uses",
+      async (path) => {
+        const mailer = createFakeMailer();
+        const auth = createAuth(options(mailer));
+        await ask(auth, "member@example.com", headers());
+        const code = mailer.sent[0]?.text.match(/\b(\d{6})\b/)?.[1] ?? "";
+        const signedIn = await post(auth, "/sign-in/email-otp", { email: "member@example.com", otp: code }, headers());
+        expect(signedIn.status).toBe(200);
+        expect((await post(auth, path, { email: "member@example.com" }, headers())).status).toBe(404);
+        expect(mailer.sent).toHaveLength(1);
+      },
+    );
+
+    it("refuses an eleventh try at a code, even the right one, and still takes it from another address", async () => {
+      const mailer = createFakeMailer();
+      const auth = createAuth(options(mailer));
+      const guesser = nextAddress();
+      const signIn = (email: string, otp: string, sent: Record<string, string>) =>
+        post(auth, "/sign-in/email-otp", { email, otp }, sent);
+      for (let i = 0; i < 10; i++) {
+        expect((await signIn(`guess-${i}@example.com`, "000000", headers(guesser))).status).toBe(400);
+      }
+      await ask(auth, "owner@example.com", headers());
+      const code = mailer.sent[0]?.text.match(/\b(\d{6})\b/)?.[1] ?? "";
+      expect((await signIn("owner@example.com", code, headers(guesser))).status).toBe(429);
+      expect((await signIn("owner@example.com", code, headers())).status).toBe(200);
+    });
+  });
+
+  describe("too many emailed codes from one address in a day", () => {
+    const noon = new Date();
+    noon.setUTCHours(12, 0, 0, 0);
+    // Only the clock is held, so no test runs over midnight UTC.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"], now: noon });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const ask = (mailer: ReturnType<typeof createFakeMailer>, address: string, more: Partial<AuthOptions> = {}) =>
+      createAuth({ ...options(mailer), ...more }).handler(
+        new Request(`${base}/api/auth/email-otp/send-verification-otp`, {
+          method: "POST",
+          headers: headers(address),
+          body: JSON.stringify({ email: more.reviewCode ? reviewerEmail : "person@example.com", type: "sign-in" }),
+        }),
+      );
+    // As if ten minutes went by for everyone, so only the daily limit can refuse.
+    const tenMinutesPass = () => env.DB.prepare('UPDATE "rateLimit" SET "lastRequest" = "lastRequest" - 600000').run();
+    // Asks this often in groups of five, ten minutes apart, and expects each to be answered.
+    const askTimes = async (mailer: ReturnType<typeof createFakeMailer>, address: string, times: number) => {
+      for (let i = 0; i < times; i++) {
+        if (i % 5 === 0) await tenMinutesPass();
+        expect((await ask(mailer, address)).status).toBe(200);
+      }
+    };
+    const refusedForToday = async (res: Response) => {
+      expect(res.status).toBe(429);
+      expect(await res.json()).toMatchObject({ code: "TOO_MANY_EMAILS_TODAY" });
+    };
+
+    it("refuses the sixteenth code of the day, sends no email for it, and still answers another address", async () => {
+      const mailer = createFakeMailer();
+      const flooder = nextAddress();
+      await askTimes(mailer, flooder, 15);
+      await tenMinutesPass();
+      await refusedForToday(await ask(mailer, flooder));
+      expect(mailer.sent).toHaveLength(15);
+
+      expect((await ask(mailer, nextAddress())).status).toBe(200);
+      expect(mailer.sent).toHaveLength(16);
+    });
+
+    it("answers the address again from midnight UTC, and forgets the addresses of the day before", async () => {
+      const mailer = createFakeMailer();
+      const address = nextAddress();
+      await askTimes(mailer, address, 15);
+      const midnight = new Date(noon);
+      midnight.setUTCHours(24, 0, 0, 0);
+      vi.setSystemTime(midnight.getTime() - 1);
+      await refusedForToday(await ask(mailer, address));
+      vi.setSystemTime(midnight);
+      await tenMinutesPass();
+      expect((await ask(mailer, address)).status).toBe(200);
+      expect(mailer.sent).toHaveLength(16);
+      const { results } = await env.DB.prepare('SELECT * FROM "emailed_code_days"').all();
+      expect(results).toEqual([{ day: midnight.toISOString().slice(0, 10), address, count: 1 }]);
+    });
+
+    it("sends no more than fifteen when many requests come at the same moment", async () => {
+      const mailer = createFakeMailer();
+      const address = nextAddress();
+      await askTimes(mailer, address, 13);
+      await tenMinutesPass();
+      const all = await Promise.all(Array.from({ length: 12 }, () => ask(mailer, address)));
+      expect(all.filter((res) => res.status === 200)).toHaveLength(2);
+      expect(mailer.sent).toHaveLength(15);
+    });
+
+    it("does not count requests that the ten minute limit refuses", async () => {
+      const mailer = createFakeMailer();
+      const address = nextAddress();
+      await askTimes(mailer, address, 5);
+      for (let i = 0; i < 12; i++) {
+        const res = await ask(mailer, address);
+        expect(res.status).toBe(429);
+        expect(await res.json()).not.toHaveProperty("code");
+      }
+      await askTimes(mailer, address, 10);
+      await tenMinutesPass();
+      await refusedForToday(await ask(mailer, address));
+      expect(mailer.sent).toHaveLength(15);
+    });
+
+    it("counts one home's IPv6 addresses together, and its neighbour's apart", async () => {
+      const mailer = createFakeMailer();
+      for (let home = 1; home <= 15; home++) {
+        await tenMinutesPass();
+        expect((await ask(mailer, `2001:db8:0:1::${home}`)).status).toBe(200);
+      }
+      await tenMinutesPass();
+      await refusedForToday(await ask(mailer, "2001:db8:0:1:ffff::1"));
+      expect((await ask(mailer, "2001:db8:0:2::1")).status).toBe(200);
+    });
+
+    it("does not count Apple's reviewer, who is sent no email", async () => {
+      const mailer = createFakeMailer();
+      const address = nextAddress();
+      for (let i = 0; i < 16; i++) {
+        await tenMinutesPass();
+        expect((await ask(mailer, address, { reviewCode: "123456" })).status).toBe(200);
+      }
+      expect((await ask(mailer, address)).status).toBe(200);
+      expect(mailer.sent).toHaveLength(1);
+    });
   });
 
   describe("Apple and Google from the phone", () => {
@@ -99,7 +326,7 @@ describe("auth switched on", () => {
       auth.handler(
         new Request(`${base}/api/auth/sign-in/social`, {
           method: "POST",
-          headers: { "content-type": "application/json", origin: base },
+          headers: headers(),
           body: JSON.stringify({ provider, idToken: { token: "not-a-real-token" } }),
         }),
       );
@@ -161,7 +388,7 @@ describe("auth switched on", () => {
       auth.handler(
         new Request(`${base}/api/auth/email-otp/${path}`, {
           method: "POST",
-          headers: { "content-type": "application/json", origin: base },
+          headers: headers(),
           body: JSON.stringify(body),
         }),
       );
@@ -171,7 +398,7 @@ describe("auth switched on", () => {
       auth.handler(
         new Request(`${base}/api/auth/sign-in/email-otp`, {
           method: "POST",
-          headers: { "content-type": "application/json", origin: base },
+          headers: headers(),
           body: JSON.stringify({ email, otp }),
         }),
       );
@@ -267,13 +494,6 @@ describe("auth switched on", () => {
       expect(first).not.toBe(sha);
       expect(first).not.toContain("246814");
       expect(second).not.toBe(first);
-    });
-
-    it("keeps the fixed code off when there is no secret", async () => {
-      const mailer = createFakeMailer();
-      const auth = createAuth({ ...options(mailer), secret: undefined, reviewCode: "123456" });
-      await askForCode(auth, reviewerEmail);
-      expect(mailer.sent).toHaveLength(1);
     });
 
     it("matches the address without regard to case", async () => {

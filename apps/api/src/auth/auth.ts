@@ -1,9 +1,9 @@
 // The only file that imports Better Auth. Everything else talks to this module.
 
-import { signInPageUrl } from "@app/shared";
+import { signInPageUrl, tooManyEmailsToday } from "@app/shared";
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
+import { APIError, createAuthMiddleware, getIP, isAPIError } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins";
 import type { Mailer } from "../mailer/mailer.ts";
 
@@ -22,6 +22,22 @@ const codeRoutes = new Set([
   "/email-otp/reset-password",
 ]);
 
+// The limits for one client address, counted per route. The window (in seconds) starts again with each request that is
+// answered, so an address that reached the limit waits this long after its last one. People on one mobile network can
+// share an address, so these leave room for more than one person.
+const sendingLimit = { window: 10 * 60, max: 5 };
+// The most codes emailed for one client address in one UTC day. Resend allows 100 emails a day and the weekly email can
+// use 80 of them, so this stays under the 20 left: one address alone cannot stop everyone else from signing in.
+const dailyEmails = 15;
+const tryingLimit = { window: 10 * 60, max: 10 };
+const sendingRoute = "/email-otp/send-verification-otp";
+const signInLimits = {
+  [sendingRoute]: sendingLimit,
+  ...Object.fromEntries([...codeRoutes].map((path) => [path, tryingLimit])),
+};
+// These email a code too, for passwords this app does not have. Each would add its own count to an address's emails.
+const unusedRoutes = ["/email-otp/request-password-reset", "/forget-password/email-otp"];
+
 // Rotating BETTER_AUTH_SECRET resets the tries for the current code; fine, since only the owner can rotate it.
 // Keyed with the auth secret, so a reader of the database cannot reverse a 6-digit code from its key.
 async function codeKeyFor(secret: string, code: string): Promise<string> {
@@ -34,6 +50,21 @@ async function codeKeyFor(secret: string, code: string): Promise<string> {
   );
   const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(code));
   return [...new Uint8Array(mac)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// Counts one more emailed code for this address today, or says no when it already had them all. One statement checks and
+// counts, so requests sent at the same moment cannot pass together. Counts of earlier days go at the same time.
+async function countEmailedCode(db: D1Database, address: string, now: Date): Promise<boolean> {
+  const day = now.toISOString().slice(0, 10);
+  const [, counted] = await db.batch([
+    db.prepare('DELETE FROM "emailed_code_days" WHERE "day" < ?').bind(day),
+    db
+      .prepare(
+        'INSERT INTO "emailed_code_days" ("day", "address", "count") VALUES (?, ?, 1) ON CONFLICT ("day", "address") DO UPDATE SET "count" = "count" + 1 WHERE "count" < ? RETURNING "count"',
+      )
+      .bind(day, address, dailyEmails),
+  ]);
+  return counted?.results.length === 1;
 }
 
 export const defaultAppScheme = "sidequest-v2";
@@ -95,19 +126,18 @@ function provider<T extends Credentials>(credentials: T | undefined) {
 }
 
 export function createAuth(options: AuthOptions): Auth {
-  if (!options.enabled) return signInIsOff();
+  // Without a secret Better Auth would sign sessions with a default anyone can read.
+  if (!options.enabled || !options.secret) return signInIsOff();
   const appleOn = provider(options.apple);
   const apple = appleOn && { ...appleOn, audience: appleAudience(appleOn) };
   const google = provider(options.google);
   // The code exists only while a review is pending, and the account holds only
   // sample data. Anything but six digits is ignored, so a bad value cannot open it.
   // Each Worker request makes its own instance, so the flag below is never shared between requests.
-  // Without the secret the code stays off: sign-in needs the secret anyway.
-  const reviewCode =
-    options.secret && options.reviewCode && /^\d{6}$/.test(options.reviewCode) ? options.reviewCode : undefined;
+  const reviewCode = options.reviewCode && /^\d{6}$/.test(options.reviewCode) ? options.reviewCode : undefined;
   const isReviewer = (email: string) => reviewCode !== undefined && email.toLowerCase() === reviewerEmail;
   const db = options.database;
-  const codeKey = reviewCode && options.secret ? codeKeyFor(options.secret, reviewCode) : undefined;
+  const codeKey = reviewCode ? codeKeyFor(options.secret, reviewCode) : undefined;
   const wrongTries = async () => {
     if (!db || !codeKey) return 0;
     const found = await db
@@ -127,11 +157,29 @@ export function createAuth(options: AuthOptions): Auth {
     emailAndPassword: { enabled: false },
     socialProviders: { ...(apple && { apple }), ...(google && { google }) },
     trustedOrigins: ["https://appleid.apple.com", `${appScheme}://`, `${appScheme}://*`],
+    disabledPaths: unusedRoutes,
+    // Better Auth only limits by itself when NODE_ENV is "production", which a Worker does not set. The count is in the
+    // database because each request can land on another copy of the Worker.
+    rateLimit: { enabled: true, storage: "database", customRules: signInLimits },
+    // Cloudflare sets this header itself, so a client cannot choose its own address.
+    advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
     hooks: {
-      // Once the cap is reached the fixed code neither signs in nor is handed out again.
+      // Runs after the limits above, so a request they refuse is not counted for the day.
       before: createAuthMiddleware(async (ctx) => {
         const email = (ctx.body as { email?: unknown } | undefined)?.email;
-        if (typeof email !== "string" || !isReviewer(email) || !ctx.path?.includes("otp")) return;
+        if (typeof email !== "string" || !ctx.path?.includes("otp")) return;
+        if (!isReviewer(email)) {
+          if (!db || !ctx.request || ctx.path !== sendingRoute) return;
+          // The address as Better Auth's own limit reads it, with one home's IPv6 addresses taken together. Requests
+          // without one share a count there, and here too.
+          const address = getIP(ctx.request, ctx.context.options) ?? "unknown";
+          if (await countEmailedCode(db, address, new Date())) return;
+          throw new APIError("TOO_MANY_REQUESTS", {
+            code: tooManyEmailsToday,
+            message: "Too many sign-in emails today.",
+          });
+        }
+        // Once the cap is reached the fixed code neither signs in nor is handed out again.
         fixedCodeOff = (await wrongTries()) >= reviewerWrongTries;
         if (fixedCodeOff && codeRoutes.has(ctx.path)) {
           throw new APIError("TOO_MANY_REQUESTS", { message: "Too many wrong codes." });
