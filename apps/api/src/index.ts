@@ -20,6 +20,9 @@ const noMailer: Mailer = {
   async send() {
     throw new Error("mailer_not_configured");
   },
+  async sendMany() {
+    return { outcome: "refused", status: null };
+  },
 };
 
 export type AppOptions = {

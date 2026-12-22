@@ -17,6 +17,7 @@ export * from "./pick-links.ts";
 export * from "./place.logic.ts";
 export * from "./quiz.logic.ts";
 export * from "./reminder.ts";
+export * from "./resend.ts";
 export * from "./sample.ts";
 export * from "./sample-listings.ts";
 export * from "./saved.logic.ts";
