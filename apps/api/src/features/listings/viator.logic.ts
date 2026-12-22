@@ -170,10 +170,32 @@ export function viatorStopRefs(itinerary: ViatorItinerary | undefined): string[]
   return [...new Set(refs.filter((ref) => ref !== undefined))].slice(0, stopsToRead);
 }
 
+// Marks a place that is a postcode's position rather than one of Viator's own places.
+export const postcodeProvider = "POSTCODE";
+const postcodePattern = /\b([A-Z]{1,2}\d[A-Z\d]?) ?(\d[A-Z]{2})\b/i;
+
+// The UK postcode in what the supplier wrote about the meeting point, as 'BS1 1EE'.
+export function startPostcode(product: ViatorProduct): string | undefined {
+  const found = postcodePattern.exec(product.logistics?.start?.[0]?.description ?? "");
+  return found ? `${found[1]} ${found[2]}`.toUpperCase() : undefined;
+}
+
+// Names that say too little to be a stop: 'Visits Yorkshire' could be anywhere. Towns come from ukTowns.
+const vaguePlaces = new Set(
+  [
+    ...ukTowns().map((t) => t.name),
+    ...["United Kingdom", "Great Britain", "England", "Scotland", "Wales", "Northern Ireland"],
+    ...["Yorkshire", "North Yorkshire", "West Yorkshire", "South Yorkshire", "East Riding of Yorkshire"],
+    ...["Greater London", "Greater Manchester", "Merseyside", "Lancashire", "Cheshire", "Cumbria", "Derbyshire"],
+    ...["Somerset", "Gloucestershire", "Wiltshire", "Devon", "Cornwall", "Kent", "Surrey", "Sussex", "Essex"],
+    ...["Norfolk", "Suffolk", "Cambridgeshire", "Oxfordshire", "The Cotswolds", "Cotswolds", "Scottish Highlands"],
+  ].map((name) => name.toLowerCase()),
+);
+
 // A stop further than this from the town says little about where the tour starts, for example Stonehenge from London.
 const stopNearTownKm = 25;
 
-// The first stop with a name and coordinates near the town, to stand in for a meeting point that has none.
+// The first stop with coordinates near the town and a name that says where it is, to stand in for a meeting point that has none.
 export function viatorStop(
   product: ViatorProduct,
   places: ReadonlyMap<string, ViatorLocation>,
@@ -185,6 +207,7 @@ export function viatorStop(
       (p) =>
         p?.center &&
         p.name?.trim() &&
+        !vaguePlaces.has(p.name.trim().toLowerCase()) &&
         distanceKm(town, { lat: p.center.latitude, lng: p.center.longitude }) <= stopNearTownKm,
     );
 }
@@ -261,7 +284,8 @@ function endAfter(product: ViatorProduct, start: UkDateTime): UkDateTime | null 
 // its fixed length and a weekly repeat when it runs on one weekday. Without one, start is null and the listing
 // shows under 'Dates not confirmed'.
 // Most meeting points are Google places, which Viator sends without coordinates. The listing is then placed at `stop`,
-// one of the tour's stops, and marked approxPlace so nothing calls that the meeting point.
+// the postcode in the meeting point's words or one of the tour's stops, and marked approxPlace so nothing calls that
+// the meeting point.
 export function viatorToListing(
   product: ViatorProduct,
   start: ViatorLocation | undefined,
@@ -309,7 +333,9 @@ export function viatorToListing(
     moods: moodOrder.filter((m) => hasAny(tags, moodTags[m])),
     outdoor: hasAny(tags, outdoorTags),
     ages: null,
-    meetingPoint: approxPlace ? `Visits ${named.name}` : placeText(named),
+    meetingPoint: approxPlace
+      ? `${named.provider === postcodeProvider ? "Near" : "Visits"} ${named.name}`
+      : placeText(named),
     ...(approxPlace ? { approxPlace } : {}),
     description: product.description?.trim() || product.title.trim(),
     addedAt: now,

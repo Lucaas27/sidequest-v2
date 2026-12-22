@@ -12,7 +12,8 @@ import {
   ViatorProductsReply,
   ViatorSchedule,
 } from "@app/shared";
-import { viatorDestinationFor, viatorStop, viatorStopRefs, viatorToListing } from "./viator.logic.ts";
+import { fetchPostcodes } from "./postcodes.ts";
+import { startPostcode, viatorDestinationFor, viatorStop, viatorStopRefs, viatorToListing } from "./viator.logic.ts";
 
 // Asks Viator for experiences in the destination of the town nearest a point and turns them into listings.
 // Throws when the search or the places call fails, so the caller can mark the source as failed.
@@ -21,7 +22,7 @@ import { viatorDestinationFor, viatorStop, viatorStopRefs, viatorToListing } fro
 // Search, details and places stay well inside a Worker's 50 outside calls.
 const productsToRead = 30;
 // Each listed experience needs its own schedules call too, so only the first ones (best rated) get a date.
-// Skiddle 1 + search 1 + details 30 + places 1 + schedules 10 + forecasts leaves room under 50.
+// Skiddle 1 + search 1 + details 30 + places 1 + postcodes 1 + schedules 10 + forecasts leaves room under 50.
 const schedulesToRead = 10;
 
 // Viator's test service can take 40 seconds to answer with an error, and the phone gets nothing until every source is
@@ -113,18 +114,28 @@ export async function fetchViator(query: ListingsQuery, options: ViatorClient): 
       products.flatMap((p) => [firstStartRef(p), ...viatorStopRefs(p.itinerary)]).filter((r) => r !== undefined),
     ),
   ];
+  const postcodes = fetchPostcodes(
+    products.map(startPostcode).filter((c) => c !== undefined),
+    options.fetch,
+  );
   let places = new Map<string, ViatorLocation>();
   if (refs.length > 0) {
     const reply = ViatorLocationsReply.parse(await post(client, "/locations/bulk", { locations: refs }));
     places = new Map(reply.locations.map((l) => [l.reference, l]));
   }
 
+  const postcodePlaces = await postcodes;
+
   const now = toUkDateTime(client.now);
   const town = nearestTown(query, ukTowns()) ?? query;
   const toListing = (p: ViatorProduct, schedule?: ViatorSchedule) => {
     const ref = firstStartRef(p);
     const start = ref === undefined ? undefined : places.get(ref);
-    return viatorToListing(p, start, { now, schedule, stop: viatorStop(p, places, town) });
+    return viatorToListing(p, start, {
+      now,
+      schedule,
+      stop: postcodePlaces.get(startPostcode(p) ?? "") ?? viatorStop(p, places, town),
+    });
   };
   // Schedules are read only for products that make a listing near enough, so none are wasted.
   const listed = products.filter((p) => {
