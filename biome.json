@@ -10,6 +10,7 @@
       "!**/coverage",
       "!package-lock.json",
       "!design",
+      "!apps/mobile/public",
       "!.factory"
     ]
   },

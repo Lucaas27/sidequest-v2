@@ -67,6 +67,8 @@ const config: ExpoConfig = {
     "expo-secure-store",
     // The Continue with Apple window on iPhones. Google opens in the phone's browser window and needs nothing here.
     "expo-apple-authentication",
+    // Draws the street map on the phone. The web preview uses maplibre-gl instead and needs nothing here.
+    "@maplibre/maplibre-react-native",
     [
       "expo-location",
       {

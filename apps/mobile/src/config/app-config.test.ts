@@ -64,6 +64,11 @@ test("can use Sign in with Apple", () => {
   expect(ios?.usesAppleSignIn).toBe(true);
 });
 
+test("carries the street map module, so the phone can draw the streets", () => {
+  const { plugins } = configWith(undefined) as { plugins?: unknown[] };
+  expect(plugins).toContain("@maplibre/maplibre-react-native");
+});
+
 type IconSettings = {
   icon?: string;
   android?: { adaptiveIcon?: { foregroundImage?: string; monochromeImage?: string; backgroundColor?: string } };
