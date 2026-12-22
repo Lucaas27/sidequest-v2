@@ -28,3 +28,4 @@ export * from "./uk-time.logic.ts";
 export * from "./viator.ts";
 export * from "./weather.logic.ts";
 export * from "./weather.ts";
+export * from "./weekly-email.ts";

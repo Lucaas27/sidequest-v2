@@ -7,6 +7,7 @@ import { listingsRoute } from "./features/listings/listings.route.ts";
 import { pagesRoute } from "./features/pages/pages.route.ts";
 import { signInOptions } from "./features/sign-in/sign-in.logic.ts";
 import { signInRoute } from "./features/sign-in/sign-in.route.ts";
+import { weeklyEmailRoute } from "./features/weekly-email/weekly-email.route.ts";
 import type { Mailer } from "./mailer/mailer.ts";
 import { createResendMailer } from "./mailer/resend.ts";
 
@@ -54,25 +55,30 @@ export function createApp(env: Cloudflare.Env, options: AppOptions = {}) {
     made ??= createAuth(authOptions);
     return made;
   };
-  return new Hono()
-    .route("/", healthRoute)
-    .route("/", errorsRoute)
-    .route("/", pagesRoute)
-    .route("/", signInRoute({ scheme: appScheme, options: signInOptions(env, mailer !== undefined) }))
-    .route(
-      "/",
-      listingsRoute({
-        key: env.SKIDDLE_API_KEY,
-        affiliateTag: env.SKIDDLE_AFFILIATE_TAG ?? "",
-        viator: { key: env.VIATOR_API_KEY, baseUrl: env.VIATOR_BASE_URL ?? "https://api.viator.com/partner" },
-        fetch: outsideFetch,
-        // The browser types also loaded here do not know Cloudflare's default cache.
-        cache: (caches as unknown as { default: Cache }).default,
-        now: () => new Date(),
-      }),
-    )
-    .route("/", accountRoute({ database: env.DB, signedIn: (headers) => getSession(auth(), headers) }))
-    .all("/api/auth/*", (c) => auth().handler(c.req.raw));
+  const signedIn = (headers: Headers) => getSession(auth(), headers);
+  return (
+    new Hono()
+      .route("/", healthRoute)
+      .route("/", errorsRoute)
+      .route("/", pagesRoute)
+      .route("/", signInRoute({ scheme: appScheme, options: signInOptions(env, mailer !== undefined) }))
+      .route(
+        "/",
+        listingsRoute({
+          key: env.SKIDDLE_API_KEY,
+          affiliateTag: env.SKIDDLE_AFFILIATE_TAG ?? "",
+          viator: { key: env.VIATOR_API_KEY, baseUrl: env.VIATOR_BASE_URL ?? "https://api.viator.com/partner" },
+          fetch: outsideFetch,
+          // The browser types also loaded here do not know Cloudflare's default cache.
+          cache: (caches as unknown as { default: Cache }).default,
+          now: () => new Date(),
+        }),
+      )
+      // Before accountRoute, whose own check covers every /account address and would look the person up twice.
+      .route("/", weeklyEmailRoute({ database: env.DB, signedIn }))
+      .route("/", accountRoute({ database: env.DB, signedIn }))
+      .all("/api/auth/*", (c) => auth().handler(c.req.raw))
+  );
 }
 
 export default {
