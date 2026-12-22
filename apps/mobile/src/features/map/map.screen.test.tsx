@@ -13,8 +13,8 @@ import {
   zoomFor,
 } from "@app/shared";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
-import { Linking, StyleSheet } from "react-native";
+import { fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
+import { AccessibilityInfo, Linking, StyleSheet } from "react-native";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
 import { mapCamera } from "../../test/maplibre.fake";
 
@@ -22,11 +22,15 @@ import { mapCamera } from "../../test/maplibre.fake";
 const appDir = "./app";
 
 let fetchSpy: jest.SpyInstance;
+// What the phone's screen reader was asked to say.
+let announce: jest.SpyInstance;
 
 beforeEach(async () => {
   jest.restoreAllMocks();
   await AsyncStorage.clear();
   fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(() => Promise.reject(new Error("no network in tests")));
+  announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  announce.mockClear();
 });
 
 async function openMap() {
@@ -35,8 +39,8 @@ async function openMap() {
 }
 
 const pins = () => screen.getAllByTestId("map-pin").map((p) => p.props.accessibilityLabel as string);
-const move = async (direction: "north" | "south" | "east" | "west") =>
-  fireEvent(screen.getByTestId("map"), "accessibilityAction", { nativeEvent: { actionName: direction } });
+const move = async (name: "north" | "south" | "east" | "west" | "zoomIn" | "zoomOut") =>
+  fireEvent(screen.getByTestId("map"), "accessibilityAction", { nativeEvent: { actionName: name } });
 
 // The map comes to rest somewhere, moved by a person or by the app itself.
 const settle = (camera: MapCamera, userInteraction: boolean) =>
@@ -195,6 +199,74 @@ test("the move actions go half the uncovered view and count as moves by a person
   mapCamera.reset();
   await measured("map-sheet", 200);
   expect(mapCamera.moves).toEqual([]);
+});
+
+test("the map offers a screen reader four moves, Zoom in and Zoom out", async () => {
+  await openMap();
+  expect(screen.getByTestId("map").props.accessibilityActions).toEqual([
+    { name: "north", label: "Move map north" },
+    { name: "south", label: "Move map south" },
+    { name: "east", label: "Move map east" },
+    { name: "west", label: "Move map west" },
+    { name: "zoomIn", label: "Zoom in" },
+    { name: "zoomOut", label: "Zoom out" },
+  ]);
+});
+
+test("the zoom actions change the zoom by 1 around the middle of the uncovered part, as moves by a person", async () => {
+  await openMap();
+  await measured("map-sheet", 200);
+  const zoomedBy = (by: number) =>
+    movedTo(cameraForView(leeds, usualZoom + by, { width: 390, height: 480, top: 0, bottom: 200 }));
+  await move("zoomIn");
+  expect(lastMove()).toEqual({ how: "jumpTo", to: zoomedBy(1) });
+  expect(searchButton()).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+  expect(pins().length).toBeLessThan(7);
+  expect(searchButton()).toBeNull();
+  await move("zoomOut");
+  await move("zoomOut");
+  expect(lastMove()).toEqual({ how: "jumpTo", to: zoomedBy(-1) });
+  expect(searchButton()).toBeTruthy();
+});
+
+test.each([
+  ["zoomIn", maxMapZoom, "Can’t zoom in any further. Leeds city centre"],
+  ["zoomOut", minMapZoom(viewAround(leeds)), "Can’t zoom out any further. Leeds city centre"],
+] as const)("%s stops at the limit and says so", async (name, limit, words) => {
+  await openMap();
+  for (let i = 0; i < 8; i++) await move(name);
+  expect(lastMove()?.to.zoom).toBeCloseTo(limit, 9);
+  expect(announce).toHaveBeenLastCalledWith(words);
+
+  // Asking again at the limit moves nothing, so there is nothing new to search either.
+  await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+  mapCamera.reset();
+  await move(name);
+  expect(mapCamera.moves).toEqual([]);
+  expect(searchButton()).toBeNull();
+});
+
+test("each move and zoom by a screen reader says what happened and where the map now is", async () => {
+  await openMap();
+  await move("zoomIn");
+  expect(announce).toHaveBeenLastCalledWith("Zoomed in. Leeds city centre");
+  await move("zoomOut");
+  expect(announce).toHaveBeenLastCalledWith("Zoomed out. Leeds city centre");
+  await move("north");
+  expect(announce).toHaveBeenLastCalledWith("Moved north. Leeds city centre");
+  // Two half screens is past the city centre, so the name is the new place's, not the one just left.
+  await move("north");
+  const [, words] = /^Moved north\. (.+)$/.exec(announce.mock.lastCall?.[0] ?? "") ?? [];
+  expect(words).toBeTruthy();
+  expect(words).not.toBe("Leeds city centre");
+  expect(screen.getByText(words as string)).toBeTruthy();
+  expect(announce).toHaveBeenCalledTimes(4);
+
+  // A drag or the round button is not one of these actions, so nothing is said over the person.
+  await settle({ center: { lat: 53.805, lng: -1.54 }, zoom: usualZoom }, true);
+  await fireEvent.press(screen.getByRole("button", { name: "Back to the town centre" }));
+  expect(announce).toHaveBeenCalledTimes(4);
 });
 
 test("each pin stands on its listing's place, and the chosen one is on top", async () => {
@@ -395,6 +467,26 @@ describe("with a server address", () => {
     expect(Number(asked.get("lat"))).toBeCloseTo(middle.lat, 3);
     expect(Number(asked.get("lng"))).toBeCloseTo(middle.lng, 3);
     expect(asked.get("km")).toBe("4.9");
+  });
+
+  test("a search after the zoom actions asks for a wider or a smaller area around the same middle", async () => {
+    answers(async (lat, lng) => quarry(lat, lng));
+    await openServerMap();
+    await measured("map-sheet", 200);
+    const search = async () => {
+      await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+      await waitFor(() => expect(searchButton()).toBeNull());
+      const asked = new URL(String(fetchSpy.mock.calls.at(-1)?.[0])).searchParams;
+      expect(Number(asked.get("lat"))).toBeCloseTo(leeds.lat, 3);
+      expect(Number(asked.get("lng"))).toBeCloseTo(leeds.lng, 3);
+      return asked.get("km");
+    };
+    // 390 by 280 points reach 1.2 km at the usual zoom, and twice as far with each zoom out.
+    await move("zoomOut");
+    await move("zoomOut");
+    expect(await search()).toBe("4.9");
+    await move("zoomIn");
+    expect(await search()).toBe("2.5");
   });
 
   test("moving the map while a search is on its way leaves Search this area on show", async () => {
