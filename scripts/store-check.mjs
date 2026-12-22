@@ -27,7 +27,8 @@ export function readPngSize(bytes) {
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
-function* strings(value) {
+// Every piece of text in a listing. scripts/play-check.mjs uses it too.
+export function* strings(value) {
   if (typeof value === "string") yield value;
   else if (Array.isArray(value)) for (const item of value) yield* strings(item);
   else if (value && typeof value === "object") {

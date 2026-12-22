@@ -1,10 +1,10 @@
-// Draws every app icon from the Loop mark, so no picture is edited by hand. Run it again when the mark or its colours
-// change: node apps/mobile/store/make-icons.mjs
+// Draws every app icon and Google Play's banner from the Loop mark, so no picture is edited by hand. Run it again when
+// the mark or its colours change: node apps/mobile/store/make-icons.mjs
 // It needs Playwright's Chromium: npx playwright install chromium, or PLAYWRIGHT_BROWSERS_PATH set to where one is.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { brandColors } from "@app/ui";
+import { brandColors, fonts, space } from "@app/ui";
 import { chromium } from "@playwright/test";
 
 const { cobalt, sun, route } = brandColors;
@@ -56,6 +56,21 @@ const icons = [
   { file: "google-play/icon.png", size: 512, viewBox: wholeSquare, shapes: square, seeThrough: true },
 ];
 
+// Google Play's banner: the mark beside the name and the promise, on the icon's blue. Google may crop the edges, so
+// everything sits in the middle. It has no words about price or rank, which Google does not allow.
+const banner = { file: "google-play/feature-graphic.png", width: 1024, height: 500 };
+const bannerPage = `<!doctype html><style>
+  body {
+    margin: 0; height: ${banner.height}px; background: ${cobalt}; color: ${route};
+    display: flex; align-items: center; justify-content: center; gap: ${space[7]}px;
+    font-family: ${fonts.heading.web}; line-height: 1.2;
+  }
+  b { display: block; font-size: 112px; font-weight: 600; letter-spacing: -0.01em; }
+  span { font-size: 56px; }
+</style>
+<svg width="260" height="260" viewBox="${nearlyFull}">${mark(sun, route)}</svg>
+<div><b>Sidequest</b><span>Go off script.</span></div>`;
+
 // Runs in the page. A canvas always saves the see-through channel, even when every point is solid.
 async function drawOnCanvas({ svg, size }) {
   const image = new Image();
@@ -69,10 +84,17 @@ async function drawOnCanvas({ svg, size }) {
 }
 
 // A picture of the page itself never has the channel when the page is solid.
-async function photograph(page, { svg, size }) {
-  await page.setViewportSize({ width: size, height: size });
-  await page.setContent(`<style>body{margin:0}svg{display:block}</style>${svg}`);
+async function photograph(page, { html, width, height }) {
+  await page.setViewportSize({ width, height });
+  await page.setContent(html);
   return page.screenshot();
+}
+
+function save(file, picture, width, height) {
+  const path = fileURLToPath(new URL(file, import.meta.url));
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, picture);
+  console.log(`${file} ${width}x${height}`);
 }
 
 const browser = await chromium.launch();
@@ -82,12 +104,14 @@ try {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${viewBox}">${shapes}</svg>`;
     const picture = seeThrough
       ? Buffer.from(await page.evaluate(drawOnCanvas, { svg, size }), "base64")
-      : await photograph(page, { svg, size });
-    const path = fileURLToPath(new URL(file, import.meta.url));
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, picture);
-    console.log(`${file} ${size}x${size}`);
+      : await photograph(page, {
+          html: `<style>body{margin:0}svg{display:block}</style>${svg}`,
+          width: size,
+          height: size,
+        });
+    save(file, picture, size, size);
   }
+  save(banner.file, await photograph(page, { html: bannerPage, ...banner }), banner.width, banner.height);
 } finally {
   await browser.close();
 }

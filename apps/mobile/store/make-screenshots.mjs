@@ -1,5 +1,5 @@
-// Makes the six App Store pictures from the app itself, so none is edited by hand. Run it again when a pictured screen
-// changes: node apps/mobile/store/make-screenshots.mjs
+// Makes the six pictures for the App Store, and the same six for Google Play, from the app itself, so none is edited by
+// hand. Run it again when a pictured screen changes: node apps/mobile/store/make-screenshots.mjs
 // It builds the web version first, which can take a few minutes. To use one that is already built, give its folder:
 // node apps/mobile/store/make-screenshots.mjs <folder>
 // It needs the internet for the sample photos, and Playwright's Chromium: npx playwright install chromium, or
@@ -8,24 +8,46 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { extname, join, resolve, sep } from "node:path";
+import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PhoneState } from "@app/shared";
 import { borderWidth, fontSize, fonts, lineHeight, radius, space, themeFor } from "@app/ui";
 import { chromium } from "@playwright/test";
 
 const mobile = fileURLToPath(new URL("..", import.meta.url));
-const out = fileURLToPath(new URL("screenshots/", import.meta.url));
 
-// The picture is 1290x2796: 430x932 at three dots to a point.
-const picture = { width: 430, height: 932, dots: 3 };
+// Sizes are in points; `dots` is how many dots each point gets. `side` is the room left and right of the phone screen,
+// `headline` the size of the words above it, and `margin` the room left and right of those words.
+const stores = [
+  // 1290x2796.
+  {
+    folder: "screenshots/",
+    width: 430,
+    height: 932,
+    dots: 3,
+    side: space[5],
+    headline: fontSize.hero,
+    margin: space[5] + space[6],
+  },
+  // 1080x1920. Google's picture is much shorter, so the headline keeps to one line and the phone screen is narrower.
+  {
+    folder: "google-play/screenshots/",
+    width: 432,
+    height: 768,
+    dots: 2.5,
+    side: space[7],
+    headline: fontSize.xxl,
+    margin: space[4],
+  },
+];
 // The phone screen is as wide as an iPhone and as tall as the room between its clock and its home bar.
 const phone = { width: 390, height: 765 };
-const frameWidth = picture.width - 2 * space[5];
-const shownWidth = frameWidth - 2 * (space[2] + borderWidth);
-const shownHeight = (shownWidth * phone.height) / phone.width;
-// The screen is photographed at the size it is shown, so nothing is stretched.
-const phoneDots = (picture.dots * shownWidth) / phone.width;
+
+// How big the phone screen is inside a store's picture.
+function shownSize({ width, side }) {
+  const shownWidth = width - 2 * (side + space[2] + borderWidth);
+  return { width: shownWidth, height: (shownWidth * phone.height) / phone.width };
+}
 
 // The same place the app keeps its choices: PHONE_STATE_KEY in src/store/phone-state.tsx.
 const phoneStateKey = "sidequest.phoneState.v1";
@@ -116,10 +138,12 @@ async function serve(folder) {
 }
 
 // Opens one screen as a person would see it and photographs it. Stops when a photo is missing or anything went wrong.
-async function photographScreen(browser, origin, { file, path, shows, scheme = "light", choices = {}, taps = [] }) {
+async function photographScreen(browser, origin, store, shot) {
+  const { file, path, shows, scheme = "light", choices = {}, taps = [] } = shot;
   const context = await browser.newContext({
     viewport: phone,
-    deviceScaleFactor: phoneDots,
+    // The screen is photographed at the size it is shown, so nothing is stretched.
+    deviceScaleFactor: (store.dots * shownSize(store).width) / phone.width,
     colorScheme: scheme,
     locale: "en-GB",
     timezoneId: "Europe/London",
@@ -168,17 +192,19 @@ async function photographScreen(browser, origin, { file, path, shows, scheme = "
 }
 
 // The headline above the screen, in a plain frame with a line round it.
-function layout({ headline, scheme = "light" }, screen) {
+function layout(store, { headline, scheme = "light" }, screen) {
   const theme = themeFor(scheme);
+  const shown = shownSize(store);
   return `<!doctype html><style>
     * { box-sizing: border-box; margin: 0; }
     body {
-      height: ${picture.height}px; padding: 0 ${space[5]}px ${space[6]}px; background: ${theme.background};
+      height: ${store.height}px; padding: 0 ${store.side}px ${space[6]}px; background: ${theme.background};
       display: flex; flex-direction: column;
     }
     h1 {
-      flex: 1; display: flex; align-items: center; justify-content: center; padding: ${space[4]}px ${space[6]}px 0;
-      color: ${theme.text}; font: 600 ${fontSize.hero}px/${lineHeight.heading} ${fonts.heading.web};
+      flex: 1; display: flex; align-items: center; justify-content: center; padding-top: ${space[4]}px;
+      margin: 0 ${store.margin - store.side}px;
+      color: ${theme.text}; font: 600 ${store.headline}px/${lineHeight.heading} ${fonts.heading.web};
       text-align: center;
     }
     h1 span { text-wrap: balance; }
@@ -187,19 +213,19 @@ function layout({ headline, scheme = "light" }, screen) {
       border-radius: ${radius.card}px;
     }
     img {
-      display: block; width: ${shownWidth}px; height: ${shownHeight}px;
+      display: block; width: ${shown.width}px; height: ${shown.height}px;
       border-radius: ${radius.card - space[2]}px;
     }
   </style><h1><span>${headline}</span></h1><div><img src="data:image/png;base64,${screen.toString("base64")}"></div>`;
 }
 
-async function compose(browser, shot, screen) {
+async function compose(browser, store, shot, screen) {
   const page = await browser.newPage({
-    viewport: { width: picture.width, height: picture.height },
-    deviceScaleFactor: picture.dots,
+    viewport: { width: store.width, height: store.height },
+    deviceScaleFactor: store.dots,
   });
   try {
-    await page.setContent(layout(shot, screen));
+    await page.setContent(layout(store, shot, screen));
     await page.evaluate(() => document.images[0].decode());
     return await page.screenshot();
   } finally {
@@ -218,13 +244,16 @@ try {
   browser = await chromium.launch();
   // Every picture is made before any is written, so a failure never leaves a mix of old and new ones.
   const pictures = [];
-  for (const shot of shots) {
-    const screen = await photographScreen(browser, site.origin, shot);
-    pictures.push({ file: shot.file, bytes: await compose(browser, shot, screen) });
+  for (const store of stores) {
+    for (const shot of shots) {
+      const screen = await photographScreen(browser, site.origin, store, shot);
+      pictures.push({ file: store.folder + shot.file, bytes: await compose(browser, store, shot, screen) });
+    }
   }
-  mkdirSync(out, { recursive: true });
   for (const { file, bytes } of pictures) {
-    writeFileSync(join(out, file), bytes);
+    const path = fileURLToPath(new URL(file, import.meta.url));
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, bytes);
     console.log(`${file} ${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`);
   }
 } finally {
