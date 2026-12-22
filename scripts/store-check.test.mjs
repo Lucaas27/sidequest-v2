@@ -53,6 +53,17 @@ test("the description and the review notes give the real number of free picks a 
   assert.ok(info["en-GB"].description.includes(limit), limit);
   assert.ok(review.notes.includes(limit), limit);
 });
+test("Apple is told a sign-in is needed and how to do it, in the app's own words and without a code", () => {
+  const { demoRequired, notes } = starting().apple.review;
+  assert.equal(demoRequired, true);
+  const sheet = readFileSync(new URL("../apps/mobile/src/features/profile/profile.logic.ts", import.meta.url), "utf8");
+  for (const words of ["Sign in or join free", "Email me a link", "Sign in"]) {
+    assert.ok(sheet.includes(`"${words}"`), `the app says ${words}`);
+    assert.ok(notes.includes(`tap ${words}`), words);
+  }
+  assert.ok(notes.includes("app-review@example.com"));
+  assert.doesNotMatch(notes, /\d{6}/);
+});
 test("the listing never names another app store, which Apple refuses", () => {
   assert.doesNotMatch(JSON.stringify(starting()), /google play|android/i);
 });
