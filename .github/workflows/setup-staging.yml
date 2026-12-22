@@ -51,6 +51,11 @@ jobs:
           SKIDDLE_API_KEY: ${{ secrets.SKIDDLE_API_KEY }}
           SKIDDLE_AFFILIATE_TAG: ${{ secrets.SKIDDLE_AFFILIATE_TAG }}
           VIATOR_API_KEY: ${{ secrets.VIATOR_API_KEY }}
+          APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
+          APPLE_CLIENT_SECRET: ${{ secrets.APPLE_CLIENT_SECRET }}
+          APPLE_APP_BUNDLE_ID: ${{ secrets.APPLE_APP_BUNDLE_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           API=$(node scripts/names.mjs worker "sidequest-v2" api-staging)
           # Any failure here stops the run: an unreadable list must never look like "no secrets".
@@ -80,6 +85,31 @@ jobs:
             printf %s "$VIATOR_API_KEY" | npx wrangler secret put VIATOR_API_KEY --name "$API" > /dev/null
           else
             echo "VIATOR_API_KEY is not set; Viator experiences stay off."
+          fi
+          if [ -n "$APPLE_CLIENT_ID" ]; then
+            printf %s "$APPLE_CLIENT_ID" | npx wrangler secret put APPLE_CLIENT_ID --name "$API" > /dev/null
+          else
+            echo "APPLE_CLIENT_ID is not set; Sign in with Apple stays off."
+          fi
+          if [ -n "$APPLE_CLIENT_SECRET" ]; then
+            printf %s "$APPLE_CLIENT_SECRET" | npx wrangler secret put APPLE_CLIENT_SECRET --name "$API" > /dev/null
+          else
+            echo "APPLE_CLIENT_SECRET is not set; Apple sign-in works from the phone only."
+          fi
+          if [ -n "$APPLE_APP_BUNDLE_ID" ]; then
+            printf %s "$APPLE_APP_BUNDLE_ID" | npx wrangler secret put APPLE_APP_BUNDLE_ID --name "$API" > /dev/null
+          else
+            echo "APPLE_APP_BUNDLE_ID is not set; Apple tokens are checked against the app's own bundle ids."
+          fi
+          if [ -n "$GOOGLE_CLIENT_ID" ]; then
+            printf %s "$GOOGLE_CLIENT_ID" | npx wrangler secret put GOOGLE_CLIENT_ID --name "$API" > /dev/null
+          else
+            echo "GOOGLE_CLIENT_ID is not set; Sign in with Google stays off."
+          fi
+          if [ -n "$GOOGLE_CLIENT_SECRET" ]; then
+            printf %s "$GOOGLE_CLIENT_SECRET" | npx wrangler secret put GOOGLE_CLIENT_SECRET --name "$API" > /dev/null
+          else
+            echo "GOOGLE_CLIENT_SECRET is not set; Google sign-in works from the phone only."
           fi
   start-staging:
     needs: setup
