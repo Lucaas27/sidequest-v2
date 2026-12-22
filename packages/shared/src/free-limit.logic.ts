@@ -1,6 +1,6 @@
 import { inUk } from "./format.logic.ts";
-import type { PhoneState } from "./phone-state.ts";
 import { openedTodayCount, openedTodayIds } from "./phone-state.logic.ts";
+import type { PhoneState } from "./phone-state.ts";
 
 // Signed-out people can open 3 listing details a day, 6 on Saturday and Sunday. Days split at midnight UK time.
 // The phone keeps the count; the server does not know who opens what.
