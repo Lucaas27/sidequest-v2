@@ -20,7 +20,16 @@
           "date",
           "family"
         ],
-        "screenshots": { "APP_IPHONE_67": [] }
+        "screenshots": {
+          "APP_IPHONE_67": [
+            "store/screenshots/1-explore.png",
+            "store/screenshots/2-quiz.png",
+            "store/screenshots/3-map.png",
+            "store/screenshots/4-details.png",
+            "store/screenshots/5-saved.png",
+            "store/screenshots/6-dark.png"
+          ]
+        }
       }
     },
     "categories": ["ENTERTAINMENT", "LIFESTYLE"],
