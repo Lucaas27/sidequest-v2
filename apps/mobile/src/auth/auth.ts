@@ -115,6 +115,23 @@ export function signOut(): Promise<AuthResult<null>> {
   });
 }
 
+// Deletes the signed-in person's account for good (DELETE /account). Only once the server says it is gone does the
+// phone forget its session.
+export function deleteAccount(): Promise<AuthResult<null>> {
+  const base = apiUrl();
+  const auth = client();
+  if (!base || !auth) return Promise.resolve(noServer);
+  return ask(async () => {
+    // Outside /api/auth Better Auth does not add the session, so it is sent by hand, the way its Expo plugin does.
+    const cookie = await auth.getCookie();
+    const res = await fetch(`${base}/account`, { method: "DELETE", headers: { cookie }, credentials: "omit" });
+    if (!res.ok) return { ok: false, error: errorFrom({ status: res.status }) };
+    // The session is already gone on the server, so how this goes there does not matter.
+    await signOut();
+    return { ok: true, value: null };
+  });
+}
+
 // How long to wait for the account's copy before giving up, so one lost answer does not hold up later syncs.
 const accountTimeoutMs = 20_000;
 

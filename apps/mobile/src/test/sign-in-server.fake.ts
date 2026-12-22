@@ -47,6 +47,14 @@ export function server(options: SignInOptions = allOn) {
       if (token) sessions.delete(token);
       return json({ success: true }, 200, { "set-cookie": `${sessionCookie}=; Max-Age=0; Path=/` });
     }
+    if (pathname === "/account" && request.method === "DELETE") {
+      if (!email) return json({ error: "sign_in_needed" }, 401);
+      // Every session of that person, and their account copy, goes with the account. Like the real server, the reply
+      // clears no cookie.
+      for (const [kept, owner] of sessions) if (owner === email) sessions.delete(kept);
+      states.delete(email);
+      return json({ deleted: true });
+    }
     if (pathname === "/account/state") {
       if (!email) return json({ error: "sign_in_needed" }, 401);
       if (request.method === "PUT") {
