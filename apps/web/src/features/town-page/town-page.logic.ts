@@ -146,7 +146,7 @@ export function pickFromPath(pathname: string): { townSlug: string; id: string }
 // A page also has its store links in its key, so a new link shows as soon as it is found.
 export function townPageCacheKey(slug: string, now: Date, links: StoreLinks): string {
   const listed = Object.entries(links).flatMap(([store, link]) => (link ? [[store, link]] : []));
-  const key = `https://town-pages/v3/${slug}/${ukDate(now)}`;
+  const key = `https://town-pages/v4/${slug}/${ukDate(now)}`;
   return listed.length > 0 ? `${key}?${new URLSearchParams(listed)}` : key;
 }
 

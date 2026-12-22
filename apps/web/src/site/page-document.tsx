@@ -30,6 +30,9 @@ export function PageDocument({
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{title}</title>
         {description ? <meta name="description" content={description} /> : null}
+        {/* The same two links as in index.html; the files are in public/. */}
+        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         {share ? <ShareTags title={title} description={description} share={share} /> : null}
       </head>
       <body>{children}</body>

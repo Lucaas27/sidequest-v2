@@ -126,10 +126,10 @@ test("keeps a page with other store links apart", () => {
 test("keeps one page per town per UK calendar day", () => {
   const none = { appStore: null, googlePlay: null };
   expect(townPageCacheKey("leeds", new Date("2026-12-18T23:59:00Z"), none)).toBe(
-    "https://town-pages/v3/leeds/2026-12-18",
+    "https://town-pages/v4/leeds/2026-12-18",
   );
   expect(townPageCacheKey("leeds", new Date("2026-07-01T23:05:00Z"), none)).toBe(
-    "https://town-pages/v3/leeds/2026-07-02",
+    "https://town-pages/v4/leeds/2026-07-02",
   );
   expect(townCountCacheKey("leeds", new Date("2026-07-01T23:05:00Z"))).toBe(
     "https://town-pages/v1/count/leeds/2026-07-02",
