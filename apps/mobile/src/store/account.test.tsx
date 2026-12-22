@@ -219,4 +219,79 @@ describe("with a server address", () => {
     expect(asked.some((a) => a.path === "/api/auth/sign-out")).toBe(true);
     expect(sessions.size).toBe(0);
   });
+
+  // Signs in, then closes the app, so the next start has a kept session.
+  async function signedInBefore() {
+    const first = await show();
+    await waitFor(() => expect(first.result.current.status).toBe("signed-out"));
+    await act(async () => {
+      await first.result.current.sendLink("sam@example.com");
+      await first.result.current.signInWithCode("sam@example.com", "123456");
+    });
+    expect(first.result.current.status).toBe("signed-in");
+    await first.unmount();
+  }
+
+  test("while a slow server has not answered, a signed-in phone already shows as signed in", async () => {
+    const { fetchSpy } = server();
+    await signedInBefore();
+    fetchSpy.mockImplementation(() => new Promise(() => {}));
+    const again = await show();
+    await waitFor(() => expect(again.result.current.status).toBe("signed-in"));
+    expect(again.result.current.email).toBe("sam@example.com");
+    expect(again.result.current.checked).toBe(false);
+  });
+
+  test("an old session answer that comes late does not undo a sign-in", async () => {
+    const { fetchSpy } = server();
+    const first = await show();
+    await waitFor(() => expect(first.result.current.status).toBe("signed-out"));
+    await first.unmount();
+
+    const answer = fetchSpy.getMockImplementation() as typeof fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let holding = false;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const reply = await answer(input, init);
+      if (String(input).endsWith("/get-session") && !holding) {
+        holding = true;
+        await held;
+      }
+      return reply;
+    });
+    const { result } = await show();
+    await waitFor(() => expect(holding).toBe(true));
+    await act(async () => {
+      await result.current.sendLink("sam@example.com");
+      await result.current.signInWithCode("sam@example.com", "123456");
+    });
+    await act(async () => release());
+    await waitFor(() => expect(result.current.checked).toBe(true));
+    expect(result.current.status).toBe("signed-in");
+    expect(result.current.email).toBe("sam@example.com");
+  });
+
+  test("signing out with the network gone still forgets the session on the phone", async () => {
+    server();
+    await signedInBefore();
+    const { result, unmount } = await show();
+    await waitFor(() => expect(result.current.checked).toBe(true));
+    const online = (globalThis.fetch as unknown as jest.SpyInstance).getMockImplementation();
+    offline();
+    let error: unknown = null;
+    await act(async () => {
+      error = await result.current.signOut();
+    });
+    expect(error).toBe("no_network");
+    expect(result.current.status).toBe("signed-out");
+    await unmount();
+
+    jest.spyOn(globalThis, "fetch").mockImplementation(online as typeof fetch);
+    const again = await show();
+    await waitFor(() => expect(again.result.current.checked).toBe(true));
+    expect(again.result.current.status).toBe("signed-out");
+  });
 });

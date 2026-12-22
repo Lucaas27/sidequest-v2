@@ -49,6 +49,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const hasServer = Boolean(process.env.EXPO_PUBLIC_API_URL);
   const [checked, setChecked] = useState(!hasServer);
   const current = useRef<KeptAccount | null>(null);
+  // Set once the person signs in or out here; it wins over an answer to the check at start that comes later.
+  const chosen = useRef<{ email: string | null } | null>(null);
 
   const settle = useCallback((next: KeptAccount | null) => {
     current.current = next;
@@ -61,11 +63,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       const kept = await readKept();
+      if (cancelled) return;
+      // What was kept shows straight away, so a slow server does not make a signed-in person look signed out.
+      if (kept && !chosen.current) {
+        current.current = kept;
+        setAccount(kept);
+      }
       const options = await auth.signInOptions();
       const known = options.ok ? options.value : null;
       const email = known?.enabled ? await auth.session() : null;
       if (cancelled) return;
-      settle(settleAccount(kept, known, email?.ok ? { known: true, value: email.value } : { known: false }));
+      const answer = chosen.current ? chosen.current.email : email?.ok ? email.value : undefined;
+      settle(settleAccount(kept, known, answer === undefined ? { known: false } : { known: true, value: answer }));
       setChecked(true);
     })();
     return () => {
@@ -82,6 +91,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     async (email: string, code: string) => {
       const signedIn = await auth.signInWithCode(email, code);
       if (!signedIn.ok) return signedIn.error;
+      chosen.current = { email: signedIn.value.email };
       const options = current.current?.options;
       if (options) settle({ options, email: signedIn.value.email });
       return null;
@@ -92,6 +102,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     const out = await auth.signOut();
     // The phone forgets its session either way, so it is signed out even if the server did not hear.
+    chosen.current = { email: null };
     const options = current.current?.options;
     if (options) settle({ options, email: null });
     return out.ok ? null : out.error;
