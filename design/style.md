@@ -33,6 +33,17 @@ Logo: the Sidequest Loop mark (cobalt #2347C9 square, white winding route, orang
 - Corners: cards and panels 20, thumbnails 12, chips and buttons fully round.
 - Touch targets at least 44 pt (48 dp on Android). Buttons 48 tall, chips 44.
 
+## Map
+- Streets use the map colours in tokens.json: mapLand, mapPark, mapWater, mapRoad for streets, mapMajorRoad for main
+  roads with a mapRoad edge, line for railways. Place names are 12, in secondary text with a mapLand outline.
+  No shops, bus stops or other icons, so the price pins stand out.
+- Exact place: a price pill with a small tip that touches the spot.
+- Approximate place: a price pill with a 2 px dashed edge and no tip, centred on the area. When chosen, the pill is
+  solid and a dashed circle 128 wide sits around it.
+- Group: a 44 px circle with a number, in the "chip when on" colours with a 2 px edge in the card colour.
+- Chosen pin or group: primary colour, on top of the others.
+- Credit: size 12, on a card-coloured pill just above the bottom card. It stays visible in every state.
+
 ## Icons
 Line icons, 1.8 stroke, round ends, 20 or 24 size, drawn in the text colour. Same set on every platform
 (Lucide-style shapes).

@@ -15,7 +15,13 @@ flowchart TD
   E -->|Help me choose| Q[Mood quiz sheet]
   Q -->|Show matches| E
   E -->|Tap a card| D[Details]
-  M -->|Tap a pin| D
+  M -->|Tap a pin| C[Card for that pin]
+  C -->|Tap the card| D
+  M -->|Tap a group| Z[Map zooms in]
+  Z -->|Still one spot| G[List of what is there]
+  G -->|Tap one| D
+  M -->|Map cannot load: See the list| E
+  M -->|Tap the credit| O[OpenStreetMap or OpenFreeMap site]
   S -->|Tap a saved item| D
   D -->|Heart| S
   D -->|Book / Visit| X[Provider site: Skiddle or Viator]
@@ -28,3 +34,4 @@ flowchart TD
 ```
 
 Every screen with data has empty, loading and error versions, linked from the "Preview" strip at its top.
+Map also has a page for streets that cannot load, an opened group and an approximate place.
