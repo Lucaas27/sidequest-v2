@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { createAuth, defaultAppScheme, getSession } from "./auth/auth.ts";
+import { type Auth, type AuthOptions, createAuth, defaultAppScheme, getSession } from "./auth/auth.ts";
 import { accountRoute } from "./features/account/account.route.ts";
 import { errorsRoute } from "./features/errors/errors.route.ts";
 import { healthRoute } from "./features/health/health.route.ts";
@@ -33,7 +33,7 @@ export function createApp(env: Cloudflare.Env, options: AppOptions = {}) {
   const mailer = options.mailer ?? mailerFor(env);
   const appScheme = env.APP_SCHEME || defaultAppScheme;
   // Switched off unless AUTH_ENABLED is exactly "true".
-  const auth = createAuth({
+  const authOptions: AuthOptions = {
     enabled: env.AUTH_ENABLED === "true",
     mailer: mailer ?? noMailer,
     appScheme,
@@ -47,7 +47,13 @@ export function createApp(env: Cloudflare.Env, options: AppOptions = {}) {
     },
     google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET },
     reviewCode: env.REVIEW_SIGN_IN_CODE,
-  });
+  };
+  // Made on first use: most requests, such as /listings and /health, never ask who is signed in.
+  let made: Auth | undefined;
+  const auth = () => {
+    made ??= createAuth(authOptions);
+    return made;
+  };
   return new Hono()
     .route("/", healthRoute)
     .route("/", errorsRoute)
@@ -65,8 +71,8 @@ export function createApp(env: Cloudflare.Env, options: AppOptions = {}) {
         now: () => new Date(),
       }),
     )
-    .route("/", accountRoute({ database: env.DB, signedIn: (headers) => getSession(auth, headers) }))
-    .all("/api/auth/*", (c) => auth.handler(c.req.raw));
+    .route("/", accountRoute({ database: env.DB, signedIn: (headers) => getSession(auth(), headers) }))
+    .all("/api/auth/*", (c) => auth().handler(c.req.raw));
 }
 
 export default {

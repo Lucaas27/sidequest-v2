@@ -10,10 +10,20 @@ describe("worker", () => {
     expect(await res.json()).toEqual({ ok: true });
   });
 
-  it("ships with sign-in switched off", async () => {
-    const res = await exports.default.fetch("http://localhost/api/auth/get-session");
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ error: "sign_in_is_off" });
+  // The bindings here come from wrangler.jsonc, the staging settings. The secret is one of staging's own Worker secrets.
+  it("has sign-in switched on in the staging settings", async () => {
+    const mailer = createFakeMailer();
+    const app = createApp({ ...env, BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-0000" }, { mailer });
+    const session = await app.request("http://localhost/api/auth/get-session");
+    expect(session.status).toBe(200);
+    expect(await session.json()).toBeNull();
+    const asked = await app.request("http://localhost/api/auth/email-otp/send-verification-otp", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost" },
+      body: JSON.stringify({ email: "staging@example.com", type: "sign-in" }),
+    });
+    expect(asked.status).toBe(200);
+    expect(mailer.sent).toHaveLength(1);
   });
 
   it("serves /support with the SUPPORT_EMAIL it is given", async () => {
@@ -52,7 +62,11 @@ describe("sign-in through the whole app", () => {
   });
 
   it("says sign-in is off while AUTH_ENABLED is not 'true'", async () => {
-    const res = await exports.default.fetch("http://localhost/sign-in/options");
+    const app = createApp({ ...on, AUTH_ENABLED: "false" }, { mailer: createFakeMailer() });
+    const session = await app.request("http://localhost/api/auth/get-session");
+    expect(session.status).toBe(404);
+    expect(await session.json()).toEqual({ error: "sign_in_is_off" });
+    const res = await app.request("http://localhost/sign-in/options");
     expect(await res.json()).toEqual({ enabled: false, email: false, apple: false, google: false });
   });
 
