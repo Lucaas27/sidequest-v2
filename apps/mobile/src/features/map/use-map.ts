@@ -24,25 +24,28 @@ import {
 } from "@app/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, AppState, Linking, Platform } from "react-native";
+import { AccessibilityInfo, AppState, Linking, Platform, useWindowDimensions } from "react-native";
 import { setScreenPreview, useScreenPreview } from "../../dev/screen-preview";
 import { useListings } from "../../store/listings";
 import { usePhoneState } from "../../store/phone-state";
+import { type GroupPin, groupPins, hangsBelow, type Place, zoomToSeparate } from "./groups.logic";
 import {
   countText,
   groupLabel,
+  hiddenLabel,
   type MapCard,
   type MapCredit,
   type MapDirection,
   mapCard,
   mapWaitMs,
-  middleOf,
+  middleOfEdges,
   nextStreets,
   nextZoom,
   type SpotList,
   type StreetsEvent,
   type StreetsState,
   sameCamera,
+  sameZoom,
   searchKm,
   spotList,
   stepText,
@@ -54,7 +57,9 @@ export type MapStatus = "loading" | "error" | "empty" | "ready";
 // Where 'Search this area' is: nothing asked, an ask on its way, or the last ask failed (the map keeps its pins).
 export type AreaSearch = "idle" | "searching" | "failed";
 
+// A price pin, for one sidequest.
 export type MapPin = {
+  place: "pill";
   id: string;
   text: string;
   // What a screen reader says: '£14: Ghosts of Old Leeds lantern walk'.
@@ -65,8 +70,23 @@ export type MapPin = {
   selected: boolean;
 };
 
-// The round pin for the spot whose list is open.
-export type MapSpotPin = LatLng & { id: string; text: string; label: string };
+// A round pin, for several sidequests or for what the chosen pin hides (place "under").
+export type MapGroup = LatLng & {
+  place: Exclude<Place, "pill">;
+  // Its marker's id: never that of a listing, and another one for another place.
+  id: string;
+  // The sidequests it stands for.
+  ids: string[];
+  text: string;
+  // What a screen reader says: '3 sidequests close together'.
+  label: string;
+  // The round pin for the spot whose list is open.
+  selected: boolean;
+  // How far below its spot it is drawn, to clear the round pin it hangs under.
+  below: number;
+};
+
+export type MapMark = MapPin | MapGroup;
 
 export type MapScreenView = {
   status: MapStatus;
@@ -78,13 +98,12 @@ export type MapScreenView = {
   day: { chip: DayChip; label: string };
   pills: FilterSummary;
   count: string;
-  // Without the sidequests of the open spot, which share spotPin.
-  pins: MapPin[];
+  // Every sidequest that is shown is in exactly one of these.
+  marks: MapMark[];
   // null while the list for a spot is open.
   card: MapCard | null;
-  // The open list for several sidequests at one spot, and its pin. Both are null when it is closed.
+  // The open list for several sidequests at one spot. null when it is closed.
   spot: SpotList | null;
-  spotPin: MapSpotPin | null;
   // 'Search this area' shows once the map has moved since the last search.
   canSearch: boolean;
   search: AreaSearch;
@@ -113,6 +132,7 @@ export type MapActions = {
   move: (direction: MapDirection) => void;
   zoom: (direction: ZoomDirection) => void;
   tapPin: (id: string) => void;
+  tapGroup: (group: MapGroup) => void;
   closeSpot: () => void;
   openListing: (id: string) => void;
   searchThisArea: () => void;
@@ -132,6 +152,36 @@ const sendTo = (old: Placed, camera: MapCamera, animate: boolean): Pick<Placed, 
   camera,
   target: { ...camera, id: old.target.id + 1, animate },
 });
+
+const toGroupPin = (l: Listing): GroupPin => ({ id: l.id, lat: l.lat, lng: l.lng, text: pinText(l) });
+
+// What to draw for the listings that are shown.
+function marksFor(shown: readonly Listing[], chosenIds: readonly string[], zoom: number, fontScale: number): MapMark[] {
+  const byId = new Map(shown.map((l) => [l.id, l]));
+  return groupPins(shown.map(toGroupPin), chosenIds, zoom, fontScale).flatMap(({ ids, lat, lng, chosen, place }) => {
+    const [first] = ids;
+    const listing = first === undefined ? undefined : byId.get(first);
+    if (!listing) return [];
+    if (place === "pill") {
+      const text = pinText(listing);
+      const free = listing.priceGBP === 0;
+      return { place, id: listing.id, text, label: `${text}: ${listing.title}`, lat, lng, free, selected: chosen };
+    }
+    const under = place === "under";
+    return {
+      place,
+      // A sidequest is in one mark only, so the first one is enough to tell round pins apart.
+      id: `${place}:${listing.id}`,
+      ids,
+      lat,
+      lng,
+      text: under ? `+${ids.length}` : String(ids.length),
+      label: under ? hiddenLabel(ids.length) : groupLabel(ids.length),
+      selected: chosen,
+      below: under ? hangsBelow(chosenIds.length, fontScale) : 0,
+    };
+  });
+}
 
 export function useMap(): { view: MapScreenView; actions: MapActions } {
   const { state, ready } = usePhoneState();
@@ -248,7 +298,10 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     () => (areaListings ? exploreSections(areaListings, filters, from, now).results : null),
     [areaListings, filters, from, now],
   );
-  const shown = searched ? inView(areaResults ?? results, searched.view) : results;
+  const shown = useMemo(
+    () => (searched ? inView(areaResults ?? results, searched.view) : results),
+    [searched, areaResults, results],
+  );
   const selected = shown.find((l) => l.id === selectedId) ?? shown[0] ?? null;
 
   const status: MapStatus =
@@ -271,8 +324,6 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
   }, [streetsFailed]);
 
   const spot = status === "ready" && !noMap && openSpot ? spotList(shown, openSpot, now) : null;
-  const spotIds = new Set(spot?.rows.map((row) => row.id));
-  const inSpot = shown.filter((l) => spotIds.has(l.id));
   const chosen = spot ? null : selected;
 
   // A list that can no longer show stays closed, instead of coming back by itself later.
@@ -288,22 +339,21 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     if (spotTitle && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(spotTitle);
   }, [spotTitle === undefined]);
 
-  const pins: MapPin[] =
-    status === "ready" && !noMap
-      ? shown.flatMap((l) => {
-          if (spotIds.has(l.id)) return [];
-          const text = pinText(l);
-          return {
-            id: l.id,
-            text,
-            label: `${text}: ${l.title}`,
-            lat: l.lat,
-            lng: l.lng,
-            free: l.priceGBP === 0,
-            selected: l.id === chosen?.id,
-          };
-        })
-      : [];
+  // Worked out only when one of these changes, so not for each drag. A list can be open for ids that are no longer
+  // shown, which do not count.
+  const { fontScale } = useWindowDimensions();
+  const { zoom } = placed.camera;
+  const showsPins = status === "ready" && !noMap;
+  const chosenId = chosen?.id;
+  const listIds = spot ? openSpot : null;
+  const chosenIds = useMemo(
+    () => (listIds ? shown.flatMap((l) => (listIds.includes(l.id) ? l.id : [])) : chosenId ? [chosenId] : []),
+    [shown, listIds, chosenId],
+  );
+  const marks = useMemo(
+    () => (showsPins ? marksFor(shown, chosenIds, zoom, fontScale) : []),
+    [showsPins, shown, chosenIds, zoom, fontScale],
+  );
 
   const today = dayChips(now).find((c) => c.chip === filters.day);
   const areaOf = (shownView: MapView) => (town ? areaName(shownView, town, areaListings ?? townListings) : "");
@@ -316,18 +366,9 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     day: { chip: filters.day, label: today?.label ?? filters.day },
     pills: filterSummary(filters),
     count: countText(shown.length),
-    pins,
+    marks,
     card: status === "ready" && chosen ? mapCard(chosen, from, now) : null,
     spot,
-    spotPin: spot
-      ? {
-          // Its own id, so it never takes over the marker of a price pin, which stands on its place another way.
-          id: `spot:${spot.rows.map((row) => row.id).join()}`,
-          ...middleOf(inSpot),
-          text: String(inSpot.length),
-          label: groupLabel(inSpot.length),
-        }
-      : null,
     canSearch: !noMap && (moved || search === "searching") && status !== "loading" && status !== "error",
     search,
     target: placed.target,
@@ -337,10 +378,11 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     preview: preview?.name ?? null,
   };
 
-  // A person's step with a screen reader: go there, and say the step and the area the map now shows.
-  const stepTo = (step: MapDirection | ZoomDirection, center: LatLng, zoom: number) => {
+  // A person's step with a screen reader or by tapping a round pin: go there, and say the step and the area the map now
+  // shows.
+  const stepTo = (step: MapDirection | ZoomDirection, center: LatLng, zoom: number, animate = false) => {
     const camera = cameraForView(center, zoom, frame);
-    setPlaced((old) => ({ ...sendTo(old, camera, false), personMoves: old.personMoves + 1 }));
+    setPlaced((old) => ({ ...sendTo(old, camera, animate), personMoves: old.personMoves + 1 }));
     AccessibilityInfo.announceForAccessibility(stepText(step, true, areaOf(viewFromCamera(camera, frame))));
   };
 
@@ -352,10 +394,18 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
         const same = (Object.keys(next) as (keyof MapLayout)[]).every((k) => next[k] === old[k]);
         return same ? old : next;
       }),
+    // The map's own rounding can change the zoom a little in a drag. The old zoom is kept then, so that the pins are not
+    // grouped another way.
     settle: (camera, byPerson) =>
-      setPlaced((old) =>
-        sameCamera(old.camera, camera) ? old : { ...old, camera, personMoves: old.personMoves + (byPerson ? 1 : 0) },
-      ),
+      setPlaced((old) => {
+        if (sameCamera(old.camera, camera)) return old;
+        const steady = sameZoom(old.camera.zoom, camera.zoom) ? old.camera.zoom : camera.zoom;
+        return {
+          ...old,
+          camera: { ...camera, zoom: steady },
+          personMoves: old.personMoves + (byPerson ? 1 : 0),
+        };
+      }),
     streetsArrived: () => tellStreets("arrived"),
     cannotDraw: () => tellStreets("cannotDraw"),
     move: (direction) => {
@@ -375,6 +425,15 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
       if (id === chosen?.id) return openListing(id);
       setSelectedId(id);
       setOpenSpot(null);
+    },
+    // Zooms in until the sidequests have pins of their own, or opens their list when zooming can't do that. What hangs
+    // under the chosen pin is shown together with the chosen one.
+    tapGroup: ({ place, ids }) => {
+      const wanted = new Set(place === "under" ? [...ids, ...chosenIds] : ids);
+      const members = shown.filter((l) => wanted.has(l.id)).map(toGroupPin);
+      const closer = zoomToSeparate(members, placed.camera.zoom, frame, fontScale);
+      setOpenSpot(closer === null ? [...wanted] : null);
+      if (closer !== null) stepTo("in", middleOfEdges(members), closer, true);
     },
     closeSpot: () => setOpenSpot(null),
     openListing,

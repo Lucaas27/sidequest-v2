@@ -28,12 +28,15 @@ export function searchKm(view: MapView): number {
   return Math.min(50, Math.max(1, Math.ceil(halfDiagonalKm * 10) / 10));
 }
 
+// Whether two zooms look the same.
+export const sameZoom = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;
+
 // Whether two camera places look the same on screen: the middles under one point apart and the zoom all but equal. The
 // map rounds a little when it comes to rest, so its answer to the app's own move is never exactly what was asked.
 export function sameCamera(a: MapCamera, b: MapCamera): boolean {
   const seen: MapView = { center: a.center, width: 0, height: 0, pxPerKm: pxPerKmAt(a.zoom, a.center.lat) };
   const apart = project(b.center.lat, b.center.lng, seen);
-  return Math.hypot(apart.x, apart.y) < 1 && Math.abs(a.zoom - b.zoom) < 0.01;
+  return Math.hypot(apart.x, apart.y) < 1 && sameZoom(a.zoom, b.zoom);
 }
 
 // The steps a screen reader can ask the map for.
@@ -113,10 +116,10 @@ export function hiddenLabel(count: number): string {
   return `${count} more ${count === 1 ? "sidequest" : "sidequests"} here`;
 }
 
-// The average of some places, where a round pin for all of them stands.
-export function middleOf(places: readonly LatLng[]): LatLng {
-  const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
-  return { lat: average(places.map((p) => p.lat)), lng: average(places.map((p) => p.lng)) };
+// The middle of some places' outer edges, which the map is centred on so that all of them fit around it.
+export function middleOfEdges(places: readonly LatLng[]): LatLng {
+  const halfway = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+  return { lat: halfway(places.map((p) => p.lat)), lng: halfway(places.map((p) => p.lng)) };
 }
 
 export type SpotRow = { id: string; title: string; detail: string; price: string };

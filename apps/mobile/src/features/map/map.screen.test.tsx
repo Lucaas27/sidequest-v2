@@ -40,8 +40,13 @@ let fetchSpy: jest.SpyInstance;
 // What the phone's screen reader was asked to say.
 let announce: jest.SpyInstance;
 
+// Jest's stand-in window has a text size of 2. The usual size makes the groups those of a normal phone.
+const usualWindow = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
+afterEach(async () => act(async () => Dimensions.set(usualWindow)));
+
 beforeEach(async () => {
   jest.restoreAllMocks();
+  Dimensions.set({ ...usualWindow, window: { ...usualWindow.window, fontScale: 1 } });
   await AsyncStorage.clear();
   fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(() => Promise.reject(new Error("no network in tests")));
   announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
@@ -59,6 +64,11 @@ const noMapMessage = () => screen.queryByRole("header", noMapTitle);
 const wait = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
 
 const pins = () => screen.getAllByTestId("map-pin").map((p) => p.props.accessibilityLabel as string);
+const roundPins = () => screen.queryAllByTestId("map-round-pin");
+const rounds = () => roundPins().map((p) => p.props.accessibilityLabel as string);
+// How many sidequests the pins on the map stand for together. The numbers of the round pins count too.
+const onMap = () =>
+  screen.queryAllByTestId("map-pin").length + rounds().reduce((sum, label) => sum + Number.parseInt(label, 10), 0);
 const move = async (name: "north" | "south" | "east" | "west" | "zoomIn" | "zoomOut") =>
   fireEvent(screen.getByTestId("map"), "accessibilityAction", { nativeEvent: { actionName: name } });
 
@@ -69,6 +79,14 @@ const settle = (camera: MapCamera, userInteraction: boolean) =>
   });
 const measured = (id: string, height: number) =>
   fireEvent(screen.getByTestId(id), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+// Where each marker stands, by its id.
+const markers = () =>
+  screen.getAllByTestId("maplibre-marker").map((m) => ({
+    id: m.props.id as string,
+    anchor: m.props.anchor as string,
+    lngLat: m.props.lngLat as [number, number],
+    onTop: StyleSheet.flatten(m.props.style).zIndex === 1,
+  }));
 const searchButton = () => screen.queryByRole("button", { name: "Search this area" });
 const lastMove = () => mapCamera.moves.at(-1);
 
@@ -77,6 +95,8 @@ const usualZoom = zoomFor(mapPxPerKm, leeds.lat);
 // Where the map's camera is when the town's centre is in the middle of the uncovered part.
 const onTown = (bars: { top?: number; bottom?: number } = {}) =>
   cameraForView(leeds, usualZoom, { width: 390, height: 480, top: 0, bottom: 0, ...bars });
+// The map comes to rest one step further in, where every sample sidequest has its own pin.
+const zoomCloser = () => settle({ ...onTown(), zoom: usualZoom + 1 }, false);
 const movedTo = ({ center, zoom }: MapCamera) => ({
   center: [expect.closeTo(center.lng, 9), expect.closeTo(center.lat, 9)],
   zoom: expect.closeTo(zoom, 9),
@@ -84,6 +104,11 @@ const movedTo = ({ center, zoom }: MapCamera) => ({
 
 test("shows a price pin for each of tonight's Leeds results, like Explore, without going online", async () => {
   await openMap();
+  // The jazz and the lantern walk would cover each other, so they share a round pin until the map is closer.
+  expect(pins()).toHaveLength(5);
+  expect(rounds()).toEqual(["2 sidequests close together"]);
+  await zoomCloser();
+  expect(rounds()).toEqual([]);
   expect(pins().sort()).toEqual(
     [
       "£9: Ice rink in Millennium Square",
@@ -105,6 +130,7 @@ test("shows a price pin for each of tonight's Leeds results, like Explore, witho
 
 test("tapping a pin shows its card, and tapping the card opens the details", async () => {
   await openMap();
+  await zoomCloser();
   const lantern = screen.getByLabelText("£14: Ghosts of Old Leeds lantern walk");
   await fireEvent.press(lantern);
   expect(screen.getByLabelText("£14: Ghosts of Old Leeds lantern walk").props.accessibilityState).toMatchObject({
@@ -122,6 +148,7 @@ test("tapping a pin shows its card, and tapping the card opens the details", asy
 
 test("tapping the pin that is already chosen opens the details too", async () => {
   await openMap();
+  await zoomCloser();
   await fireEvent.press(screen.getByLabelText("£8: Late jazz at the Cellar Room"));
   await fireEvent.press(screen.getByLabelText("£8: Late jazz at the Cellar Room"));
   expect(screen).toHavePathname("/listing/lds-cellar-room-jazz");
@@ -291,6 +318,7 @@ test("each move and zoom by a screen reader says what happened and where the map
 
 test("each pin stands on its listing's place, and the chosen one is on top", async () => {
   await openMap();
+  await zoomCloser();
   const heights = () =>
     Object.fromEntries(
       screen
@@ -423,7 +451,7 @@ describe("when the streets do not arrive", () => {
     await openWaitingMap();
     await wait(9000);
     expect(noMapMessage()).toBeNull();
-    expect(pins()).toHaveLength(7);
+    expect(onMap()).toBe(7);
     await wait(1000);
     expect(noMapMessage()).toBeTruthy();
     expect(screen.getByText("7 sidequests in this area")).toBeTruthy();
@@ -448,7 +476,7 @@ describe("when the streets do not arrive", () => {
     await phoneSays("active");
     await wait(60_000);
     expect(noMapMessage()).toBeNull();
-    expect(pins()).toHaveLength(7);
+    expect(onMap()).toBe(7);
   });
 
   test("streets that arrive late take the message away and bring the pins back", async () => {
@@ -458,13 +486,14 @@ describe("when the streets do not arrive", () => {
     mapStreets.arrived = true;
     await wait(1000);
     expect(noMapMessage()).toBeNull();
-    expect(pins()).toHaveLength(7);
+    expect(onMap()).toBe(7);
     await wait(60_000);
     expect(noMapMessage()).toBeNull();
   });
 
   test("Try again makes a new map where the person was looking, keeps the card, and waits another 10 seconds", async () => {
     await openWaitingMap();
+    await zoomCloser();
     await fireEvent.press(screen.getByLabelText("£8: Late jazz at the Cellar Room"));
     const place: MapCamera = { center: { lat: 53.805, lng: -1.54 }, zoom: 15 };
     await settle(place, true);
@@ -487,7 +516,7 @@ describe("when the streets do not arrive", () => {
     mapStreets.arrived = true;
     await wait(20_000);
     expect(noMapMessage()).toBeNull();
-    expect(pins()).toHaveLength(7);
+    expect(onMap()).toBe(7);
   });
 
   test("Try again does not count as a move by the person", async () => {
@@ -677,7 +706,7 @@ describe("with a server address", () => {
     await move("east");
     await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
     expect(await screen.findByRole("button", { name: "Searching…" })).toBeTruthy();
-    expect(pins()).toHaveLength(2);
+    expect(onMap()).toBe(2);
   });
 
   test("if the search fails, the map keeps its pins and says it could not search", async () => {
@@ -767,7 +796,10 @@ describe("developer screen", () => {
 
   test("opens a version with fake listings", async () => {
     await openState("many");
-    expect(screen.getAllByTestId("map-pin").length).toBeGreaterThan(1);
+    expect(pins().length).toBeGreaterThan(1);
+    // Also with text of the usual size, as on most phones.
+    expect(rounds().length).toBeGreaterThan(0);
+    expect(screen.getByText(`${onMap()} sidequests in this area`)).toBeTruthy();
   });
 
   test("opens the version without a map: the message, the count, the card and two buttons", async () => {
@@ -847,7 +879,7 @@ describe("developer screen", () => {
     expect(await screen.findByText("7 sidequests in this area")).toBeTruthy();
     expect(screen.queryByRole("header", noMapTitle)).toBeNull();
     expect(screen.getByTestId("map")).toBeTruthy();
-    expect(pins()).toHaveLength(7);
+    expect(onMap()).toBe(7);
   });
 
   test("without a map and with nothing in the area, the sheet says 0 sidequests and keeps both buttons", async () => {
@@ -878,16 +910,17 @@ describe("developer screen", () => {
     const title = "3 sidequests in this spot";
     const members = ["Free: Vinyl and mince pies", "£8: Late jazz at the Cellar Room", "£5: Open decks night"];
     const roundPin = () => screen.queryByLabelText("3 sidequests close together");
+    const chosenRounds = () => roundPins().filter((p) => p.props.accessibilityState.selected === true);
     const chosen = () =>
       screen.getAllByTestId("map-pin").filter((p) => p.props.accessibilityState.selected === true).length;
     const openGroup = async () => {
       await openState("group");
       await screen.findByText(title);
     };
-    // The usual card is back, and every pin is a price pin again.
+    // The usual card is back, and no round pin is chosen any more.
     const expectClosed = () => {
       expect(screen.queryByText(title)).toBeNull();
-      expect(roundPin()).toBeNull();
+      expect(chosenRounds()).toHaveLength(0);
       expect(screen.getByText(/^\d+ sidequests in this area$/)).toBeTruthy();
     };
 
@@ -908,17 +941,19 @@ describe("developer screen", () => {
       await expectCredits();
     });
 
-    test("the spot is one chosen round pin, centred and on top, and the other price pins stay", async () => {
+    test("the spot is one chosen round pin, centred and on top, and the other pins stay", async () => {
       await openGroup();
-      expect(roundPin()?.props.accessibilityState).toMatchObject({ selected: true });
+      expect(chosenRounds()).toEqual([roundPin()]);
       for (const member of members) expect(pins()).not.toContain(member);
       expect(pins().length).toBeGreaterThan(3);
       expect(chosen()).toBe(0);
-      const markers = screen.getAllByTestId("maplibre-marker");
-      const round = markers.filter((m) => m.props.anchor === "center");
-      expect(round).toHaveLength(1);
-      expect(markers.filter((m) => m.props.anchor === "bottom")).toHaveLength(pins().length);
-      expect(markers.filter((m) => StyleSheet.flatten(m.props.style).zIndex === 1)).toEqual(round);
+      const spot = groupListings(sampleNow, leeds).find((l) => l.id === groupSpot[0]) as Listing;
+      const top = markers().filter((m) => m.onTop);
+      expect(top).toMatchObject([{ anchor: "center", lngLat: [spot.lng, spot.lat] }]);
+      expect(markers().filter((m) => m.anchor === "bottom")).toHaveLength(pins().length);
+      // Its list is already open, so it is a picture and not a button.
+      expect(roundPin()?.props.accessibilityRole).toBe("image");
+      expect(onMap()).toBe(9);
     });
 
     test("tapping a row opens that sidequest's details", async () => {
@@ -940,7 +975,7 @@ describe("developer screen", () => {
       expect(chosen()).toBe(0);
       await fireEvent.press(screen.getByRole("button", { name: "Close" }));
       expectClosed();
-      for (const member of members) expect(pins()).toContain(member);
+      expect(roundPin()?.props).toMatchObject({ accessibilityRole: "button" });
       expect(screen.getByLabelText(other).props.accessibilityState).toMatchObject({ selected: true });
       expect(within(screen.getByTestId("map-card")).getByText(otherTitle)).toBeTruthy();
     });
@@ -1057,6 +1092,212 @@ describe("developer screen", () => {
       expect(screen.getByText("Map: group")).toBeTruthy();
       expect(screen.queryByText("Explore: group")).toBeNull();
     });
+  });
+});
+
+describe("round pins", () => {
+  afterEach(async () => act(async () => setScreenPreview(null)));
+
+  const sample = (id: string) => sampleListings().find((l) => l.id === id) as Listing;
+  const group = groupListings(sampleNow, leeds);
+  const [spotListing] = group.filter((l) => l.id === groupSpot[0]) as [Listing];
+  // The first of the results, so it is the chosen pin.
+  const print = group.find((l) => l.id === "group-print") as Listing;
+  const vinyl = "Free: Vinyl and mince pies";
+  // One of the group's listings, moved to a number of metres east and north of the shared spot.
+  const near = (id: string, east: number, north: number): Listing => ({
+    ...(group.find((l) => l.id === id) as Listing),
+    lat: spotListing.lat + north / 111_200,
+    lng: spotListing.lng + east / (111_200 * Math.cos((leeds.lat * Math.PI) / 180)),
+  });
+  async function openWith(listings: Listing[], openSpot?: string[]) {
+    await act(async () => setScreenPreview({ name: "group", kind: "listings", listings, openSpot }));
+    await renderRouter(appDir, { initialUrl: "/map" });
+    await screen.findByTestId("map-sheet");
+  }
+  const tapRound = (label: string) => fireEvent.press(screen.getByRole("button", { name: label }));
+  const rows = () => screen.queryAllByTestId("map-spot-row").map((r) => r.props.accessibilityLabel.split(",")[0]);
+
+  test("pins that would cover each other are one round pin with their number, between them", async () => {
+    await openMap();
+    const jazz = sample("lds-cellar-room-jazz");
+    const walk = sample("lds-ghosts-lantern-walk");
+    const [pin, ...others] = roundPins();
+    expect(others).toEqual([]);
+    expect(within(pin as NonNullable<typeof pin>).getByText("2")).toBeTruthy();
+    expect(pin?.props).toMatchObject({
+      accessibilityRole: "button",
+      accessibilityLabel: "2 sidequests close together",
+      accessibilityState: { selected: false },
+    });
+    const [marker, ...more] = markers().filter((m) => m.anchor !== "bottom");
+    expect(more).toEqual([]);
+    expect(marker).toMatchObject({ anchor: "center", onTop: false });
+    expect(marker?.lngLat[0]).toBeCloseTo((jazz.lng + walk.lng) / 2, 9);
+    expect(marker?.lngLat[1]).toBeCloseTo((jazz.lat + walk.lat) / 2, 9);
+    expect(sampleListings().map((l) => l.id)).not.toContain(marker?.id);
+  });
+
+  test("tapping one glides in to the middle of its sidequests, where they have their own pins", async () => {
+    await openMap();
+    await measured("map-sheet", 200);
+    const jazz = sample("lds-cellar-room-jazz");
+    const walk = sample("lds-ghosts-lantern-walk");
+    await tapRound("2 sidequests close together");
+    const middle = { lat: (jazz.lat + walk.lat) / 2, lng: (jazz.lng + walk.lng) / 2 };
+    const frame = { width: 390, height: 480, top: 0, bottom: 200 };
+    expect(lastMove()).toEqual({ how: "easeTo", to: movedTo(cameraForView(middle, usualZoom + 1, frame)) });
+    expect(rounds()).toEqual([]);
+    expect(pins()).toEqual(
+      expect.arrayContaining(["£8: Late jazz at the Cellar Room", "£14: Ghosts of Old Leeds lantern walk"]),
+    );
+    expect(screen.queryByTestId("map-spot-list")).toBeNull();
+    // It counts as one move by the person, and is said like the zoom action.
+    expect(announce.mock.calls).toEqual([["Zoomed in. Leeds city centre"]]);
+    await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+    expect(searchButton()).toBeNull();
+  });
+
+  test("dragging the map leaves the groups as they are, also right after a tap has just separated them", async () => {
+    await openMap();
+    const before = markers();
+    await settle({ center: { lat: 53.81, lng: -1.53 }, zoom: usualZoom }, true);
+    await settle({ center: { lat: 53.79, lng: -1.56 }, zoom: usualZoom }, true);
+    expect(markers()).toEqual(before);
+
+    // 20 metres apart: the tap goes just as far as they need, and the phone's own rounding must not undo it.
+    await openWith([print, spotListing, near("group-jazz", 20, 0)]);
+    await tapRound("2 sidequests close together");
+    expect(pins()).toHaveLength(3);
+    const apart = markers();
+    const zoom = lastMove()?.to.zoom as number;
+    await settle({ center: { lat: spotListing.lat + 0.0003, lng: spotListing.lng }, zoom: zoom - 0.001 }, true);
+    expect(markers()).toEqual(apart);
+  });
+
+  test("the count and Search this area take in every sidequest of a group", async () => {
+    await openMap();
+    expect(screen.getByText("7 sidequests in this area")).toBeTruthy();
+    expect(onMap()).toBe(7);
+    // A part of the town, with the group in it.
+    await settle({ center: { lat: 53.7935, lng: -1.5325 }, zoom: usualZoom }, true);
+    await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+    const count = onMap();
+    expect(rounds()).toEqual(["2 sidequests close together"]);
+    expect(screen.getByText(`${count} sidequests in this area`)).toBeTruthy();
+    expect(count).toBeLessThan(7);
+    await zoomCloser();
+    expect(pins()).toEqual(
+      expect.arrayContaining(["£8: Late jazz at the Cellar Room", "£14: Ghosts of Old Leeds lantern walk"]),
+    );
+  });
+
+  test("a sidequest that the filters leave out is not in a round pin either", async () => {
+    const filters = { ...defaultPhoneState().filters, budget: "free" };
+    await AsyncStorage.setItem(PHONE_STATE_KEY, JSON.stringify({ ...defaultPhoneState(), filters }));
+    // Only one of the three at the shared spot is free.
+    await openWith(group);
+    expect(screen.getByText("2 sidequests in this area")).toBeTruthy();
+    expect(pins()).toEqual([vinyl, "Free: Carols in the arcade"]);
+    expect(rounds()).toEqual([]);
+  });
+
+  test("the chosen pin stays alone and on top, and what it hides hangs under it and zooms apart", async () => {
+    await openWith(group);
+    const place = [print.lng, print.lat];
+    expect(markers().filter((m) => m.onTop)).toEqual([
+      { id: "group-print", anchor: "bottom", lngLat: place, onTop: true },
+    ]);
+    const [under] = markers().filter((m) => m.anchor === "top");
+    expect(under).toMatchObject({ lngLat: place, onTop: false });
+    expect(screen.getByText("+1")).toBeTruthy();
+    await tapRound("1 more sidequest here");
+    expect(lastMove()?.how).toBe("easeTo");
+    expect(pins()).toEqual(expect.arrayContaining(["£7: Print fair", "£4: Poems by the fire"]));
+    expect(screen.getByLabelText("£7: Print fair").props.accessibilityState).toMatchObject({ selected: true });
+    expect(within(screen.getByTestId("map-card")).getByText("Print fair")).toBeTruthy();
+  });
+
+  test("what the chosen pin hides at its own spot opens the list, with the chosen one in it", async () => {
+    await openWith(group.filter((l) => l.id !== "group-print"));
+    expect(screen.getByLabelText(vinyl).props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByText("+2")).toBeTruthy();
+    mapCamera.reset();
+    await tapRound("2 more sidequests here");
+    expect(rows()).toEqual(["Vinyl and mince pies", "Late jazz at the Cellar Room", "Open decks night"]);
+    expect(mapCamera.moves).toEqual([]);
+    expect(searchButton()).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByLabelText(vinyl).props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  test.each([usualZoom, 16, maxMapZoom])("a group at one spot opens the list at zoom %d", async (zoom) => {
+    await openWith(group);
+    await settle({ ...onTown(), zoom }, false);
+    mapCamera.reset();
+    await tapRound("3 sidequests close together");
+    expect(screen.getByText("3 sidequests in this spot")).toBeTruthy();
+    expect(rows()).toEqual(["Vinyl and mince pies", "Late jazz at the Cellar Room", "Open decks night"]);
+    expect(mapCamera.moves).toEqual([]);
+  });
+
+  test("a group with some at one spot zooms in, and at the closest zoom what is left opens the list", async () => {
+    // Two are 3 metres apart, which is less than a pin at any zoom. The third is 60 metres away.
+    await openWith([print, spotListing, near("group-jazz", 3, 0), near("group-decks", 60, 0)]);
+    await tapRound("3 sidequests close together");
+    expect(lastMove()?.how).toBe("easeTo");
+    expect(screen.queryByTestId("map-spot-list")).toBeNull();
+    expect(rounds()).toEqual(["2 sidequests close together"]);
+    await settle({ center: spotListing, zoom: maxMapZoom }, true);
+    mapCamera.reset();
+    await tapRound("2 sidequests close together");
+    expect(rows()).toEqual(["Vinyl and mince pies", "Late jazz at the Cellar Room"]);
+    expect(mapCamera.moves).toEqual([]);
+  });
+
+  test("tapping a round pin that zooms closes the list of another spot", async () => {
+    await openWith(group, groupSpot);
+    expect(screen.getByText("3 sidequests in this spot")).toBeTruthy();
+    await tapRound("2 sidequests close together");
+    expect(lastMove()?.how).toBe("easeTo");
+    expect(screen.queryByText("3 sidequests in this spot")).toBeNull();
+    expect(screen.getByTestId("map-card")).toBeTruthy();
+  });
+
+  test("what an open spot hides hangs below its round pin, and tapping it zooms in on them all", async () => {
+    await openWith([...group.filter((l) => groupSpot.includes(l.id)), near("group-walk", 12, 0)], groupSpot);
+    const under = screen.getByRole("button", { name: "1 more sidequest here" });
+    // The chosen round pin is centred on the spot, so its lower half must be cleared first.
+    expect(StyleSheet.flatten(under.parent?.props.style)).toMatchObject({ paddingTop: 22 });
+    await fireEvent.press(under);
+    expect(lastMove()?.how).toBe("easeTo");
+    expect(screen.queryByTestId("map-spot-list")).toBeNull();
+    expect(pins()).toContain("£14: Lantern walk");
+    expect(onMap()).toBe(4);
+  });
+
+  test("a round pin and a price pin never share a marker, and another anchor is another marker", async () => {
+    // The same first sidequest as a price pin, in a round pin and hidden by the chosen pin.
+    await openWith(group);
+    const ids = new Set(markers().map((m) => `${m.anchor} ${m.id}`));
+    await fireEvent.press(screen.getByLabelText("£9: Ice rink"));
+    for (const { anchor, id } of markers()) ids.add(`${anchor} ${id}`);
+    await settle({ ...onTown(), zoom: 17 }, false);
+    for (const { anchor, id } of markers()) ids.add(`${anchor} ${id}`);
+    const anchorOf = new Map<string, string>();
+    for (const entry of ids) {
+      const [anchor, id] = entry.split(" ") as [string, string];
+      expect(anchorOf.get(id) ?? anchor).toBe(anchor);
+      anchorOf.set(id, anchor);
+    }
+    expect(new Set(anchorOf.values())).toEqual(new Set(["bottom", "center", "top"]));
+  });
+
+  test("without a map there are no pins of any kind", async () => {
+    await act(async () => setScreenPreview({ name: "no map", kind: "listings", listings: group, noMap: true }));
+    await renderRouter(appDir, { initialUrl: "/map" });
+    expect(await screen.findByText("9 sidequests in this area")).toBeTruthy();
+    expect(screen.queryAllByTestId("maplibre-marker", { includeHiddenElements: true })).toHaveLength(0);
   });
 });
 

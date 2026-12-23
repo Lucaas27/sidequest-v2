@@ -26,7 +26,8 @@ const fakeMoods: Mood[] = ["chilled", "lively", "outdoorsy", "somethingNew", "fa
 const fakeLabels: ListingLabel[][] = [["free", "family"], ["adultsOnly"], ["accessible"], []];
 
 // Deterministic fake listings around central Leeds, spread over the sample week (Fri 18 to Thu 24 December 2026).
-// Every 7th has no confirmed date and every 5th repeats weekly.
+// Every 7th has no confirmed date and every 5th repeats weekly. With 50 of them, some of the Friday's stand close enough
+// to share a round pin on the Map.
 export function fakeListings(count: number): Listing[] {
   return Array.from({ length: count }, (_, i) => {
     const n = i + 1;
@@ -47,8 +48,8 @@ export function fakeListings(count: number): Listing[] {
       priceGBP: labels.includes("free") ? 0 : 5 + (i % 30),
       priceFrom: i % 4 === 1,
       priceNote: i % 4 === 1 ? "per adult" : null,
-      lat: 53.7997 + ((i % 10) - 5) * 0.004,
-      lng: -1.5492 + ((i % 9) - 4) * 0.006,
+      lat: 53.7997 + ((i % 10) - 5) * 0.002,
+      lng: -1.5492 + ((i % 9) - 4) * 0.003,
       venue: `Fake venue ${(i % 8) + 1}`,
       area: "City centre",
       labels,
