@@ -1,9 +1,9 @@
 import type { MapCamera } from "@app/shared";
 import { Camera, type CameraRef, Map as MapLibreMap, type MapRef, Marker } from "@maplibre/maplibre-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { mapStyle, streetLayerIds } from "./map-style.logic";
-import type { StreetMapProps } from "./street-map.types";
+import { levelZIndex, type StreetMapMarker, type StreetMapProps } from "./street-map.types";
 
 // How often to look whether streets have arrived.
 const askEveryMs = 1000;
@@ -98,13 +98,42 @@ export function StreetMap({
         }
       >
         <Camera ref={camera} initialViewState={initialViewState} minZoom={minZoom} maxZoom={maxZoom} />
-        {markers.map(({ id, lat, lng, anchor, onTop, node }) => (
+        {markers.map((marker) => (
           // No press handler here: the node inside handles taps, so one tap never counts twice.
-          <Marker key={id} id={id} lngLat={[lng, lat]} anchor={anchor} style={{ zIndex: onTop ? 1 : 0 }}>
-            {node}
+          <Marker
+            key={marker.id}
+            id={marker.id}
+            lngLat={[marker.lng, marker.lat]}
+            anchor={marker.anchor}
+            offset={marker.level === "behind" ? behindOffset(marker.size) : undefined}
+            style={{ zIndex: levelZIndex[marker.level] }}
+          >
+            {marker.level === "behind" ? <Behind>{marker.node}</Behind> : marker.node}
           </Marker>
         ))}
       </MapLibreMap>
     </View>
   );
 }
+
+// The library puts each marker in a box of its own that takes touches whatever the node says, and on phones the newest
+// box gets them first, whatever its zIndex. A picture behind the pins would so block the pins on it. Its box is therefore
+// one point, and the picture reaches out of it to the right and down: Android may cut off what reaches out to the left or
+// up. The offset puts the middle of the picture on the place.
+const behindBox = 1;
+const behindOffset = (size: number): [number, number] => [(behindBox - size) / 2, (behindBox - size) / 2];
+
+function Behind({ children }: { children: StreetMapMarker["node"] }) {
+  return (
+    <View
+      style={styles.behind}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ behind: { width: behindBox, height: behindBox } });

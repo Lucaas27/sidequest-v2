@@ -31,7 +31,7 @@ import {
 import { setScreenPreview } from "../../dev/screen-preview";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
 import { mapCamera, mapStreets } from "../../test/maplibre.fake";
-import { pinTip } from "./groups.logic";
+import { areaSize, pinTip } from "./groups.logic";
 import { RoundPin } from "./map.screen";
 
 // The real app/ folder, so the Map tab is tested inside the real tabs and root layout with the sample data.
@@ -86,7 +86,7 @@ const markers = () =>
     id: m.props.id as string,
     anchor: m.props.anchor as string,
     lngLat: m.props.lngLat as [number, number],
-    onTop: StyleSheet.flatten(m.props.style).zIndex === 1,
+    onTop: StyleSheet.flatten(m.props.style).zIndex === 2,
   }));
 const searchButton = () => screen.queryByRole("button", { name: "Search this area" });
 const lastMove = () => mapCamera.moves.at(-1);
@@ -1209,7 +1209,7 @@ describe("developer screen", () => {
 
     test("approximate pins are centred on their spot with a marker id of their own, and exact ones stand on it", async () => {
       await openState("approx");
-      const pills = markers().filter((m) => !/^(round|under):/.test(m.id));
+      const pills = markers().filter((m) => !/^(round|under|area):/.test(m.id));
       expect(pills).toHaveLength(6);
       for (const { id, anchor, lngLat } of pills) {
         const listing = byId(id.replace(/^approx:/, ""));
@@ -1324,6 +1324,90 @@ describe("developer screen", () => {
       expect(marker("approx-choir")).toMatchObject({ anchor: "bottom", onTop: true });
       expect(marker("under:approx-legends")).toMatchObject({ anchor: "top", onTop: false });
       expect(space()).toBe(0);
+    });
+
+    // The circle is hidden from screen readers, so it is only found when asked for.
+    const circles = () => screen.queryAllByTestId("map-area", { includeHiddenElements: true });
+    const areas = () => markers().filter((m) => m.id.startsWith("area:"));
+
+    test("a dashed circle with a light fill lies under the pins around the chosen approximate place", async () => {
+      await openState("approx");
+      const disco = byId("approx-disco");
+      expect(areas()).toEqual([
+        { id: "area:approx-disco", anchor: "center", lngLat: [disco.lng, disco.lat], onTop: false },
+      ]);
+      const levels = screen
+        .getAllByTestId("maplibre-marker")
+        .map((m) => [m.props.id as string, StyleSheet.flatten(m.props.style).zIndex as number] as const);
+      for (const [id, level] of levels) {
+        expect([id, level]).toEqual([id, id === "area:approx-disco" ? 0 : id === "approx:approx-disco" ? 2 : 1]);
+      }
+      const [circle, ...others] = circles();
+      expect(others).toEqual([]);
+      const edge = StyleSheet.flatten(circle?.props.style);
+      expect(edge).toMatchObject({
+        width: 128,
+        height: 128,
+        borderWidth: 2,
+        borderStyle: "dashed",
+        borderColor: colors.primary,
+      });
+      // Only the fill is see-through, not the edge.
+      expect(edge.opacity).toBeUndefined();
+      expect(edge.backgroundColor).toBeUndefined();
+      const [fill] = circle?.children ?? [];
+      expect(typeof fill === "object" && StyleSheet.flatten(fill.props.style)).toMatchObject({
+        backgroundColor: colors.primary,
+        opacity: 0.14,
+      });
+      // A screen reader does not find it.
+      expect(screen.queryByTestId("map-area")).toBeNull();
+    });
+
+    test("the circle moves to another approximate place, and goes when an exact one is chosen", async () => {
+      await openState("approx");
+      await fireEvent.press(screen.getByLabelText(food));
+      expect(areas().map((m) => m.id)).toEqual(["area:approx-food"]);
+      await fireEvent.press(screen.getByLabelText("£6: Rooftop disco"));
+      expect(circles()).toEqual([]);
+      expect(areas()).toEqual([]);
+    });
+
+    test("the circle goes while a list is open, and comes back when it closes", async () => {
+      await openState("approx");
+      await fireEvent.press(screen.getByLabelText("2 sidequests close together"));
+      expect(screen.getByText("2 sidequests in this spot")).toBeTruthy();
+      expect(circles()).toEqual([]);
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      expect(areas().map((m) => m.id)).toEqual(["area:approx-disco"]);
+      expect(circles()).toHaveLength(1);
+    });
+
+    test("a chosen exact pin has no circle", async () => {
+      await show({ selected: "approx-roof" });
+      await screen.findByTestId("map-card");
+      expect(card().getByText("Rooftop disco")).toBeTruthy();
+      expect(circles()).toEqual([]);
+    });
+
+    test("there is no circle when the streets can’t load", async () => {
+      await show({ noMap: true, selected: approxChosen });
+      expect(await screen.findByRole("header", noMapTitle)).toBeTruthy();
+      expect(circles()).toEqual([]);
+    });
+
+    test("the circle keeps its size and place at every zoom, and is larger only with large text", async () => {
+      await openState("approx");
+      const width = () => StyleSheet.flatten(circles()[0]?.props.style).width;
+      const { lng, lat } = byId("approx-disco");
+      for (const zoom of [usualZoom - 2, usualZoom + 1, maxMapZoom]) {
+        await settle({ center: { lat, lng }, zoom }, true);
+        expect(width()).toBe(128);
+        expect(areas()).toMatchObject([{ lngLat: [lng, lat] }]);
+      }
+      await act(async () => Dimensions.set({ ...usualWindow, window: { ...usualWindow.window, fontScale: 3 } }));
+      expect(width()).toBe(areaSize("From £16", 3));
+      expect(width()).toBeGreaterThan(128);
     });
 
     test("in the list for a spot, only the approximate row says so", async () => {

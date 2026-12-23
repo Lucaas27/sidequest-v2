@@ -1,5 +1,6 @@
 import { type LatLng, type MapFrame, maxMapZoom, worldPoint } from "@app/shared";
 import {
+  areaSize,
   type GroupPin,
   groupPins,
   hangsBelow,
@@ -76,6 +77,17 @@ describe("the size of a pin", () => {
     // The least height has room for either edge. Large text needs the edge on top of its own height.
     expect(pinSize(approximate(text), false, 1).height).toBe(32);
     expect(pinSize(approximate(text), false, 3).height).toBeCloseTo(pinSize(exact(text), false, 3).height + 2, 9);
+  });
+
+  test("the circle around an approximate place is 128, and wider only when its chosen pill needs the room", () => {
+    for (const text of ["£8", "From £16"]) expect(areaSize(text, 1)).toBe(128);
+    for (const [text, scale] of [
+      ["From £16", 2],
+      ["From £12.50", 3],
+    ] as const) {
+      expect(areaSize(text, scale)).toBe(pinSize(approximate(text), true, scale).width + 16);
+      expect(areaSize(text, scale)).toBeGreaterThan(128);
+    }
   });
 
   test("a round pin is 44, and larger only when large text needs it", () => {
