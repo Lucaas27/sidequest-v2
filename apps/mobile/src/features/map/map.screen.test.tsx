@@ -1187,6 +1187,145 @@ describe("developer screen", () => {
       expect(rounds()).toEqual(["2 sidequests close together"]);
     });
 
+    const food = "From £12: Street food walk, approximate place";
+    const byId = (id: string) => listings.find((l) => l.id === id) as Listing;
+    const marker = (id: string) => markers().find((m) => m.id === id);
+    const looksOf = (label: string) => {
+      const pin = screen.getByLabelText(label);
+      return {
+        tap: StyleSheet.flatten(pin.props.style),
+        pill: StyleSheet.flatten(within(pin).getByTestId("map-pin-pill").props.style),
+        words: StyleSheet.flatten(within(pin).getByText(label.split(":")[0] as string).props.style),
+        tips: within(pin).queryAllByTestId("map-pin-tip").length,
+      };
+    };
+    const dashed = {
+      borderStyle: "dashed",
+      borderWidth: 2,
+      borderColor: colors.textSecondary,
+      backgroundColor: colors.card,
+    };
+    const solid = { borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primary, minHeight: 40 };
+
+    test("approximate pins are centred on their spot with a marker id of their own, and exact ones stand on it", async () => {
+      await openState("approx");
+      const pills = markers().filter((m) => !/^(round|under):/.test(m.id));
+      expect(pills).toHaveLength(6);
+      for (const { id, anchor, lngLat } of pills) {
+        const listing = byId(id.replace(/^approx:/, ""));
+        expect(id.startsWith("approx:")).toBe(listing.approxPlace === true);
+        expect(anchor).toBe(listing.approxPlace ? "center" : "bottom");
+        expect(lngLat).toEqual([listing.lng, listing.lat]);
+      }
+      expect(marker("approx:approx-disco")?.onTop).toBe(true);
+      expect(marker("approx:approx-food")?.onTop).toBe(false);
+    });
+
+    test("an approximate pin is dashed, or solid when chosen, and never has a tip", async () => {
+      await openState("approx");
+      expect(looksOf(food)).toMatchObject({ pill: dashed, words: { color: colors.text }, tips: 0 });
+      expect(looksOf(tour)).toMatchObject({ pill: solid, words: { color: colors.onPrimary }, tips: 0 });
+      expect(looksOf(tour).pill.borderStyle ?? "solid").toBe("solid");
+      for (const label of [food, tour]) {
+        // The pill is in the middle of the part that takes taps, so its middle is on the spot.
+        const { tap } = looksOf(label);
+        expect(tap).toMatchObject({ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" });
+        expect(tap.paddingBottom ?? 0).toBe(0);
+      }
+      for (const label of pins().filter((l) => !l.endsWith(", approximate place"))) {
+        expect(looksOf(label).tips).toBe(1);
+        expect(looksOf(label).pill.borderStyle ?? "solid").toBe("solid");
+      }
+    });
+
+    test("a free approximate pin keeps its green words, until it is chosen", async () => {
+      const free = { ...byId("approx-food"), priceGBP: 0, priceFrom: false };
+      const label = "Free: Street food walk, approximate place";
+      await act(async () =>
+        setScreenPreview({
+          name: "approx",
+          kind: "listings",
+          listings: [byId("approx-disco"), free],
+          selected: approxChosen,
+        }),
+      );
+      await renderRouter(appDir, { initialUrl: "/map" });
+      await screen.findByTestId("map-card");
+      expect(looksOf(label)).toMatchObject({ pill: dashed, words: { color: colors.secondary } });
+      await fireEvent.press(screen.getByLabelText(label));
+      expect(looksOf(label)).toMatchObject({ pill: solid, words: { color: colors.onPrimary } });
+    });
+
+    test("tapping an approximate pin chooses it, and tapping it again opens its details", async () => {
+      await openState("approx");
+      await fireEvent.press(screen.getByLabelText(food));
+      expect(card().getByText("Street food walk")).toBeTruthy();
+      expect(looksOf(food).pill).toMatchObject(solid);
+      expect(looksOf(tour).pill).toMatchObject(dashed);
+      expect(marker("approx:approx-food")?.onTop).toBe(true);
+      expect(marker("approx:approx-disco")?.onTop).toBe(false);
+      await fireEvent.press(screen.getByLabelText(food));
+      expect(screen).toHavePathname("/listing/approx-food");
+    });
+
+    test("an approximate pin close to others joins their round pin, which counts it", async () => {
+      // The quiz night is moved to 400 metres east of the tour.
+      const disco = byId("approx-disco");
+      const quiz = {
+        ...byId("approx-quiz"),
+        lat: disco.lat,
+        lng: disco.lng + 0.4 / (111.2 * Math.cos((leeds.lat * Math.PI) / 180)),
+      };
+      const few = [disco, quiz, byId("approx-roof")];
+      await act(async () =>
+        setScreenPreview({ name: "approx", kind: "listings", listings: few, selected: "approx-roof" }),
+      );
+      await renderRouter(appDir, { initialUrl: "/map" });
+      await screen.findByTestId("map-card");
+      expect(pins()).toEqual(expect.arrayContaining([tour, "£18: Quiz night"]));
+      expect(rounds()).toEqual([]);
+      await settle({ ...onTown(), zoom: usualZoom - 0.5 }, true);
+      expect(pins()).toEqual(["£6: Rooftop disco"]);
+      expect(rounds()).toEqual(["2 sidequests close together"]);
+      expect(onMap()).toBe(3);
+    });
+
+    test("the round pin of an address with both kinds opens a list with both, at every zoom", async () => {
+      await openState("approx");
+      const place = byId("approx-legends");
+      for (const zoom of [usualZoom, 16, maxMapZoom]) {
+        await settle({ center: place, zoom }, true);
+        await fireEvent.press(screen.getByLabelText("2 sidequests close together"));
+        const rows = screen.getAllByTestId("map-spot-row").map((row) => row.props.accessibilityLabel as string);
+        expect(rows).toHaveLength(2);
+        expect(rows.filter((row) => row.endsWith(", approximate place"))).toEqual([
+          expect.stringMatching(/^City legends tour,/),
+        ]);
+        await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      }
+    });
+
+    test("what a chosen approximate pin hides hangs from its lower edge, and an exact one's from its point", async () => {
+      await show({ selected: "approx-legends" });
+      await screen.findByTestId("map-card");
+      const { lng, lat } = byId("approx-legends");
+      const hanging = () => screen.getByRole("button", { name: "1 more sidequest here" });
+      const space = () => StyleSheet.flatten(hanging().parent?.props.style).paddingTop;
+      expect(marker("approx:approx-legends")).toMatchObject({ anchor: "center", lngLat: [lng, lat], onTop: true });
+      expect(marker("under:approx-choir")).toMatchObject({ anchor: "top", lngLat: [lng, lat], onTop: false });
+      expect(within(hanging()).getByText("+1")).toBeTruthy();
+      expect(space()).toBe(20);
+
+      // Zooming can't part them, so a tap opens the list with the chosen one in it.
+      await fireEvent.press(hanging());
+      expect(screen.getByText("2 sidequests in this spot")).toBeTruthy();
+
+      await act(async () => setScreenPreview({ name: "approx", kind: "listings", listings, selected: "approx-choir" }));
+      expect(marker("approx-choir")).toMatchObject({ anchor: "bottom", onTop: true });
+      expect(marker("under:approx-legends")).toMatchObject({ anchor: "top", onTop: false });
+      expect(space()).toBe(0);
+    });
+
     test("in the list for a spot, only the approximate row says so", async () => {
       await show({ openSpot: approxSpot, selected: approxChosen });
       expect(await screen.findByText("2 sidequests in this spot")).toBeTruthy();
