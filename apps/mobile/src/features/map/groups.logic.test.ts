@@ -1,5 +1,5 @@
 import { type LatLng, type MapFrame, maxMapZoom, worldPoint } from "@app/shared";
-import { type GroupPin, groupPins, type Mark, pinSize, roundPinSize, zoomToSeparate } from "./groups.logic";
+import { type GroupPin, groupPins, hangsBelow, type Mark, pinSize, roundPinSize, zoomToSeparate } from "./groups.logic";
 
 const leeds = { lat: 53.7997, lng: -1.5492 };
 const zoom = 14;
@@ -185,6 +185,16 @@ describe("what the chosen pin hides", () => {
       { ids: ["b", "c"], ...spot(0, 0), chosen: false, place: "under" },
       { ids: ["d"], ...spot(0, 90), chosen: false, place: "pill" },
     ]);
+  });
+
+  test("under several chosen pins it hangs from the lower edge of their round pin", () => {
+    // The chosen round pin reaches 22 below the spot, so the hanging pin reaches from 22 to 66. d starts at 58.
+    const pins = [pin("a", 0, 0), pin("b", 0, 0), pin("c", 5, 3), pin("d", 0, 90)];
+    expect(groupPins(pins, ["a", "b"], zoom, 1).slice(1)).toEqual([
+      { ids: ["c", "d"], ...spot(0, 0), chosen: false, place: "under" },
+    ]);
+    expect(hangsBelow(2, 1)).toBe(22);
+    expect(hangsBelow(1, 1)).toBe(0);
   });
 
   test("without a hidden pin, nothing hangs below and a pin there is left alone", () => {
