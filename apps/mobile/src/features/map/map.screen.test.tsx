@@ -31,6 +31,7 @@ import {
 import { setScreenPreview } from "../../dev/screen-preview";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
 import { mapCamera, mapStreets } from "../../test/maplibre.fake";
+import { pinTip } from "./groups.logic";
 import { RoundPin } from "./map.screen";
 
 // The real app/ folder, so the Map tab is tested inside the real tabs and root layout with the sample data.
@@ -348,6 +349,44 @@ test("a pin's tap area is at least 44 by 44", async () => {
     expect(minWidth).toBeGreaterThanOrEqual(44);
     expect(minHeight).toBeGreaterThanOrEqual(44);
   }
+});
+
+// Where the point of a pin's tip is, measured from the bottom middle of the pin's tap area, and how the tip looks.
+function tipOf(pin: ReturnType<typeof screen.getByTestId>) {
+  const tip = StyleSheet.flatten(within(pin).getByTestId("map-pin-tip").props.style);
+  const pill = StyleSheet.flatten(within(pin).getByTestId("map-pin-pill").props.style);
+  const tap = StyleSheet.flatten(pin.props.style);
+  // The tip is placed from the inside of the pill's edge, and turned around its own middle.
+  const middle = tap.paddingBottom + pill.borderWidth + tip.bottom + tip.height / 2;
+  return {
+    tip,
+    pill,
+    tap,
+    point: { x: tip.marginLeft + tip.width / 2, y: middle - Math.hypot(tip.width, tip.height) / 2 },
+  };
+}
+
+test("every price pin has a tip in its own colour, whose point is the bottom middle of the pin", async () => {
+  await openMap();
+  await zoomCloser();
+  const all = screen.getAllByTestId("map-pin");
+  expect(all).toHaveLength(7);
+  for (const pin of all) {
+    const chosen = pin.props.accessibilityState.selected === true;
+    const { tip, pill, tap, point } = tipOf(pin);
+    expect(point.x).toBeCloseTo(0, 9);
+    expect(point.y).toBeCloseTo(0, 9);
+    expect(tip).toMatchObject({ position: "absolute", left: "50%", transform: [{ rotate: "45deg" }] });
+    expect(tip.width).toBe(tip.height);
+    // The pill's lower edge is a tip's height above the point.
+    expect(tap).toMatchObject({ paddingBottom: pinTip, justifyContent: "flex-end" });
+    const [fill, edge] = chosen ? [colors.primary, colors.primary] : [colors.card, colors.line];
+    expect(pill).toMatchObject({ backgroundColor: fill, borderColor: edge });
+    expect(tip).toMatchObject({ backgroundColor: fill, borderColor: edge, borderRightWidth: 1, borderBottomWidth: 1 });
+    // The turned square's other two sides are inside the pill, so they have no line.
+    expect(tip.borderWidth ?? tip.borderTopWidth ?? tip.borderLeftWidth).toBeUndefined();
+  }
+  expect(all.filter((pin) => pin.props.accessibilityState.selected)).toHaveLength(1);
 });
 
 test("an area with nothing in it says so, and Search a wider area brings the town back", async () => {
@@ -1229,6 +1268,21 @@ describe("round pins", () => {
     expect(searchButton()).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
     expect(screen.getByLabelText(vinyl).props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  test("a pin chosen at the same address as others has its tip there, and the others hang from its point", async () => {
+    await openWith(group.filter((l) => l.id !== "group-print"));
+    const place = [spotListing.lng, spotListing.lat];
+    for (const zoom of [usualZoom, 16, maxMapZoom]) {
+      await settle({ center: spotListing, zoom }, true);
+      expect(markers().filter((m) => m.onTop)).toMatchObject([{ id: "group-vinyl", anchor: "bottom", lngLat: place }]);
+      expect(tipOf(screen.getByLabelText(vinyl)).tip.backgroundColor).toBe(colors.primary);
+      expect(markers().filter((m) => m.anchor === "top")).toMatchObject([{ lngLat: place, onTop: false }]);
+      const under = screen.getByRole("button", { name: "2 more sidequests here" });
+      expect(within(under).getByText("+2")).toBeTruthy();
+      expect(StyleSheet.flatten(under.parent?.props.style)).toMatchObject({ paddingTop: 0 });
+      expect(within(under).queryByTestId("map-pin-tip")).toBeNull();
+    }
   });
 
   test.each([usualZoom, 16, maxMapZoom])("a group at one spot opens the list at zoom %d", async (zoom) => {

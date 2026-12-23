@@ -23,7 +23,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { roundPinSize } from "./groups.logic";
+import { pinTip, roundPinSize } from "./groups.logic";
 import { buttonsBottom, creditGap, type MapCard, type MapCredit, mapCredits, type SpotList } from "./map.logic";
 import { StreetMap } from "./street-map";
 import type { StreetMapMarker } from "./street-map.types";
@@ -236,11 +236,14 @@ function NoMap({ top, bottom }: { top: number; bottom: number }) {
   );
 }
 
-// A price pill whose bottom middle stands on the listing's spot. The part that takes taps is taller than the pill and no
-// wider, so it does not cover the pins beside it.
+// A price pill with a tip whose point is on the listing's spot. The part that takes taps ends at that point. It is taller
+// than the pill and no wider, so it does not cover the pins beside it.
 function Pin({ pin, onPress }: { pin: MapPin; onPress: () => void }) {
   const theme = useTheme();
   const colour = pin.selected ? theme.onPrimary : pin.free ? theme.secondary : theme.text;
+  const fill = pin.selected
+    ? { backgroundColor: theme.primary, borderColor: theme.primary }
+    : { backgroundColor: theme.card, borderColor: theme.line };
   return (
     <Pressable
       testID="map-pin"
@@ -250,14 +253,8 @@ function Pin({ pin, onPress }: { pin: MapPin; onPress: () => void }) {
       accessibilityState={{ selected: pin.selected }}
       style={styles.pinTap}
     >
-      <View
-        style={[
-          styles.pin,
-          pin.selected
-            ? { backgroundColor: theme.primary, borderColor: theme.primary, minHeight: 40 }
-            : { backgroundColor: theme.card, borderColor: theme.line },
-        ]}
-      >
+      <View testID="map-pin-pill" style={[styles.pin, fill, pin.selected ? { minHeight: 40 } : null]}>
+        <View testID="map-pin-tip" style={[styles.tip, fill]} />
         <Text style={[styles.pinText, { color: colour }, pin.selected ? { fontSize: fontSize.md } : null]}>
           {pin.text}
         </Text>
@@ -521,6 +518,9 @@ const spotListShare = 0.4;
 // that apart, so no two tap areas overlap and none reaches a button or the card.
 const creditSlop = { top: creditGap, bottom: creditGap, left: creditGap, right: creditGap };
 
+// The square that makes the tip of a price pin, from design/map.html.
+const tipSide = 9;
+
 const styles = StyleSheet.create({
   // A drag with a mouse (web) moves the map instead of selecting its words.
   screen: { flex: 1, overflow: "hidden", userSelect: "none" },
@@ -549,7 +549,7 @@ const styles = StyleSheet.create({
   // The second button takes what is left of the row, or a row of its own when large text leaves no room.
   noMapButtons: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
   restOfRow: { flexGrow: 1 },
-  pinTap: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "flex-end" },
+  pinTap: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "flex-end", paddingBottom: pinTip },
   pin: {
     minWidth: 44,
     minHeight: 32,
@@ -559,6 +559,20 @@ const styles = StyleSheet.create({
     borderWidth,
     alignItems: "center",
     justifyContent: "center",
+  },
+  // A square turned on its corner, half behind the words. Its upper half covers the pill's own edge there, so no line
+  // shows between them. The bottom is counted from the inside of that edge, so that the lowest corner is pinTip below
+  // the pill: a turned square reaches further down than an unturned one, by half its diagonal less half its side.
+  tip: {
+    position: "absolute",
+    left: "50%",
+    bottom: (tipSide * (Math.SQRT2 - 1)) / 2 - pinTip - borderWidth,
+    width: tipSide,
+    height: tipSide,
+    marginLeft: -tipSide / 2,
+    borderRightWidth: borderWidth,
+    borderBottomWidth: borderWidth,
+    transform: [{ rotate: "45deg" }],
   },
   pinText: { fontWeight: "700", fontSize: fontSize.sm },
   roundPin: { borderRadius: radius.pill, borderWidth: 2, alignItems: "center", justifyContent: "center" },
