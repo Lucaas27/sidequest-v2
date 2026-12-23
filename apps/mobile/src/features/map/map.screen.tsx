@@ -24,7 +24,7 @@ import { type ReactNode, useState } from "react";
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { roundPinSize } from "./groups.logic";
-import { type MapCard, type MapCredit, mapCredits, type SpotList } from "./map.logic";
+import { buttonsBottom, creditGap, type MapCard, type MapCredit, mapCredits, type SpotList } from "./map.logic";
 import { StreetMap } from "./street-map";
 import type { StreetMapMarker } from "./street-map.types";
 import { type MapActions, type MapGroup, type MapPin, type MapScreenView, useMap } from "./use-map";
@@ -36,11 +36,11 @@ export function MapScreen() {
   const theme = useTheme();
   // From the bottom up: the card, the credit, then the buttons, with the same small gap between each.
   const creditBottom = view.covered.bottom + creditGap;
-  const buttonsBottom = creditBottom + view.creditHeight + creditGap;
+  const buttons = buttonsBottom({ bottom: view.covered.bottom, credit: view.creditHeight });
   return (
     <View style={[styles.screen, { backgroundColor: theme.mapLand }]}>
       <MapArea view={view} actions={actions} />
-      {view.noMap ? <NoMap top={view.covered.top} bottom={buttonsBottom} /> : null}
+      {view.noMap ? <NoMap top={view.covered.top} bottom={buttons} /> : null}
       <SafeAreaView
         edges={["top"]}
         style={styles.top}
@@ -89,7 +89,7 @@ export function MapScreen() {
         </ScrollView>
       </SafeAreaView>
       {view.canSearch ? (
-        <View testID="map-search" style={[styles.searchArea, { bottom: buttonsBottom }]} pointerEvents="box-none">
+        <View testID="map-search" style={[styles.searchArea, { bottom: buttons }]} pointerEvents="box-none">
           {view.search === "failed" ? (
             <View
               accessibilityLiveRegion="polite"
@@ -116,7 +116,7 @@ export function MapScreen() {
           style={[
             styles.iconButton,
             styles.locate,
-            { bottom: buttonsBottom + 2, backgroundColor: theme.card, borderColor: theme.line },
+            { bottom: buttons + 2, backgroundColor: theme.card, borderColor: theme.line },
           ]}
         >
           <Icon icon={LocateFixed} />
@@ -517,9 +517,8 @@ function Message({ title, body, children }: { title: string; body: string; child
 // The most of the screen height that the rows of a spot take before they scroll.
 const spotListShare = 0.4;
 
-// The gap under and over the credit. Its links can be tapped that far outside their words, and its rows and links are
-// twice that apart, so no two tap areas overlap and none reaches a button or the card.
-const creditGap = space[1];
+// The links of the credit can be tapped as far outside their words as the gap around it, and its rows and links are twice
+// that apart, so no two tap areas overlap and none reaches a button or the card.
 const creditSlop = { top: creditGap, bottom: creditGap, left: creditGap, right: creditGap };
 
 const styles = StyleSheet.create({

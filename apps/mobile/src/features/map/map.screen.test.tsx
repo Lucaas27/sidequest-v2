@@ -1233,12 +1233,113 @@ describe("round pins", () => {
 
   test.each([usualZoom, 16, maxMapZoom])("a group at one spot opens the list at zoom %d", async (zoom) => {
     await openWith(group);
-    await settle({ ...onTown(), zoom }, false);
+    await settle({ center: spotListing, zoom }, true);
     mapCamera.reset();
     await tapRound("3 sidequests close together");
     expect(screen.getByText("3 sidequests in this spot")).toBeTruthy();
     expect(rows()).toEqual(["Vinyl and mince pies", "Late jazz at the Cellar Room", "Open decks night"]);
     expect(mapCamera.moves).toEqual([]);
+  });
+
+  describe("keeping the opened spot in sight", () => {
+    const title = "3 sidequests in this spot";
+    const several = "3 sidequests close together";
+    const count = "9 sidequests in this area";
+    // The usual card and the credit, then the taller list.
+    const [card, list, credit] = [150, 220, 24];
+    // The spot in the middle of what the sheet, the credit and the buttons (48 tall) leave clear.
+    const inSight = (zoom: number, sheet = list) =>
+      cameraForView(spotListing, zoom, { width: 390, height: 480, top: 0, bottom: sheet + 4 + credit + 4 + 48 });
+    async function openMeasured() {
+      await openWith(group);
+      await measured("map-credit", credit);
+      await measured("map-sheet", card);
+    }
+    async function openList(pin = several) {
+      mapCamera.reset();
+      await tapRound(pin);
+      await measured("map-sheet", list);
+      expect(screen.getByText(title)).toBeTruthy();
+    }
+
+    // Without the list the clear part ends 250 from the top, and with it 180. The round pin reaches 22 below its spot.
+    // From behind the buttons it glides as soon as the list opens, which is far enough for the taller list too.
+    test.each([
+      ["behind the taller list", 215, list],
+      ["already behind the buttons", 300, card],
+    ])("a spot low on the map, %s, glides up without offering a search", async (_where, y, sheet) => {
+      await openMeasured();
+      // The person has moved and searched, at a zoom of their own.
+      const low = cameraForView(spotListing, 14.5, { width: 390, height: 480, top: 2 * (y - 240), bottom: 0 });
+      await settle(low, true);
+      await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+      const searched = screen.getByText(/in this area$/).props.children;
+      // The search left one of the three as the chosen pin, with the other two under it.
+      await openList("2 more sidequests here");
+      expect(mapCamera.moves).toEqual([{ how: "easeTo", to: movedTo(inSight(14.5, sheet)) }]);
+      expect(searchButton()).toBeNull();
+
+      // The end of the glide. Closing the list leaves the map there, with the same count.
+      await settle(inSight(14.5, sheet), false);
+      mapCamera.reset();
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      await measured("map-sheet", card);
+      expect(mapCamera.moves).toEqual([]);
+      expect(searchButton()).toBeNull();
+      expect(screen.getByText(searched)).toBeTruthy();
+    });
+
+    test("the map stays still when the spot is already in clear view", async () => {
+      await openMeasured();
+      await settle(cameraForView(spotListing, 14.5, { width: 390, height: 480, top: 0, bottom: 280 }), true);
+      await openList();
+      expect(mapCamera.moves).toEqual([]);
+    });
+
+    test("before the person has moved the map, the spot comes into sight instead of the town's centre", async () => {
+      await openMeasured();
+      expect(screen.getByText(count)).toBeTruthy();
+      await openList();
+      expect(lastMove()).toEqual({ how: "easeTo", to: movedTo(inSight(usualZoom)) });
+      expect(searchButton()).toBeNull();
+      expect(onMap()).toBe(9);
+
+      // The map still follows the town once the list is closed.
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      await measured("map-sheet", card);
+      expect(lastMove()).toEqual({ how: "jumpTo", to: movedTo(onTown({ bottom: card })) });
+      expect(screen.getByText(count)).toBeTruthy();
+      expect(searchButton()).toBeNull();
+    });
+
+    test("before the person has moved the map, a spot in clear view leaves the town in the middle", async () => {
+      await openWith(group);
+      await measured("map-sheet", 40);
+      mapCamera.reset();
+      await tapRound(several);
+      expect(mapCamera.moves).toEqual([]);
+      await measured("map-sheet", 60);
+      expect(mapCamera.moves).toEqual([{ how: "jumpTo", to: movedTo(onTown({ bottom: 60 })) }]);
+    });
+
+    test("dragging the map while the list is open does not pull it back, also when the bars change", async () => {
+      await openMeasured();
+      await openList();
+      await settle(inSight(usualZoom), false);
+      mapCamera.reset();
+      await settle({ center: { lat: 53.83, lng: -1.5 }, zoom: usualZoom }, true);
+      expect(searchButton()).toBeTruthy();
+      await measured("map-sheet", list + 40);
+      await measured("map-credit", 48);
+      expect(mapCamera.moves).toEqual([]);
+      expect(screen.getByText(title)).toBeTruthy();
+
+      // Opening the list again is a new start.
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      expect(mapCamera.moves).toEqual([]);
+      await tapRound(several);
+      expect(lastMove()?.how).toBe("easeTo");
+    });
   });
 
   test("a group with some at one spot zooms in, and at the closest zoom what is left opens the list", async () => {

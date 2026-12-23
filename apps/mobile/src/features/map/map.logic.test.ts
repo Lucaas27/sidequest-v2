@@ -1,8 +1,19 @@
-import { type Listing, maxMapZoom, pxPerKmAt, sampleListings, sampleNow } from "@app/shared";
 import {
+  cameraForView,
+  type Listing,
+  type MapCamera,
+  maxMapZoom,
+  pxPerKmAt,
+  sampleListings,
+  sampleNow,
+} from "@app/shared";
+import {
+  buttonsBottom,
+  clearFrame,
   countText,
   groupLabel,
   hiddenLabel,
+  inClearView,
   mapCard,
   mapWaitMs,
   middleOfEdges,
@@ -147,4 +158,43 @@ test("the middle of some places is halfway between their outer edges, however ma
   const middle = middleOfEdges([leeds, leeds, { lat: leeds.lat + 0.003, lng: leeds.lng - 0.006 }]);
   expect(middle.lat).toBeCloseTo(leeds.lat + 0.0015, 9);
   expect(middle.lng).toBeCloseTo(leeds.lng - 0.003, 9);
+});
+
+describe("the part of the map that nothing covers", () => {
+  const layout = { width: 390, height: 800, top: 150, bottom: 300, credit: 24 };
+
+  test("ends under the top bar and above the buttons, which stand on the credit and the card", () => {
+    expect(buttonsBottom(layout)).toBe(332);
+    // The buttons are 48 tall.
+    expect(clearFrame(layout)).toEqual({ width: 390, height: 800, top: 150, bottom: 380 });
+    expect(clearFrame({ ...layout, credit: 48 }).bottom).toBe(404);
+  });
+
+  // The camera that shows Leeds at a point on this screen.
+  const showing = (x: number, y: number, zoom = 14): MapCamera => {
+    const { center } = cameraForView(leeds, zoom, { width: 390, height: 800, top: 2 * (y - 400), bottom: 0 });
+    return { center: { lat: center.lat, lng: center.lng - ((x - 195) * 360) / (512 * 2 ** zoom) }, zoom };
+  };
+
+  // A round pin of 44 reaches 22 to every side of its spot. The clear part goes from 150 to 420.
+  test.each([
+    ["in the middle", 195, 285, true],
+    ["just under the top bar", 195, 173, true],
+    ["partly behind the top bar", 195, 171, false],
+    ["just above the buttons", 195, 397, true],
+    ["partly behind the buttons", 195, 399, false],
+    ["behind the card", 195, 600, false],
+    ["just inside the left edge", 23, 285, true],
+    ["partly past the left edge", 21, 285, false],
+    ["just inside the right edge", 367, 285, true],
+    ["partly past the right edge", 369, 285, false],
+  ])("a round pin %s", (_where, x, y, clear) => {
+    for (const zoom of [10, 14, maxMapZoom]) {
+      expect(inClearView(leeds, 44, showing(x, y, zoom), layout)).toBe(clear);
+    }
+  });
+
+  test("a wider round pin needs more room", () => {
+    expect(inClearView(leeds, 60, showing(195, 397), layout)).toBe(false);
+  });
 });
