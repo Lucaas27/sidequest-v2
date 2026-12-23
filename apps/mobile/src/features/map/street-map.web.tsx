@@ -6,10 +6,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { View } from "react-native";
 import { mapStyle } from "./map-style.logic";
-import type { StreetMapMarker, StreetMapProps } from "./street-map.types";
+import { levelZIndex, type StreetMapMarker, type StreetMapProps } from "./street-map.types";
 
 // The phone app is type checked without the browser's own types, so the few parts used here are named by hand.
-type PageElement = HTMLElement & { style: { zIndex: string }; setAttribute: (name: string, value: string) => void };
+type PageElement = HTMLElement & {
+  style: { zIndex: string; pointerEvents: string };
+  setAttribute: (name: string, value: string) => void;
+  removeAttribute: (name: string) => void;
+};
 declare const document: { createElement: (tag: "div") => PageElement };
 
 // The library loads its second file by address. The copy is in public/, and map-worker.test.ts keeps it up to date.
@@ -122,7 +126,7 @@ export function StreetMap({
 
 // The library moves the element with the map; React draws the node inside it.
 function PlacedMarker({ map, marker }: { map: MapLibreMap; marker: StreetMapMarker }) {
-  const { lat, lng, anchor, onTop, node } = marker;
+  const { lat, lng, anchor, level, node } = marker;
   const [element] = useState(() => document.createElement("div"));
   const [placed] = useState(() => new Marker({ element, anchor }).setLngLat([lng, lat]));
 
@@ -138,8 +142,13 @@ function PlacedMarker({ map, marker }: { map: MapLibreMap; marker: StreetMapMark
   }, [placed, lat, lng]);
 
   useEffect(() => {
-    element.style.zIndex = onTop ? "1" : "0";
-  }, [element, onTop]);
+    const behind = level === "behind";
+    element.style.zIndex = String(levelZIndex[level]);
+    // The library's element is around the node, so it is the one that must let taps and drags through.
+    element.style.pointerEvents = behind ? "none" : "";
+    if (behind) element.setAttribute("aria-hidden", "true");
+    else element.removeAttribute("aria-hidden");
+  }, [element, level]);
 
   return createPortal(node, element);
 }

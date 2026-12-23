@@ -1,6 +1,6 @@
 import { themeFor } from "@app/ui";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { mapCamera, mapStreets } from "../../test/maplibre.fake";
 import { mapStyle, streetLayerIds } from "./map-style.logic";
 import { StreetMap } from "./street-map";
@@ -107,17 +107,19 @@ test("says where the map came to rest, and whether a person moved it", async () 
   ]);
 });
 
-test("each marker stands on its place by its own anchor, with the chosen one on top", async () => {
+test("each marker stands on its place by its own anchor, at one of three levels", async () => {
   const markers: StreetMapProps["markers"] = [
-    { id: "a", ...leeds, anchor: "bottom", onTop: false, node: <Text>£14</Text> },
-    { id: "b", ...york, anchor: "center", onTop: true, node: <Text>Free</Text> },
+    { id: "a", ...leeds, anchor: "bottom", level: "usual", node: <Text>£14</Text> },
+    { id: "b", ...york, anchor: "center", level: "top", node: <Text>Free</Text> },
+    { id: "c", ...york, anchor: "center", level: "behind", size: 128, node: <View /> },
   ];
   await render(<StreetMap {...props({ markers })} />);
-  const [a, b] = screen.getAllByTestId("maplibre-marker");
+  const [a, b, c] = screen.getAllByTestId("maplibre-marker");
   expect(a?.props).toMatchObject({ id: "a", lngLat: [leeds.lng, leeds.lat], anchor: "bottom" });
   expect(b?.props).toMatchObject({ id: "b", lngLat: [york.lng, york.lat], anchor: "center" });
   const height = (marker: typeof a) => StyleSheet.flatten(marker?.props.style).zIndex;
-  expect(height(b)).toBeGreaterThan(height(a));
+  expect(c?.props).toMatchObject({ id: "c", lngLat: [york.lng, york.lat], anchor: "center" });
+  expect([c, a, b].map(height)).toEqual([0, 1, 2]);
 });
 
 test("one tap on a marker counts once, because only the pin inside listens", async () => {
@@ -127,10 +129,36 @@ test("one tap on a marker counts once, because only the pin inside listens", asy
       <Text>£14</Text>
     </Pressable>
   );
-  await render(<StreetMap {...props({ markers: [{ id: "a", ...leeds, anchor: "bottom", onTop: false, node }] })} />);
+  await render(<StreetMap {...props({ markers: [{ id: "a", ...leeds, anchor: "bottom", level: "usual", node }] })} />);
   expect(screen.getByTestId("maplibre-marker").props).not.toHaveProperty("onPress");
   await fireEvent.press(screen.getByText("£14"));
   expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+// The phone's library gives touches to the newest marker first, whatever its level, so the marker's own box must be tiny.
+test("a marker behind the pins takes no taps, is hidden from screen readers, and its picture is centred on the place", async () => {
+  const onPress = jest.fn();
+  const node = (
+    <Pressable testID="picture" onPress={onPress} style={{ width: 128, height: 128 }}>
+      <Text>around here</Text>
+    </Pressable>
+  );
+  const behind = { id: "a", ...leeds, anchor: "center", level: "behind", size: 128, node } as const;
+  await render(<StreetMap {...props({ markers: [behind] })} />);
+  expect(screen.queryByTestId("picture")).toBeNull();
+  const picture = screen.getByTestId("picture", { includeHiddenElements: true });
+  await fireEvent.press(picture);
+  expect(onPress).not.toHaveBeenCalled();
+
+  const box = picture.parent;
+  expect(box?.props).toMatchObject({
+    pointerEvents: "none",
+    accessibilityElementsHidden: true,
+    importantForAccessibility: "no-hide-descendants",
+  });
+  // The picture starts at the top left corner of the box, which is itself centred on the place.
+  expect(StyleSheet.flatten(box?.props.style)).toEqual({ width: 1, height: 1 });
+  expect(screen.getByTestId("maplibre-marker").props.offset).toEqual([-63.5, -63.5]);
 });
 
 test("while covered, it stays the same map but takes no taps and is hidden from screen readers", async () => {

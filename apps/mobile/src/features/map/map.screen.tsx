@@ -23,7 +23,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { approximateEdge, pinTip, roundPinSize } from "./groups.logic";
+import { approximateEdge, areaSize, pinTip, roundPinSize } from "./groups.logic";
 import { buttonsBottom, creditGap, type MapCard, type MapCredit, mapCredits, type SpotList } from "./map.logic";
 import { StreetMap } from "./street-map";
 import type { StreetMapMarker } from "./street-map.types";
@@ -145,21 +145,23 @@ const web = Platform.OS === "web";
 // The part of each kind of pin that is on its spot, and its marker's id. A marker keeps its first anchor, so an
 // approximate pin, which is centred, gets an id of its own.
 const anchors = { pill: "bottom", round: "center", under: "top" } as const;
-const standing = (mark: MapMark): Pick<StreetMapMarker, "id" | "anchor"> =>
+const standing = (mark: MapMark) =>
   mark.place === "pill" && mark.approximate
-    ? { id: `approx:${mark.id}`, anchor: "center" }
+    ? ({ id: `approx:${mark.id}`, anchor: "center" } as const)
     : { id: mark.id, anchor: anchors[mark.place] };
 
-// The streets with the price pins and round pins standing on them. Screen readers get the map's name and its move and zoom
-// actions from a plain View under the streets: around them, it would hide the pins.
+// The streets with the price pins and round pins standing on them, and a circle under a chosen approximate one. Screen
+// readers get the map's name and its move and zoom actions from a plain View under the streets: around them, it would hide
+// the pins.
 function MapArea({ view, actions }: Props) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
   const label = `Map of ${view.area}`;
   const markers: StreetMapMarker[] = view.marks.map((mark) => ({
     ...standing(mark),
     lat: mark.lat,
     lng: mark.lng,
-    onTop: mark.selected,
+    level: mark.selected ? "top" : "usual",
     node:
       mark.place === "pill" ? (
         <Pin pin={mark} onPress={() => actions.tapPin(mark.id)} />
@@ -167,6 +169,13 @@ function MapArea({ view, actions }: Props) {
         <Group group={mark} onPress={() => actions.tapGroup(mark)} />
       ),
   }));
+  for (const mark of view.marks) {
+    if (mark.place !== "pill" || !mark.selected || !mark.approximate) continue;
+    const size = areaSize(mark.text, fontScale);
+    const { lat, lng } = mark;
+    const node = <Area size={size} />;
+    markers.push({ id: `area:${mark.id}`, lat, lng, anchor: "center", level: "behind", size, node });
+  }
   return (
     <View
       style={StyleSheet.absoluteFill}
@@ -268,6 +277,17 @@ function Pin({ pin, onPress }: { pin: MapPin; onPress: () => void }) {
         </Text>
       </View>
     </Pressable>
+  );
+}
+
+// The dashed circle around a chosen approximate place, from design/map-approx.html. It means "around here" and measures
+// nothing. Only the fill is see-through.
+function Area({ size }: { size: number }) {
+  const { primary } = useTheme();
+  return (
+    <View testID="map-area" style={[styles.placeArea, { width: size, height: size, borderColor: primary }]}>
+      <View style={[styles.placeAreaFill, { backgroundColor: primary }]} />
+    </View>
   );
 }
 
@@ -609,6 +629,8 @@ const styles = StyleSheet.create({
     transform: [{ rotate: "45deg" }],
   },
   pinText: { fontWeight: "700", fontSize: fontSize.sm },
+  placeArea: { borderRadius: radius.pill, borderWidth: 2, borderStyle: "dashed" },
+  placeAreaFill: { ...StyleSheet.absoluteFill, borderRadius: radius.pill, opacity: 0.14 },
   roundPin: { borderRadius: radius.pill, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   searchArea: { position: "absolute", left: 0, right: 0, alignItems: "center", gap: space[2] },
   searchRow: { flexDirection: "row", justifyContent: "center" },
