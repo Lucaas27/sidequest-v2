@@ -5,7 +5,7 @@ import {
   hiddenLabel,
   mapCard,
   mapWaitMs,
-  middleOf,
+  middleOfEdges,
   nextStreets,
   nextZoom,
   sameCamera,
@@ -143,8 +143,8 @@ test("a screen reader hears how many sidequests a round pin stands for", () => {
   expect(hiddenLabel(2)).toBe("2 more sidequests here");
 });
 
-test("a round pin stands in the middle of its sidequests", () => {
-  const middle = middleOf([leeds, leeds, { lat: leeds.lat + 0.003, lng: leeds.lng - 0.006 }]);
-  expect(middle.lat).toBeCloseTo(leeds.lat + 0.001, 9);
-  expect(middle.lng).toBeCloseTo(leeds.lng - 0.002, 9);
+test("the middle of some places is halfway between their outer edges, however many stand on one side", () => {
+  const middle = middleOfEdges([leeds, leeds, { lat: leeds.lat + 0.003, lng: leeds.lng - 0.006 }]);
+  expect(middle.lat).toBeCloseTo(leeds.lat + 0.0015, 9);
+  expect(middle.lng).toBeCloseTo(leeds.lng - 0.003, 9);
 });

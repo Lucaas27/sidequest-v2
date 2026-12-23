@@ -6,7 +6,8 @@ import { borderWidth, fontSize, space } from "@app/ui";
 export type GroupPin = LatLng & { id: string; text: string };
 
 // pill: a price pill whose bottom middle is on the spot. round: a round pin centred on the spot. under: a round pin
-// whose top middle is on the chosen mark's spot, for what the chosen mark hides.
+// whose top middle is on the chosen mark's spot, for what the chosen mark hides. Under a chosen round pin it is drawn
+// lower: see hangsBelow.
 export type Place = "pill" | "round" | "under";
 // One thing drawn on the map, for one or more pins.
 export type Mark = LatLng & { ids: string[]; chosen: boolean; place: Place };
@@ -38,6 +39,12 @@ export function pinSize(text: string, chosen: boolean, fontScale: number): PinSi
 export function roundPinSize(label: string, fontScale: number): number {
   const size = fontSize.md * fontScale;
   return Math.max(roundPinMin, Math.hypot(label.length * letterWidth, capitalHeight) * size + 2 * roundPinEdge);
+}
+
+// How far below the spot the hanging pin starts. A chosen pill ends on the spot, but the round pin of several chosen
+// ones is centred on it, so its lower half is cleared first.
+export function hangsBelow(chosenCount: number, fontScale: number): number {
+  return chosenCount > 1 ? roundPinSize(String(chosenCount), fontScale) / 2 : 0;
 }
 
 // Where something is drawn, in world points. Pills and round pins have round ends, so each is a level line with the same
@@ -136,6 +143,7 @@ function hangUnder(
   clusters: Cluster[],
   fontScale: number,
 ): { under: Cluster | null; rest: Cluster[] } {
+  const top = chosen.spot.y + hangsBelow(chosen.pins.length, fontScale);
   let joining = clusters.filter((cluster) => hides(chosen.shape, cluster.shape));
   let rest = clusters;
   let under: Cluster | null = null;
@@ -144,7 +152,7 @@ function hangUnder(
     rest = rest.filter((cluster) => !taken.has(cluster));
     const pins: GroupPin[] = [...(under?.pins ?? []), ...joining.flatMap((cluster) => cluster.pins)];
     const size = roundPinSize(`+${pins.length}`, fontScale);
-    const shape = roundShape({ x: chosen.spot.x, y: chosen.spot.y + size / 2 }, size);
+    const shape = roundShape({ x: chosen.spot.x, y: top + size / 2 }, size);
     under = { pins, at: chosen.at, spot: chosen.spot, shape };
     joining = rest.filter((cluster) => overlaps(shape, cluster.shape));
   }

@@ -27,7 +27,7 @@ import { roundPinSize } from "./groups.logic";
 import { type MapCard, type MapCredit, mapCredits, type SpotList } from "./map.logic";
 import { StreetMap } from "./street-map";
 import type { StreetMapMarker } from "./street-map.types";
-import { type MapActions, type MapPin, type MapScreenView, useMap } from "./use-map";
+import { type MapActions, type MapGroup, type MapPin, type MapScreenView, useMap } from "./use-map";
 
 // The Map tab, built to design/map.html (and its empty, loading and error versions). It only shows things;
 // the pins, words and taps come from useMap.
@@ -142,25 +142,27 @@ type Props = { view: MapScreenView; actions: MapActions };
 // On the web the street map itself carries the name and moves with the arrow keys and zooms with plus and minus.
 const web = Platform.OS === "web";
 
-// The streets with the price pins standing on them. Screen readers get the map's name and its move and zoom
+// The part of each kind of pin that is on its spot.
+const anchors = { pill: "bottom", round: "center", under: "top" } as const;
+
+// The streets with the price pins and round pins standing on them. Screen readers get the map's name and its move and zoom
 // actions from a plain View under the streets: around them, it would hide the pins.
 function MapArea({ view, actions }: Props) {
   const theme = useTheme();
   const label = `Map of ${view.area}`;
-  const { spotPin } = view;
-  const markers: StreetMapMarker[] = view.pins.map((pin) => ({
-    id: pin.id,
-    lat: pin.lat,
-    lng: pin.lng,
-    anchor: "bottom",
-    onTop: pin.selected,
-    node: <Pin pin={pin} onPress={() => actions.tapPin(pin.id)} />,
+  const markers: StreetMapMarker[] = view.marks.map((mark) => ({
+    id: mark.id,
+    lat: mark.lat,
+    lng: mark.lng,
+    anchor: anchors[mark.place],
+    onTop: mark.selected,
+    node:
+      mark.place === "pill" ? (
+        <Pin pin={mark} onPress={() => actions.tapPin(mark.id)} />
+      ) : (
+        <Group group={mark} onPress={() => actions.tapGroup(mark)} />
+      ),
   }));
-  if (spotPin) {
-    const { id, lat, lng } = spotPin;
-    const node = <RoundPin text={spotPin.text} label={spotPin.label} chosen />;
-    markers.push({ id, lat, lng, anchor: "center", onTop: true, node });
-  }
   return (
     <View
       style={StyleSheet.absoluteFill}
@@ -264,14 +266,33 @@ function Pin({ pin, onPress }: { pin: MapPin; onPress: () => void }) {
   );
 }
 
-// A round pin that stands for several sidequests. Its list is already open when it is chosen, so it takes no taps.
-export function RoundPin({ text, label, chosen }: { text: string; label: string; chosen: boolean }) {
+// The round pin of a group. The chosen one's list is already open, so it takes no taps. The space above a pin that hangs
+// under it lies behind the chosen one.
+function Group({ group, onPress }: { group: MapGroup; onPress: () => void }) {
+  return (
+    <View style={{ paddingTop: group.below }} pointerEvents="box-none">
+      <RoundPin
+        text={group.text}
+        label={group.label}
+        chosen={group.selected}
+        onPress={group.selected ? undefined : onPress}
+      />
+    </View>
+  );
+}
+
+// A round pin that stands for several sidequests. Without onPress it is only a picture.
+type RoundPinProps = { text: string; label: string; chosen: boolean; onPress?: () => void };
+export function RoundPin({ text, label, chosen, onPress }: RoundPinProps) {
   const theme = useTheme();
   const size = roundPinSize(text, useWindowDimensions().fontScale);
   return (
-    <View
+    <Pressable
+      testID="map-round-pin"
+      onPress={onPress}
+      disabled={!onPress}
       accessible
-      accessibilityRole="image"
+      accessibilityRole={onPress ? "button" : "image"}
       accessibilityLabel={label}
       accessibilityState={{ selected: chosen }}
       style={[
@@ -287,7 +308,7 @@ export function RoundPin({ text, label, chosen }: { text: string; label: string;
       <Text style={[styles.pinText, { fontSize: fontSize.md, color: chosen ? theme.onPrimary : theme.onChipOn }]}>
         {text}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 
