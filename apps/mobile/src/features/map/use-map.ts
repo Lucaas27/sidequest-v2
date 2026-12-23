@@ -28,14 +28,17 @@ import { AccessibilityInfo, AppState, Linking, Platform, useWindowDimensions } f
 import { setScreenPreview, useScreenPreview } from "../../dev/screen-preview";
 import { useListings } from "../../store/listings";
 import { usePhoneState } from "../../store/phone-state";
-import { type GroupPin, groupPins, hangsBelow, type Place, zoomToSeparate } from "./groups.logic";
+import { type GroupPin, groupPins, hangsBelow, type Place, roundPinSize, zoomToSeparate } from "./groups.logic";
 import {
+  clearFrame,
   countText,
   groupLabel,
   hiddenLabel,
+  inClearView,
   type MapCard,
   type MapCredit,
   type MapDirection,
+  type MapLayout,
   mapCard,
   mapWaitMs,
   middleOfEdges,
@@ -117,9 +120,6 @@ export type MapScreenView = {
   creditHeight: number;
   preview: string | null;
 };
-
-// Where things sit on screen: the map area, how much of its top and bottom the bars cover, and the credit's height.
-export type MapLayout = { width: number; height: number; top: number; bottom: number; credit: number };
 
 export type MapActions = {
   layout: (part: Partial<MapLayout>) => void;
@@ -281,16 +281,6 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     startOnTown(false);
   }, [town?.slug]);
 
-  // The bars are measured after the map opens, and the card grows and shrinks. Until a person moves the map, the town
-  // stays in the middle of what is left uncovered; after that the map stays where they put it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of size aims the map again.
-  useEffect(() => {
-    const camera = townCamera();
-    setPlaced((old) =>
-      old.personMoves > 0 || sameCamera(old.camera, camera) ? old : { ...old, ...sendTo(old, camera, false) },
-    );
-  }, [width, height, top, bottom]);
-
   // The view is the part of the map left uncovered, so 'what is in view' is what a person can see.
   const view: MapView = viewFromCamera(placed.camera, frame);
   const areaListings = searched?.listings ?? null;
@@ -354,6 +344,37 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     () => (showsPins ? marksFor(shown, chosenIds, zoom, fontScale) : []),
     [showsPins, shown, chosenIds, zoom, fontScale],
   );
+
+  // The list that is open, and how often the person had moved the map when it opened.
+  const opened = useRef<{ ids: string[]; moves: number } | null>(null);
+
+  // Until a person moves the map, the town stays in the middle of what is left uncovered; after that the map stays where
+  // they put it. If the round pin of the open list is not in clear view there, the map glides to that spot instead, until
+  // the person moves the map themselves.
+  const aim = () => {
+    if (listIds && opened.current?.ids !== listIds) opened.current = { ids: listIds, moves: placed.personMoves };
+    const openedMoves = opened.current?.moves;
+    const spotMark = listIds ? marks.find((mark) => mark.place === "round" && mark.selected) : undefined;
+    const spotSize = roundPinSize(String(chosenIds.length), fontScale);
+    const town = townCamera();
+    setPlaced((old) => {
+      const usual = old.personMoves > 0 ? old.camera : town;
+      const hidden =
+        spotMark && old.personMoves === openedMoves && !inClearView(spotMark, spotSize, usual, layout)
+          ? spotMark
+          : null;
+      const camera = hidden ? cameraForView(hidden, usual.zoom, clearFrame(layout)) : usual;
+      return sameCamera(old.camera, camera) ? old : { ...old, ...sendTo(old, camera, hidden !== null) };
+    });
+  };
+  // The bars are measured after the map opens, and the card grows and shrinks.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a change of size aims the map again.
+  useEffect(aim, [width, height, top, bottom, layout.credit]);
+  // A list that opens may cover its spot before any bar changes size. Closing it moves nothing.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a list that opens aims the map again.
+  useEffect(() => {
+    if (listIds) aim();
+  }, [listIds]);
 
   const today = dayChips(now).find((c) => c.chip === filters.day);
   const areaOf = (shownView: MapView) => (town ? areaName(shownView, town, areaListings ?? townListings) : "");

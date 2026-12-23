@@ -5,13 +5,16 @@ import {
   type Listing,
   labelText,
   type MapCamera,
+  type MapFrame,
   type MapView,
   pinText,
   priceText,
   project,
   pxPerKmAt,
   whenText,
+  worldPoint,
 } from "@app/shared";
+import { space } from "@app/ui";
 import type { Badge } from "@app/ui/native";
 
 // The words on the Map tab: the count over the card and the card for the chosen pin.
@@ -37,6 +40,34 @@ export function sameCamera(a: MapCamera, b: MapCamera): boolean {
   const seen: MapView = { center: a.center, width: 0, height: 0, pxPerKm: pxPerKmAt(a.zoom, a.center.lat) };
   const apart = project(b.center.lat, b.center.lng, seen);
   return Math.hypot(apart.x, apart.y) < 1 && sameZoom(a.zoom, b.zoom);
+}
+
+// Where things sit on screen: the map area, how much of its top and bottom the bars cover, and the credit's height.
+export type MapLayout = MapFrame & { credit: number };
+
+// The gap under and over the credit, which stands on the card and has the buttons on top of it.
+export const creditGap = space[1];
+// How tall the row of buttons is: 'Search this area' and the round button.
+const buttonsHeight = 48;
+
+// How far above the bottom of the map the buttons stand.
+export const buttonsBottom = ({ bottom, credit }: Pick<MapLayout, "bottom" | "credit">): number =>
+  bottom + creditGap + credit + creditGap;
+
+// The part of the map with nothing over it: under the top bar and above the buttons.
+export function clearFrame({ width, height, top, bottom, credit }: MapLayout): MapFrame {
+  return { width, height, top, bottom: buttonsBottom({ bottom, credit }) + buttonsHeight };
+}
+
+// Whether a round pin on a spot is fully inside that part when the map is at a camera.
+export function inClearView(spot: LatLng, size: number, camera: MapCamera, layout: MapLayout): boolean {
+  const { width, height, top, bottom } = clearFrame(layout);
+  const middle = worldPoint(camera.center, camera.zoom);
+  const at = worldPoint(spot, camera.zoom);
+  const x = width / 2 + at.x - middle.x;
+  const y = height / 2 + at.y - middle.y;
+  const reach = size / 2;
+  return x >= reach && x <= width - reach && y >= top + reach && y <= height - bottom - reach;
 }
 
 // The steps a screen reader can ask the map for.
