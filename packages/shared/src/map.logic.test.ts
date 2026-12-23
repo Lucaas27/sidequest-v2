@@ -15,6 +15,7 @@ import {
   pxPerKmAt,
   viewAround,
   viewFromCamera,
+  worldPoint,
   zoomFor,
 } from "./map.logic.ts";
 import { sampleListings, sampleTowns } from "./sample-listings.ts";
@@ -187,6 +188,37 @@ describe("pxPerKmAt and zoomFor", () => {
     for (const lat of [-33.9, 0, 50.4, 57.1]) {
       for (const zoom of [8, 13.2, 18]) expect(zoomFor(pxPerKmAt(zoom, lat), lat)).toBeCloseTo(zoom, 8);
     }
+  });
+});
+
+describe("worldPoint", () => {
+  it("measures the whole world from its top left corner, 512 points wide at zoom 0", () => {
+    expect(worldPoint({ lat: 0, lng: 0 }, 0)).toEqual({ x: 256, y: 256 });
+    expect(worldPoint({ lat: 0, lng: -180 }, 0).x).toBe(0);
+    expect(worldPoint({ lat: 0, lng: 180 }, 3).x).toBe(4096);
+  });
+
+  it("puts north higher up and east further right, twice as far apart with each zoom", () => {
+    const apart = (zoom: number) => {
+      const from = worldPoint(leeds, zoom);
+      const to = worldPoint({ lat: leeds.lat + 0.01, lng: leeds.lng + 0.01 }, zoom);
+      return { x: to.x - from.x, y: to.y - from.y };
+    };
+    expect(apart(13).x).toBeGreaterThan(0);
+    expect(apart(13).y).toBeLessThan(0);
+    expect(apart(14).x / apart(13).x).toBeCloseTo(2, 6);
+    expect(apart(14).y / apart(13).y).toBeCloseTo(2, 6);
+  });
+
+  it("agrees with where places land on screen", () => {
+    const zoom = 14;
+    const seen: MapView = { center: leeds, width: 0, height: 0, pxPerKm: pxPerKmAt(zoom, leeds.lat) };
+    const place = { lat: leeds.lat + 0.004, lng: leeds.lng - 0.006 };
+    const onScreen = project(place.lat, place.lng, seen);
+    const from = worldPoint(leeds, zoom);
+    const to = worldPoint(place, zoom);
+    expect(Math.abs(to.x - from.x - onScreen.x)).toBeLessThan(0.5);
+    expect(Math.abs(to.y - from.y - onScreen.y)).toBeLessThan(0.5);
   });
 });
 

@@ -47,6 +47,13 @@ export function zoomFor(pxPerKm: number, lat: number): number {
   return Math.log2((pxPerKm * equatorKm * Math.cos(toRadians(lat))) / 512);
 }
 
+// A place on the street map's picture of the whole world, in points from its top left corner. It does not depend on what
+// the map shows, so the distance between two places stays the same while the map is dragged.
+export function worldPoint(place: LatLng, zoom: number): ScreenPoint {
+  const north = Math.asinh(Math.tan(toRadians(place.lat)));
+  return { x: worldPx(zoom) * (place.lng / 360 + 0.5), y: worldPx(zoom) * (0.5 - north / (2 * Math.PI)) };
+}
+
 // The point a number of screen points straight below another. It uses the street map's own (Mercator) stretching, so
 // going down and back up ends on the same spot at any zoom.
 function pointBelow(from: LatLng, px: number, zoom: number): LatLng {
