@@ -1,7 +1,9 @@
-import { defaultPhoneState, type ListingsReply, sampleListings } from "@app/shared";
+import { defaultPhoneState, type ListingsReply, sampleListings, sampleNow } from "@app/shared";
+import { groupListings } from "@app/shared/dev";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
 import { Linking } from "react-native";
+import { setScreenPreview } from "../../dev/screen-preview";
 import { keptAccountKey } from "../../store/account.logic";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
 import { allOn, server } from "../../test/sign-in-server.fake";
@@ -265,4 +267,19 @@ describe("with a server address", () => {
     await act(async () => jest.advanceTimersByTime(3 * 60_000));
     expect(await screen.findByText("From: Viator")).toBeTruthy();
   });
+});
+
+test("a fake sidequest from a developer preview opens, but is never saved or counted as opened", async () => {
+  const listings = groupListings(sampleNow, { lat: 53.7997, lng: -1.5492 });
+  await act(async () => setScreenPreview({ name: "group", kind: "listings", listings }));
+  try {
+    await open("group-jazz");
+    expect(await screen.findByRole("header", { name: "Late jazz at the Cellar Room" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Save" }));
+    const kept = await stored();
+    expect(kept.savedIds ?? []).toEqual([]);
+    expect(kept.openedToday?.ids ?? []).toEqual([]);
+  } finally {
+    await act(async () => setScreenPreview(null));
+  }
 });
