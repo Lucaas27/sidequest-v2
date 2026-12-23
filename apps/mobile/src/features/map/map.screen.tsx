@@ -23,11 +23,11 @@ import {
 import { type ReactNode, useState } from "react";
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { pinTip, roundPinSize } from "./groups.logic";
+import { approximateEdge, pinTip, roundPinSize } from "./groups.logic";
 import { buttonsBottom, creditGap, type MapCard, type MapCredit, mapCredits, type SpotList } from "./map.logic";
 import { StreetMap } from "./street-map";
 import type { StreetMapMarker } from "./street-map.types";
-import { type MapActions, type MapGroup, type MapPin, type MapScreenView, useMap } from "./use-map";
+import { type MapActions, type MapGroup, type MapMark, type MapPin, type MapScreenView, useMap } from "./use-map";
 
 // The Map tab, built to design/map.html (and its empty, loading and error versions). It only shows things;
 // the pins, words and taps come from useMap.
@@ -142,8 +142,13 @@ type Props = { view: MapScreenView; actions: MapActions };
 // On the web the street map itself carries the name and moves with the arrow keys and zooms with plus and minus.
 const web = Platform.OS === "web";
 
-// The part of each kind of pin that is on its spot.
+// The part of each kind of pin that is on its spot, and its marker's id. A marker keeps its first anchor, so an
+// approximate pin, which is centred, gets an id of its own.
 const anchors = { pill: "bottom", round: "center", under: "top" } as const;
+const standing = (mark: MapMark): Pick<StreetMapMarker, "id" | "anchor"> =>
+  mark.place === "pill" && mark.approximate
+    ? { id: `approx:${mark.id}`, anchor: "center" }
+    : { id: mark.id, anchor: anchors[mark.place] };
 
 // The streets with the price pins and round pins standing on them. Screen readers get the map's name and its move and zoom
 // actions from a plain View under the streets: around them, it would hide the pins.
@@ -151,10 +156,9 @@ function MapArea({ view, actions }: Props) {
   const theme = useTheme();
   const label = `Map of ${view.area}`;
   const markers: StreetMapMarker[] = view.marks.map((mark) => ({
-    id: mark.id,
+    ...standing(mark),
     lat: mark.lat,
     lng: mark.lng,
-    anchor: anchors[mark.place],
     onTop: mark.selected,
     node:
       mark.place === "pill" ? (
@@ -237,13 +241,14 @@ function NoMap({ top, bottom }: { top: number; bottom: number }) {
 }
 
 // A price pill with a tip whose point is on the listing's spot. The part that takes taps ends at that point. It is taller
-// than the pill and no wider, so it does not cover the pins beside it.
+// than the pill and no wider, so it does not cover the pins beside it. An approximate place has a dashed pill without a
+// tip instead, whose middle is on the spot.
 function Pin({ pin, onPress }: { pin: MapPin; onPress: () => void }) {
   const theme = useTheme();
   const colour = pin.selected ? theme.onPrimary : pin.free ? theme.secondary : theme.text;
   const fill = pin.selected
     ? { backgroundColor: theme.primary, borderColor: theme.primary }
-    : { backgroundColor: theme.card, borderColor: theme.line };
+    : { backgroundColor: theme.card, borderColor: pin.approximate ? theme.textSecondary : theme.line };
   return (
     <Pressable
       testID="map-pin"
@@ -251,10 +256,13 @@ function Pin({ pin, onPress }: { pin: MapPin; onPress: () => void }) {
       accessibilityRole="button"
       accessibilityLabel={pin.label}
       accessibilityState={{ selected: pin.selected }}
-      style={styles.pinTap}
+      style={[styles.pinTap, pin.approximate ? styles.pinTapCentred : styles.pinTapAbove]}
     >
-      <View testID="map-pin-pill" style={[styles.pin, fill, pin.selected ? { minHeight: 40 } : null]}>
-        <View testID="map-pin-tip" style={[styles.tip, fill]} />
+      <View
+        testID="map-pin-pill"
+        style={[styles.pin, fill, pin.selected ? { minHeight: 40 } : pin.approximate ? styles.pinDashed : null]}
+      >
+        {pin.approximate ? null : <View testID="map-pin-tip" style={[styles.tip, fill]} />}
         <Text style={[styles.pinText, { color: colour }, pin.selected ? { fontSize: fontSize.md } : null]}>
           {pin.text}
         </Text>
@@ -572,7 +580,9 @@ const styles = StyleSheet.create({
   // The second button takes what is left of the row, or a row of its own when large text leaves no room.
   noMapButtons: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
   restOfRow: { flexGrow: 1 },
-  pinTap: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "flex-end", paddingBottom: pinTip },
+  pinTap: { minWidth: 44, minHeight: 44, alignItems: "center" },
+  pinTapAbove: { justifyContent: "flex-end", paddingBottom: pinTip },
+  pinTapCentred: { justifyContent: "center" },
   pin: {
     minWidth: 44,
     minHeight: 32,
@@ -583,6 +593,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  pinDashed: { borderWidth: approximateEdge, borderStyle: "dashed" },
   // A square turned on its corner, half behind the words. Its upper half covers the pill's own edge there, so no line
   // shows between them. The bottom is counted from the inside of that edge, so that the lowest corner is pinTip below
   // the pill: a turned square reaches further down than an unturned one, by half its diagonal less half its side.

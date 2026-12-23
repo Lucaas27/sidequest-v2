@@ -19,7 +19,14 @@ function spot(x: number, y: number): LatLng {
   const north = Math.asinh(Math.tan((leeds.lat * Math.PI) / 180)) - (y * 2 * Math.PI) / world;
   return { lat: (Math.atan(Math.sinh(north)) * 180) / Math.PI, lng: leeds.lng + (x * 360) / world };
 }
-const pin = (id: string, x: number, y: number, text = "£8"): GroupPin => ({ id, ...spot(x, y), text });
+const pin = (id: string, x: number, y: number, text = "£8"): GroupPin => ({
+  id,
+  ...spot(x, y),
+  text,
+  approximate: false,
+});
+// The same for an approximate place.
+const about = (...pinAt: Parameters<typeof pin>): GroupPin => ({ ...pin(...pinAt), approximate: true });
 
 // Where a mark's spot is, in screen points from Leeds.
 function pointOf(mark: LatLng) {
@@ -43,17 +50,32 @@ function scatter(count: number, width: number, height: number): GroupPin[] {
 }
 
 describe("the size of a pin", () => {
+  const exact = (text: string) => ({ text, approximate: false });
+  const approximate = (text: string) => ({ text, approximate: true });
+
   test("a pill is at least 44 wide and 32 tall, or 40 tall when chosen", () => {
-    expect(pinSize("£8", false, 1)).toEqual({ width: 44, height: 32 });
-    expect(pinSize("£8", true, 1).height).toBe(40);
+    expect(pinSize(exact("£8"), false, 1)).toEqual({ width: 44, height: 32 });
+    expect(pinSize(exact("£8"), true, 1).height).toBe(40);
   });
 
   test("a pill grows with its words, when it is chosen and with large text", () => {
-    const usual = pinSize("From £12", false, 1);
-    expect(usual.width).toBeGreaterThan(pinSize("£14.50", false, 1).width);
-    expect(pinSize("From £12", true, 1).width).toBeGreaterThan(usual.width);
-    expect(pinSize("From £12", false, 2).width).toBeGreaterThan(usual.width);
-    expect(pinSize("From £12", false, 2).height).toBeGreaterThan(usual.height);
+    const usual = pinSize(exact("From £12"), false, 1);
+    expect(usual.width).toBeGreaterThan(pinSize(exact("£14.50"), false, 1).width);
+    expect(pinSize(exact("From £12"), true, 1).width).toBeGreaterThan(usual.width);
+    expect(pinSize(exact("From £12"), false, 2).width).toBeGreaterThan(usual.width);
+    expect(pinSize(exact("From £12"), false, 2).height).toBeGreaterThan(usual.height);
+  });
+
+  test("an approximate pill has a 2 point edge, and the usual one when chosen", () => {
+    const text = "From £12.50";
+    for (const scale of [1, 3]) {
+      const usual = pinSize(exact(text), false, scale);
+      expect(pinSize(approximate(text), false, scale).width).toBeCloseTo(usual.width + 2, 9);
+      expect(pinSize(approximate(text), true, scale)).toEqual(pinSize(exact(text), true, scale));
+    }
+    // The least height has room for either edge. Large text needs the edge on top of its own height.
+    expect(pinSize(approximate(text), false, 1).height).toBe(32);
+    expect(pinSize(approximate(text), false, 3).height).toBeCloseTo(pinSize(exact(text), false, 3).height + 2, 9);
   });
 
   test("a round pin is 44, and larger only when large text needs it", () => {
@@ -119,9 +141,32 @@ describe("which pins join", () => {
   });
 
   test("pins at the same spot join at every zoom, and stay exactly there", () => {
-    const pins = ["a", "b", "c"].map((id) => ({ id, ...leeds, text: "£8" }));
+    const pins = ["a", "b", "c"].map((id) => ({ id, ...leeds, text: "£8", approximate: false }));
     for (const z of [8, zoom, maxMapZoom]) {
       expect(groupPins(pins, [], z, 1)).toEqual([{ ids: ["a", "b", "c"], ...leeds, chosen: false, place: "round" }]);
+    }
+  });
+
+  test("an approximate pill is centred on its spot, and is still a pill", () => {
+    // a and b share a round pin that reaches 22 above and below its spot, and a centred pill reaches 16.
+    const beside = (y: number) => groupPins([pin("a", 0, 0), pin("b", 0, 0), about("c", 0, y)], [], zoom, 1);
+    for (const y of [-39, 39]) {
+      expect(idsOf(beside(y))).toEqual([["a", "b"], ["c"]]);
+      expect(beside(y)[1]).toEqual({ ids: ["c"], ...spot(0, y), chosen: false, place: "pill" });
+    }
+    for (const y of [-37, 37]) expect(idsOf(beside(y))).toEqual([["a", "b", "c"]]);
+  });
+
+  test("exact and approximate pins at one address join at every zoom and text size", () => {
+    const pins = [pin("a", 0, 0), about("b", 0, 0)];
+    for (const list of [pins, [...pins].reverse(), [...pins, about("c", 0, 0)]]) {
+      for (const z of [8, zoom, maxMapZoom]) {
+        for (const scale of [1, 3]) {
+          expect(groupPins(list, [], z, scale)).toEqual([
+            { ids: list.map((p) => p.id), ...spot(0, 0), chosen: false, place: "round" },
+          ]);
+        }
+      }
     }
   });
 
@@ -232,8 +277,65 @@ describe("what the chosen pin hides", () => {
     expect(groupPins(pins, ["a", "b"], zoom, 1).slice(1)).toEqual([
       { ids: ["c", "d"], ...spot(0, 0), chosen: false, place: "under" },
     ]);
-    expect(hangsBelow(2, 1)).toBe(22);
-    expect(hangsBelow(1, 1)).toBe(0);
+  });
+
+  test("what hangs starts at the lower edge of the chosen mark, or at the point of an exact pin's tip", () => {
+    const exact = pin("a", 0, 0);
+    const approximate = about("b", 0, 0);
+    expect(hangsBelow([exact], 1)).toBe(0);
+    expect(hangsBelow([exact], 3)).toBe(0);
+    expect(hangsBelow([approximate], 1)).toBe(20);
+    expect(hangsBelow([approximate], 3)).toBe(pinSize(approximate, true, 3).height / 2);
+    expect(hangsBelow([approximate], 3)).toBeGreaterThan(20);
+    expect(hangsBelow([exact, approximate], 1)).toBe(22);
+    expect(hangsBelow([], 1)).toBe(0);
+  });
+
+  test("at one address the others always hang under the chosen pin, whichever kinds they are", () => {
+    const kinds = { exact: pin, approximate: about };
+    for (const chosen of Object.values(kinds)) {
+      for (const others of [[pin], [about], [pin, pin], [pin, about], [about, about]]) {
+        const pins = [chosen("a", 0, 0), ...others.map((kind, i) => kind(`b${i}`, 0, 0))];
+        for (const z of [8, zoom, maxMapZoom]) {
+          for (const scale of [1, 1.3, 3]) {
+            expect(groupPins(pins, ["a"], z, scale)).toEqual([
+              { ids: ["a"], ...spot(0, 0), chosen: true, place: "pill" },
+              { ids: others.map((_, i) => `b${i}`), ...spot(0, 0), chosen: false, place: "under" },
+            ]);
+          }
+        }
+      }
+    }
+  });
+
+  test("what is at the chosen address hangs there, also when a neighbour is close enough to join it", () => {
+    // Without a chosen pin, b and c share a round pin halfway between them, which is clear of the chosen pin's middle.
+    for (const [chosen, other, y] of [
+      [about, pin, -50],
+      [pin, about, 36],
+      [pin, pin, -50],
+      [about, about, -36],
+    ] as const) {
+      const pins = [chosen("a", 0, 0, "£8"), other("b", 0, 0, "From £12"), about("c", 40, y, "From £12")];
+      expect(idsOf(groupPins(pins.slice(1), [], zoom, 1.5))).toEqual([["b", "c"]]);
+      const under = groupPins(pins, ["a"], zoom, 1.5).find((mark) => mark.place === "under");
+      expect(under?.ids).toContain("b");
+      expect(under).toMatchObject(spot(0, 0));
+    }
+  });
+
+  test("a chosen approximate pin hides what is under it, and what hangs starts at its lower edge", () => {
+    // The chosen pill reaches 20 above and below its spot. The middle of an exact pill is 22 above its own spot.
+    const places = (other: GroupPin) => groupPins([about("a", 0, 0), other], ["a"], zoom, 1).map((mark) => mark.place);
+    expect(places(pin("b", 0, 41))).toEqual(["pill", "under"]);
+    expect(places(pin("b", 0, 43))).toEqual(["pill", "pill"]);
+    expect(places(about("b", 0, 19))).toEqual(["pill", "under"]);
+    expect(places(about("b", 0, 21))).toEqual(["pill", "pill"]);
+
+    // The hanging pin reaches from 20 to 64 below the spot, and a pill at 100 from 62. One at 104 starts at 66.
+    const hanging = (y: number) => idsOf(groupPins([about("a", 0, 0), pin("b", 0, 0), pin("c", 0, y)], ["a"], zoom, 1));
+    expect(hanging(100)).toEqual([["a"], ["b", "c"]]);
+    expect(hanging(104)).toEqual([["a"], ["b"], ["c"]]);
   });
 
   test("without a hidden pin, nothing hangs below and a pin there is left alone", () => {
@@ -243,7 +345,9 @@ describe("what the chosen pin hides", () => {
 });
 
 test("every id is in exactly one mark, and only the chosen mark stays on its own", () => {
-  const pins = [...scatter(120, 390, 480), pin("same1", 100, 100), pin("same2", 100, 100)];
+  // Every third one is approximate.
+  const mixed = scatter(120, 390, 480).map((p, i) => ({ ...p, approximate: i % 3 === 2 }));
+  const pins = [...mixed, pin("same1", 100, 100), about("same2", 100, 100)];
   const ids = pins.map((p) => p.id).sort();
   for (const chosen of [[], ["p5"], ["same1"], ["same1", "same2"]]) {
     for (const z of [11, 13, zoom, 15.5, maxMapZoom]) {
@@ -262,7 +366,7 @@ describe("how far to zoom in", () => {
   const overlapsAt = (pins: GroupPin[], z: number) => groupPins(pins, [], z, 1).length < pins.length;
 
   test("things at the same spot can't be separated", () => {
-    const same = ["a", "b"].map((id) => ({ id, ...leeds, text: "£8" }));
+    const same = ["a", "b"].map((id) => ({ id, ...leeds, text: "£8", approximate: false }));
     expect(zoomToSeparate(same, zoom, frame, 1)).toBeNull();
     // About a metre apart is no better.
     expect(zoomToSeparate([pin("a", 0, 0), pin("b", 0.2, 0)], zoom, frame, 1)).toBeNull();
@@ -297,6 +401,24 @@ describe("how far to zoom in", () => {
     const tall = [pin("a", 0, 0), pin("b", 2, 0), pin("c", 0, 60)];
     const down = zoomToSeparate(tall, zoom, frame, 1) as number;
     expect(60 * 2 ** (down - zoom) + 2 * (32 + 6)).toBeCloseTo(480, 3);
+  });
+
+  test("leaves room for the kind that reaches furthest from its spot", () => {
+    const room = (pins: GroupPin[]) => 480 - 60 * 2 ** ((zoomToSeparate(pins, zoom, frame, 1) as number) - zoom);
+    // Approximate pills reach half their height above and below their spots, exact ones their height and tip above.
+    expect(room([about("a", 0, 0), about("b", 2, 0), about("c", 0, 60)])).toBeCloseTo(32, 3);
+    expect(room([about("a", 0, 0), about("b", 2, 0), pin("c", 0, 60)])).toBeCloseTo(2 * (32 + 6), 3);
+    expect(room([pin("a", 0, 0), about("b", 2, 0), about("c", 0, 60)])).toBeCloseTo(2 * (32 + 6), 3);
+  });
+
+  test("pulls an exact and an approximate pin apart, whichever is higher, unless they share a spot", () => {
+    for (const y of [-6, 6]) {
+      const pins = [about("a", 0, 0), pin("b", 0, y)];
+      const to = zoomToSeparate(pins, zoom, frame, 1) as number;
+      expect(overlapsAt(pins, to)).toBe(false);
+      if (to > zoom + 1) expect(overlapsAt(pins, to - 0.01)).toBe(true);
+    }
+    expect(zoomToSeparate([about("a", 0, 0), pin("b", 0, 0)], zoom, frame, 1)).toBeNull();
   });
 
   test("goes in by 1 when the bars leave no room at all", () => {

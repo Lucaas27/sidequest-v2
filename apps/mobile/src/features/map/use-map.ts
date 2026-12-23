@@ -87,7 +87,7 @@ export type MapGroup = LatLng & {
   label: string;
   // The round pin for the spot whose list is open.
   selected: boolean;
-  // How far below its spot it is drawn, to clear the round pin it hangs under.
+  // How far below its spot it is drawn, to clear the round or approximate pin it hangs under.
   below: number;
 };
 
@@ -155,12 +155,23 @@ const sendTo = (old: Placed, camera: MapCamera, animate: boolean): Pick<Placed, 
   target: { ...camera, id: old.target.id + 1, animate },
 });
 
-const toGroupPin = (l: Listing): GroupPin => ({ id: l.id, lat: l.lat, lng: l.lng, text: pinText(l) });
+const toGroupPin = (l: Listing): GroupPin => ({
+  id: l.id,
+  lat: l.lat,
+  lng: l.lng,
+  text: pinText(l),
+  approximate: l.approxPlace === true,
+});
 
 // What to draw for the listings that are shown.
 function marksFor(shown: readonly Listing[], chosenIds: readonly string[], zoom: number, fontScale: number): MapMark[] {
   const byId = new Map(shown.map((l) => [l.id, l]));
-  return groupPins(shown.map(toGroupPin), chosenIds, zoom, fontScale).flatMap(({ ids, lat, lng, chosen, place }) => {
+  const pins = shown.map(toGroupPin);
+  const below = hangsBelow(
+    pins.filter((pin) => chosenIds.includes(pin.id)),
+    fontScale,
+  );
+  return groupPins(pins, chosenIds, zoom, fontScale).flatMap(({ ids, lat, lng, chosen, place }) => {
     const [first] = ids;
     const listing = first === undefined ? undefined : byId.get(first);
     if (!listing) return [];
@@ -182,7 +193,7 @@ function marksFor(shown: readonly Listing[], chosenIds: readonly string[], zoom:
       text: under ? `+${ids.length}` : String(ids.length),
       label: under ? hiddenLabel(ids.length) : groupLabel(ids.length),
       selected: chosen,
-      below: under ? hangsBelow(chosenIds.length, fontScale) : 0,
+      below: under ? below : 0,
     };
   });
 }
