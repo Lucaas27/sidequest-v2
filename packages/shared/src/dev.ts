@@ -70,11 +70,22 @@ export function listingsForState(state: DevState): Listing[] {
   return fakeListings(stateCounts[state]);
 }
 
-// The listings of design/map-group.html: three at one spot, two close together, and some on their own. Places are in
-// km east and north of the point.
-type GroupItem = { id: string; title: string; venue: string; time: string; price: number; east: number; north: number };
+// A fake sidequest for today, with its place in km east and north of a point. An approximate one is a tour from Viator
+// placed at one of its stops, the venue, with a lowest price.
+type TodayItem = {
+  id: string;
+  title: string;
+  venue: string;
+  time: string;
+  price: number;
+  east: number;
+  north: number;
+  approx?: true;
+};
+
+// The listings of design/map-group.html: three at one spot, two close together, and some on their own.
 const cellarRoom = { venue: "The Cellar Room", east: -0.05, north: -0.5 };
-const groupItems: GroupItem[] = [
+const groupItems: TodayItem[] = [
   { id: "group-vinyl", title: "Vinyl and mince pies", time: "18:30", price: 0, ...cellarRoom },
   { id: "group-jazz", title: "Late jazz at the Cellar Room", time: "21:00", price: 8, ...cellarRoom },
   { id: "group-decks", title: "Open decks night", time: "22:30", price: 5, ...cellarRoom },
@@ -113,40 +124,95 @@ const groupItems: GroupItem[] = [
 // The ids of the three at one spot.
 export const groupSpot: string[] = ["group-vinyl", "group-jazz", "group-decks"];
 
-const twoHours = 2 * 3_600_000;
+// The listings of design/map-approx.html: two tours on their own with an approximate place, a third at the same spot as
+// an exact sidequest, one exact sidequest close to the first tour, and some exact ones on their own.
+const citySquare = { venue: "City Square", east: 0, north: -0.55 };
+const approxItems: TodayItem[] = [
+  {
+    id: "approx-disco",
+    title: "Silent disco walking tour",
+    venue: "The Corn Exchange",
+    time: "20:00",
+    price: 16,
+    east: -0.31,
+    north: -0.27,
+    approx: true,
+  },
+  {
+    id: "approx-food",
+    title: "Street food walk",
+    venue: "The Old Market",
+    time: "18:30",
+    price: 12,
+    east: 0.6,
+    north: -0.1,
+    approx: true,
+  },
+  { id: "approx-legends", title: "City legends tour", time: "19:00", price: 15, approx: true, ...citySquare },
+  { id: "approx-choir", title: "Carols in the square", time: "18:30", price: 0, ...citySquare },
+  { id: "approx-quiz", title: "Quiz night", venue: "The Snug", time: "19:30", price: 18, east: -0.31, north: -0.065 },
+  { id: "approx-rink", title: "Ice rink", venue: "Market Square", time: "19:30", price: 9, east: -0.58, north: 0.45 },
+  { id: "approx-roof", title: "Rooftop disco", venue: "The Top Floor", time: "20:00", price: 6, east: 0.2, north: 0.4 },
+  {
+    id: "approx-walk",
+    title: "Lantern walk",
+    venue: "The Old Gate",
+    time: "19:30",
+    price: 14,
+    east: 0.42,
+    north: -0.42,
+  },
+];
 
-// Fake listings for the Map's list of several sidequests at one spot, on the UK day of now and around a point. Late in
-// the evening the ones that would be over last another hour, so all of them are always under Today.
-export function groupListings(now: Date | string, center: LatLng): Listing[] {
+// The id of the silent disco tour, which the mockup shows as chosen.
+export const approxChosen = "approx-disco";
+// The ids of the approximate one and the exact one at the same spot.
+export const approxSpot: string[] = ["approx-legends", "approx-choir"];
+
+const twoHours = 2 * 3_600_000;
+const kmPerDegree = 111.2;
+
+// Makes a fake listing on the UK day of now and around a point. Late in the evening one that would be over lasts another
+// hour, so it is always under Today.
+function todayListing(item: TodayItem, now: Date | string, center: LatLng): Listing {
+  const { id, title, venue, time, price, east, north, approx } = item;
   const nowMs = new Date(now).getTime();
-  const kmPerDegree = 111.2;
-  return groupItems.map(({ id, title, venue, time, price, east, north }) => {
-    const start = ukDateTimeFromWallClock(`${ukDate(now)}T${time}`) as string;
-    const end = Math.max(Date.parse(start) + twoHours, nowMs + twoHours / 2);
-    return {
-      id,
-      source: "skiddle",
-      title,
-      photo: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1200&q=80",
-      start,
-      end: toUkDateTime(new Date(end)),
-      dateConfirmed: true,
-      recurring: null,
-      priceGBP: price,
-      priceFrom: false,
-      priceNote: null,
-      lat: center.lat + north / kmPerDegree,
-      lng: center.lng + east / (kmPerDegree * Math.cos((center.lat * Math.PI) / 180)),
-      venue,
-      area: "City centre",
-      labels: price === 0 ? ["free"] : [],
-      moods: ["lively"],
-      outdoor: false,
-      ages: null,
-      meetingPoint: null,
-      description: `Description for ${title}.`,
-      addedAt: toUkDateTime(new Date(nowMs - 86_400_000)),
-      bookUrl: `https://example.com/book/${id}`,
-    };
-  });
+  const start = ukDateTimeFromWallClock(`${ukDate(now)}T${time}`) as string;
+  const end = Math.max(Date.parse(start) + twoHours, nowMs + twoHours / 2);
+  return {
+    id,
+    source: approx ? "viator" : "skiddle",
+    title,
+    photo: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1200&q=80",
+    start,
+    end: toUkDateTime(new Date(end)),
+    dateConfirmed: true,
+    recurring: null,
+    priceGBP: price,
+    priceFrom: approx === true,
+    priceNote: approx ? "per adult" : null,
+    lat: center.lat + north / kmPerDegree,
+    lng: center.lng + east / (kmPerDegree * Math.cos((center.lat * Math.PI) / 180)),
+    venue,
+    area: "City centre",
+    labels: price === 0 ? ["free"] : [],
+    moods: ["lively"],
+    outdoor: false,
+    ages: null,
+    meetingPoint: approx ? `Visits ${venue}` : null,
+    ...(approx ? { approxPlace: true } : {}),
+    description: `Description for ${title}.`,
+    addedAt: toUkDateTime(new Date(nowMs - 86_400_000)),
+    bookUrl: `https://example.com/book/${id}`,
+  };
+}
+
+// Fake listings for the Map's list of several sidequests at one spot.
+export function groupListings(now: Date | string, center: LatLng): Listing[] {
+  return groupItems.map((item) => todayListing(item, now, center));
+}
+
+// Fake listings for the Map with approximate places.
+export function approxListings(now: Date | string, center: LatLng): Listing[] {
+  return approxItems.map((item) => todayListing(item, now, center));
 }
