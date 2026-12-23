@@ -21,6 +21,7 @@ const pillMinWidth = 44;
 const pillMinHeight = 32;
 const chosenPillMinHeight = 40;
 const roundPinMin = 44;
+const areaMin = 128;
 const roundPinEdge = 2;
 // The dashed edge of an approximate pin that is not chosen. Every other pill has borderWidth.
 export const approximateEdge = 2;
@@ -44,6 +45,12 @@ export function pinSize(
     width: Math.max(pillMinWidth, text.length * letterWidth * size + 2 * (space[3] + edge)),
     height: Math.max(chosen ? chosenPillMinHeight : pillMinHeight, lineHeight * size + 2 * (space[1] + edge)),
   };
+}
+
+// How wide and tall the circle around a chosen approximate place is on screen: room for its pill, also with large text. It
+// says "around here" and is only a picture, so it never counts for groups, overlaps or what is hidden.
+export function areaSize(text: string, fontScale: number): number {
+  return Math.max(areaMin, pinSize({ text, approximate: true }, true, fontScale).width + 2 * space[2]);
 }
 
 // How wide and tall a round pin is: room for its label from corner to corner.
