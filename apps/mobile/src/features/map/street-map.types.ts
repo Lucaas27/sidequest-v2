@@ -2,8 +2,17 @@ import type { LatLng, MapCamera } from "@app/shared";
 import type { Theme } from "@app/ui";
 import type { ReactElement } from "react";
 
-/** Something that stands on the map by its bottom middle, such as a price pin. The node handles its own taps. */
-export type StreetMapMarker = LatLng & { id: string; onTop: boolean; node: ReactElement };
+/**
+ * Something that stands on the map, such as a price pin. The anchor is the part of it that is on the place: its bottom
+ * middle, its centre or its top middle. A marker keeps the anchor it was made with, so another anchor needs another id.
+ * The node handles its own taps.
+ */
+export type StreetMapMarker = LatLng & {
+  id: string;
+  anchor: "bottom" | "center" | "top";
+  onTop: boolean;
+  node: ReactElement;
+};
 
 /** What the street map takes. The phone (street-map.tsx) and the web (street-map.web.tsx) versions share it. */
 export type StreetMapProps = {

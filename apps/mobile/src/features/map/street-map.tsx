@@ -98,9 +98,9 @@ export function StreetMap({
         }
       >
         <Camera ref={camera} initialViewState={initialViewState} minZoom={minZoom} maxZoom={maxZoom} />
-        {markers.map(({ id, lat, lng, onTop, node }) => (
+        {markers.map(({ id, lat, lng, anchor, onTop, node }) => (
           // No press handler here: the node inside handles taps, so one tap never counts twice.
-          <Marker key={id} id={id} lngLat={[lng, lat]} anchor="bottom" style={{ zIndex: onTop ? 1 : 0 }}>
+          <Marker key={id} id={id} lngLat={[lng, lat]} anchor={anchor} style={{ zIndex: onTop ? 1 : 0 }}>
             {node}
           </Marker>
         ))}

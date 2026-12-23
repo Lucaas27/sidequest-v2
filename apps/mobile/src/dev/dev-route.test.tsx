@@ -2,6 +2,9 @@ import { darkColors } from "@app/ui";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useColorScheme } from "react-native";
 import DevRoute from "../../app/dev";
+import { ListingsProvider } from "../store/listings";
+import { LocationProvider } from "../store/location";
+import { PhoneStateProvider } from "../store/phone-state";
 
 jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({
   __esModule: true,
@@ -19,6 +22,18 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
+// The group preview asks for the current town and time, so the screen needs the providers it has in the app.
+const openDev = () =>
+  render(
+    <PhoneStateProvider>
+      <LocationProvider>
+        <ListingsProvider>
+          <DevRoute />
+        </ListingsProvider>
+      </LocationProvider>
+    </PhoneStateProvider>,
+  );
+
 const mockEnabled = jest.fn();
 jest.mock("expo-updates", () => ({
   isEnabled: true,
@@ -34,13 +49,13 @@ jest.mock("./dev-enabled", () => ({ devEnabled: () => mockEnabled() }));
 
 test("renders the developer screen when dev is enabled", async () => {
   mockEnabled.mockReturnValue(true);
-  await render(<DevRoute />);
+  await openDev();
   expect(screen.getByText("Developer")).toBeTruthy();
 });
 
 test("the developer screen shows which update is running and offers the latest", async () => {
   mockEnabled.mockReturnValue(true);
-  await render(<DevRoute />);
+  await openDev();
   expect(screen.getByText("Running: update 5e93250a")).toBeTruthy();
   expect(screen.getByText("Channel: staging")).toBeTruthy();
   expect(screen.getByText("Get latest update")).toBeTruthy();
@@ -48,13 +63,13 @@ test("the developer screen shows which update is running and offers the latest",
 
 test("redirects home when dev is disabled", async () => {
   mockEnabled.mockReturnValue(false);
-  await render(<DevRoute />);
+  await openDev();
   expect(screen.getByText("redirect:/")).toBeTruthy();
 });
 
 test("the developer screen shows the shared pieces and can switch them to dark", async () => {
   mockEnabled.mockReturnValue(true);
-  await render(<DevRoute />);
+  await openDev();
   expect(screen.getByText("Pieces")).toBeTruthy();
   expect(screen.getAllByTestId("listing-card").length).toBeGreaterThan(0);
   expect(screen.getByText("Help me choose")).toBeTruthy();
@@ -64,7 +79,7 @@ test("the developer screen shows the shared pieces and can switch them to dark",
 
 test("the developer screen opens Details in its full, empty, loading, error and locked states", async () => {
   mockEnabled.mockReturnValue(true);
-  await render(<DevRoute />);
+  await openDev();
   for (const state of ["full", "empty", "loading", "error", "locked"]) {
     await fireEvent.press(screen.getByText(`Details: ${state}`));
   }
@@ -81,7 +96,7 @@ test("the developer screen opens Details in its full, empty, loading, error and 
 test("the developer screen opens the quiz in its full, empty, loading and error states, at question 2", async () => {
   mockEnabled.mockReturnValue(true);
   mockPush.mockClear();
-  await render(<DevRoute />);
+  await openDev();
   for (const state of ["full", "empty", "loading", "error"]) {
     await fireEvent.press(screen.getByText(`Quiz: ${state}`));
   }
@@ -96,7 +111,7 @@ test("the developer screen opens the quiz in its full, empty, loading and error 
 test("the developer screen opens Saved in its full, empty, loading and error states", async () => {
   mockEnabled.mockReturnValue(true);
   mockPush.mockClear();
-  await render(<DevRoute />);
+  await openDev();
   for (const state of ["full", "empty", "loading", "error"]) {
     await fireEvent.press(screen.getByText(`Saved: ${state}`));
   }
@@ -111,7 +126,7 @@ test("the developer screen opens Saved in its full, empty, loading and error sta
 test("in dark mode the developer screen uses the dark background and light text, so every state can be checked", async () => {
   mockEnabled.mockReturnValue(true);
   mockScheme.mockReturnValue("dark");
-  await render(<DevRoute />);
+  await openDev();
   expect(colorOf("Developer")).toBe(darkColors.text);
   expect(colorOf("Explore: real data")).toBe(darkColors.text);
   expect(colorOf("Saved: full")).toBe(darkColors.text);

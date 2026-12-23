@@ -1,5 +1,18 @@
-import { maxMapZoom, pxPerKmAt, sampleListings, sampleNow } from "@app/shared";
-import { countText, mapCard, mapWaitMs, nextStreets, nextZoom, sameCamera, searchKm, stepText } from "./map.logic";
+import { type Listing, maxMapZoom, pxPerKmAt, sampleListings, sampleNow } from "@app/shared";
+import {
+  countText,
+  groupLabel,
+  hiddenLabel,
+  mapCard,
+  mapWaitMs,
+  middleOf,
+  nextStreets,
+  nextZoom,
+  sameCamera,
+  searchKm,
+  spotList,
+  stepText,
+} from "./map.logic";
 
 const leeds = { lat: 53.7997, lng: -1.5492 };
 const lantern = sampleListings().find((l) => l.id === "lds-ghosts-lantern-walk");
@@ -93,4 +106,45 @@ test.each([
   ["failed", "tryAgain", "waiting"],
 ] as const)("streets that are %s, then %s, are %s", (from, event, to) => {
   expect(nextStreets(from, event)).toBe(to);
+});
+
+describe("the list for one spot", () => {
+  const byId = (id: string) => sampleListings().find((l) => l.id === id) as Listing;
+  const jazz = byId("lds-cellar-room-jazz");
+  const walk = byId("lds-ghosts-lantern-walk");
+  const tour: Listing = { ...jazz, id: "tour", title: "A tour", priceGBP: 12, priceFrom: true, start: null, end: null };
+  const free: Listing = { ...jazz, id: "free", title: "A free night", priceGBP: 0, priceNote: "Free entry" };
+
+  test("says how many are there, and each one's title, time, venue and price", () => {
+    expect(spotList([walk, jazz, tour], ["tour", jazz.id, walk.id], sampleNow)).toEqual({
+      title: "3 sidequests in this spot",
+      rows: [
+        { id: walk.id, title: walk.title, detail: `Today, 19:30 · ${walk.venue}`, price: "£14" },
+        { id: jazz.id, title: jazz.title, detail: "Today, 21:00 · The Cellar Room", price: "£8" },
+        { id: "tour", title: "A tour", detail: "Date to be confirmed · The Cellar Room", price: "From £12" },
+      ],
+    });
+  });
+
+  test("uses the short price of a pin", () => {
+    expect(spotList([jazz, free], ["free", jazz.id], sampleNow)?.rows.map((row) => row.price)).toEqual(["£8", "Free"]);
+  });
+
+  test("leaves out what is no longer shown, and there is no list for fewer than two", () => {
+    expect(spotList([walk, jazz], [walk.id, jazz.id, "gone"], sampleNow)?.title).toBe("2 sidequests in this spot");
+    expect(spotList([walk, jazz], [walk.id, "gone"], sampleNow)).toBeNull();
+    expect(spotList([walk, jazz], [], sampleNow)).toBeNull();
+  });
+});
+
+test("a screen reader hears how many sidequests a round pin stands for", () => {
+  expect(groupLabel(3)).toBe("3 sidequests close together");
+  expect(hiddenLabel(1)).toBe("1 more sidequest here");
+  expect(hiddenLabel(2)).toBe("2 more sidequests here");
+});
+
+test("a round pin stands in the middle of its sidequests", () => {
+  const middle = middleOf([leeds, leeds, { lat: leeds.lat + 0.003, lng: leeds.lng - 0.006 }]);
+  expect(middle.lat).toBeCloseTo(leeds.lat + 0.001, 9);
+  expect(middle.lng).toBeCloseTo(leeds.lng - 0.002, 9);
 });
