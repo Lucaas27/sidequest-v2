@@ -2,6 +2,7 @@ import { canOpen, origin, recordOpened, toggleSaved } from "@app/shared";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Linking } from "react-native";
+import { useScreenPreview } from "../../dev/screen-preview";
 import { useAccount } from "../../store/account";
 import { useListings } from "../../store/listings";
 import { listingsKm } from "../../store/listings.logic";
@@ -77,7 +78,11 @@ export function useDetails(id: string, townSlug?: string, devState: DetailsDevSt
   const { state, ready, update } = usePhoneState();
   const signedIn = useAccount().status === "signed-in";
   const { town, now, byId, status: listingsStatus, refresh } = useListings();
-  const listing = useMemo(() => byId(id), [byId, id]);
+  const preview = useScreenPreview();
+  const real = useMemo(() => byId(id), [byId, id]);
+  // A fake listing from a developer preview opens too, but is never saved or counted as opened.
+  const fake = (preview?.kind === "listings" && preview.listings.find((l) => l.id === id)) || null;
+  const listing = real ?? fake;
   const { townAsk, again } = useTownAsk(id, townSlug, listing !== null);
   // "Try again" clears a forced state; a new forced state from the developer screen shows again.
   const [dismissed, setDismissed] = useState<DetailsDevState | null>(null);
@@ -89,12 +94,12 @@ export function useDetails(id: string, townSlug?: string, devState: DetailsDevSt
       id,
       ready,
       found: listing !== null,
-      allowed: listing !== null && canOpen(state, listing.id, signedIn, now),
+      allowed: real ? canOpen(state, real.id, signedIn, now) : fake !== null,
       list: listingsStatus,
       townAsk,
     });
   const shown = status === "full" || status === "locked" ? listing : null;
-  const openedId = status === "full" ? listing?.id : undefined;
+  const openedId = status === "full" ? real?.id : undefined;
 
   // Location is not read yet, so distances are measured from the chosen town's centre, as on Explore.
   // Central London (origin with no location) is only a fallback for a town that is not known.
@@ -106,8 +111,8 @@ export function useDetails(id: string, townSlug?: string, devState: DetailsDevSt
   }, [openedId, now, update]);
 
   const toggleSave = useCallback(() => {
-    if (listing) update((s) => toggleSaved(s, listing.id));
-  }, [listing, update]);
+    if (real) update((s) => toggleSaved(s, real.id));
+  }, [real, update]);
 
   const book = useCallback(() => {
     if (!listing) return;

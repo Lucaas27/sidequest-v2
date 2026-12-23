@@ -6,6 +6,7 @@ import {
   labelText,
   type MapCamera,
   type MapView,
+  pinText,
   priceText,
   project,
   pxPerKmAt,
@@ -99,6 +100,41 @@ export function mapCard(listing: Listing, from: LatLng, now: Date | string): Map
     price: priceText(listing),
     distance: distanceText(distanceKm(from, listing), listing),
     labels: listing.labels.map((label) => ({ text: labelText(label), tone: label === "free" ? "free" : "plain" })),
+  };
+}
+
+// What a screen reader calls a round pin: '3 sidequests close together'.
+export function groupLabel(count: number): string {
+  return `${count} sidequests close together`;
+}
+
+// The same for a round pin that hangs under the chosen pin, for what that pin hides: '1 more sidequest here'.
+export function hiddenLabel(count: number): string {
+  return `${count} more ${count === 1 ? "sidequest" : "sidequests"} here`;
+}
+
+// The average of some places, where a round pin for all of them stands.
+export function middleOf(places: readonly LatLng[]): LatLng {
+  const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  return { lat: average(places.map((p) => p.lat)), lng: average(places.map((p) => p.lng)) };
+}
+
+export type SpotRow = { id: string; title: string; detail: string; price: string };
+export type SpotList = { title: string; rows: SpotRow[] };
+
+// The list for several sidequests at one spot, in the order of the results. Ids that are not among them are left out,
+// and there is no list for fewer than two.
+export function spotList(shown: readonly Listing[], ids: readonly string[], now: Date | string): SpotList | null {
+  const there = shown.filter((l) => ids.includes(l.id));
+  if (there.length < 2) return null;
+  return {
+    title: `${there.length} sidequests in this spot`,
+    rows: there.map((l) => ({
+      id: l.id,
+      title: l.title,
+      detail: `${whenText(l, now) ?? "Date to be confirmed"} · ${l.venue}`,
+      price: pinText(l),
+    })),
   };
 }
 

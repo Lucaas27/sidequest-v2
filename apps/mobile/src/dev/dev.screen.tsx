@@ -1,9 +1,11 @@
-import { devStates, listingsForState } from "@app/shared/dev";
+import type { LatLng } from "@app/shared";
+import { devStates, groupListings, groupSpot, listingsForState } from "@app/shared/dev";
 import { useTheme } from "@app/ui/native";
 import { useRouter } from "expo-router";
 import * as Updates from "expo-updates";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useListings } from "../store/listings";
 import { Pieces } from "./pieces";
 import { getLatestUpdate, runningLines } from "./running-update";
 import { type ScreenPreview, setScreenPreview } from "./screen-preview";
@@ -107,12 +109,17 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   { label: "real data", preview: null },
 ];
 
-// The Map tab opens in the same states (design/map-*.html), and in one only it has: the streets that can’t load.
-const mapPreviews: typeof explorePreviews = [
+// The Map tab opens in the same states (design/map-*.html), and in two only it has: the streets that can’t load, and
+// the list for several sidequests at one spot, made for today in the current town.
+const mapPreviews = (now: string, town: LatLng): typeof explorePreviews => [
   ...explorePreviews.filter(({ preview }) => preview !== null),
   {
     label: "no map",
     preview: { name: "no map", kind: "listings", listings: listingsForState("many"), noMap: true },
+  },
+  {
+    label: "group",
+    preview: { name: "group", kind: "listings", listings: groupListings(now, town), openSpot: groupSpot },
   },
   ...explorePreviews.filter(({ preview }) => preview === null),
 ];
@@ -121,6 +128,7 @@ const mapPreviews: typeof explorePreviews = [
 export function DevScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const { now, town } = useListings();
   // Light or dark follows the phone, so every screen's states can be checked in both from here.
   const row = [styles.row, { color: theme.text }];
   return (
@@ -142,11 +150,12 @@ export function DevScreen() {
           <Text style={row}>Explore: {label}</Text>
         </Pressable>
       ))}
-      {mapPreviews.map(({ label, preview }) => (
+      {mapPreviews(now, town ?? { lat: 0, lng: 0 }).map(({ label, preview }) => (
         <Pressable
           key={label}
           onPress={() => {
-            setScreenPreview(preview);
+            // A copy, so choosing the same state again starts it afresh.
+            setScreenPreview(preview && { ...preview });
             router.push("/map");
           }}
         >

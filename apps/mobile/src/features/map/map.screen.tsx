@@ -12,6 +12,7 @@ import {
 } from "@app/ui/native";
 import {
   ChevronDown,
+  ChevronRight,
   createLucideIcon,
   LocateFixed,
   Repeat,
@@ -22,8 +23,10 @@ import {
 import { type ReactNode, useState } from "react";
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { type MapCard, type MapCredit, mapCredits } from "./map.logic";
+import { roundPinSize } from "./groups.logic";
+import { type MapCard, type MapCredit, mapCredits, type SpotList } from "./map.logic";
 import { StreetMap } from "./street-map";
+import type { StreetMapMarker } from "./street-map.types";
 import { type MapActions, type MapPin, type MapScreenView, useMap } from "./use-map";
 
 // The Map tab, built to design/map.html (and its empty, loading and error versions). It only shows things;
@@ -144,6 +147,20 @@ const web = Platform.OS === "web";
 function MapArea({ view, actions }: Props) {
   const theme = useTheme();
   const label = `Map of ${view.area}`;
+  const { spotPin } = view;
+  const markers: StreetMapMarker[] = view.pins.map((pin) => ({
+    id: pin.id,
+    lat: pin.lat,
+    lng: pin.lng,
+    anchor: "bottom",
+    onTop: pin.selected,
+    node: <Pin pin={pin} onPress={() => actions.tapPin(pin.id)} />,
+  }));
+  if (spotPin) {
+    const { id, lat, lng } = spotPin;
+    const node = <RoundPin text={spotPin.text} label={spotPin.label} chosen />;
+    markers.push({ id, lat, lng, anchor: "center", onTop: true, node });
+  }
   return (
     <View
       style={StyleSheet.absoluteFill}
@@ -179,13 +196,7 @@ function MapArea({ view, actions }: Props) {
         minZoom={view.zoom.min}
         maxZoom={view.zoom.max}
         label={label}
-        markers={view.pins.map((pin) => ({
-          id: pin.id,
-          lat: pin.lat,
-          lng: pin.lng,
-          onTop: pin.selected,
-          node: <Pin pin={pin} onPress={() => actions.tapPin(pin.id)} />,
-        }))}
+        markers={markers}
         covered={view.noMap}
         onSettle={actions.settle}
         onStreets={actions.streetsArrived}
@@ -253,6 +264,33 @@ function Pin({ pin, onPress }: { pin: MapPin; onPress: () => void }) {
   );
 }
 
+// A round pin that stands for several sidequests. Its list is already open when it is chosen, so it takes no taps.
+export function RoundPin({ text, label, chosen }: { text: string; label: string; chosen: boolean }) {
+  const theme = useTheme();
+  const size = roundPinSize(text, useWindowDimensions().fontScale);
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: chosen }}
+      style={[
+        styles.roundPin,
+        {
+          width: size,
+          height: size,
+          backgroundColor: chosen ? theme.primary : theme.chipOn,
+          borderColor: theme.card,
+        },
+      ]}
+    >
+      <Text style={[styles.pinText, { fontSize: fontSize.md, color: chosen ? theme.onPrimary : theme.onChipOn }]}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 // Who supplies the map: 'OpenFreeMap © OpenMapTiles' and 'Data from OpenStreetMap', wrapping when the text is large.
 function Credit({ actions }: { actions: MapActions }) {
   const theme = useTheme();
@@ -287,7 +325,7 @@ function Credit({ actions }: { actions: MapActions }) {
   );
 }
 
-// The bottom sheet: the count and chosen card, or the empty, loading or error version. Without a map, the count and
+// The bottom sheet: the count and chosen card, the list for one spot, or the empty, loading or error version. Without a map, the count and
 // card come with a way to the list and another try, also when nothing is in the area.
 function Sheet({ view, actions }: Props) {
   const theme = useTheme();
@@ -344,6 +382,7 @@ function Sheet({ view, actions }: Props) {
       </Message>
     );
   }
+  if (view.spot) return <Spot spot={view.spot} actions={actions} />;
   return (
     <>
       <View style={styles.sheetHead}>
@@ -351,6 +390,43 @@ function Sheet({ view, actions }: Props) {
         <TextButton label="List" onPress={actions.openList} />
       </View>
       {miniCard}
+    </>
+  );
+}
+
+// Everything at one spot, from design/map-group.html. A long list scrolls, so part of the map stays in view.
+function Spot({ spot, actions }: { spot: SpotList; actions: MapActions }) {
+  const theme = useTheme();
+  const { height } = useWindowDimensions();
+  return (
+    <>
+      <View style={styles.sheetHead}>
+        <View accessibilityLiveRegion="polite" style={styles.shrink}>
+          <Body style={styles.bold}>{spot.title}</Body>
+        </View>
+        <TextButton label="Close" onPress={actions.closeSpot} />
+      </View>
+      <ScrollView testID="map-spot-list" style={[styles.spotList, { maxHeight: Math.round(height * spotListShare) }]}>
+        {spot.rows.map((row) => (
+          <Pressable
+            key={row.id}
+            testID="map-spot-row"
+            onPress={() => actions.openListing(row.id)}
+            accessibilityRole="button"
+            accessibilityLabel={`${row.title}, ${row.detail}, ${row.price}`}
+            style={[styles.spotRow, { borderColor: theme.line }]}
+          >
+            <View style={styles.grow}>
+              <Body style={styles.spotTitle}>{row.title}</Body>
+              <Body size="sm" tone="secondary">
+                {row.detail}
+              </Body>
+            </View>
+            <Body style={styles.bold}>{row.price}</Body>
+            <Icon icon={ChevronRight} />
+          </Pressable>
+        ))}
+      </ScrollView>
     </>
   );
 }
@@ -417,6 +493,9 @@ function Message({ title, body, children }: { title: string; body: string; child
   );
 }
 
+// The most of the screen height that the rows of a spot take before they scroll.
+const spotListShare = 0.4;
+
 // The gap under and over the credit. Its links can be tapped that far outside their words, and its rows and links are
 // twice that apart, so no two tap areas overlap and none reaches a button or the card.
 const creditGap = space[1];
@@ -462,6 +541,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   pinText: { fontWeight: "700", fontSize: fontSize.sm },
+  roundPin: { borderRadius: radius.pill, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   searchArea: { position: "absolute", left: 0, right: 0, alignItems: "center", gap: space[2] },
   searchRow: { flexDirection: "row", justifyContent: "center" },
   searchFailed: {
@@ -510,6 +590,18 @@ const styles = StyleSheet.create({
   handle: { width: 40, height: 4, borderRadius: radius.pill, alignSelf: "center" },
   sheetHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space[2] },
   bold: { fontWeight: "700" },
+  shrink: { flexShrink: 1 },
+  // As tall as its rows, up to the limit.
+  spotList: { flexGrow: 0 },
+  spotRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[3],
+    minHeight: 60,
+    borderTopWidth: borderWidth,
+    paddingVertical: space[2],
+  },
+  spotTitle: { fontWeight: "700", lineHeight: 21 },
   mini: {
     flexDirection: "row",
     gap: space[3],

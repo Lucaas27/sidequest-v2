@@ -8,11 +8,15 @@ import {
   minMapZoom,
   pickTown,
   sampleListings,
+  sampleNow,
   toUkDateTime,
   viewAround,
   zoomFor,
 } from "@app/shared";
+import { groupListings, groupSpot } from "@app/shared/dev";
+import { colors } from "@app/ui";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { render } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 import {
@@ -27,6 +31,7 @@ import {
 import { setScreenPreview } from "../../dev/screen-preview";
 import { PHONE_STATE_KEY } from "../../store/phone-state";
 import { mapCamera, mapStreets } from "../../test/maplibre.fake";
+import { RoundPin } from "./map.screen";
 
 // The real app/ folder, so the Map tab is tested inside the real tabs and root layout with the sample data.
 const appDir = "./app";
@@ -868,4 +873,209 @@ describe("developer screen", () => {
     expect(screen.getByText("Map: no map")).toBeTruthy();
     expect(screen.queryByText("Explore: no map")).toBeNull();
   });
+
+  describe("the list for several sidequests at one spot", () => {
+    const title = "3 sidequests in this spot";
+    const members = ["Free: Vinyl and mince pies", "£8: Late jazz at the Cellar Room", "£5: Open decks night"];
+    const roundPin = () => screen.queryByLabelText("3 sidequests close together");
+    const chosen = () =>
+      screen.getAllByTestId("map-pin").filter((p) => p.props.accessibilityState.selected === true).length;
+    const openGroup = async () => {
+      await openState("group");
+      await screen.findByText(title);
+    };
+    // The usual card is back, and every pin is a price pin again.
+    const expectClosed = () => {
+      expect(screen.queryByText(title)).toBeNull();
+      expect(roundPin()).toBeNull();
+      expect(screen.getByText(/^\d+ sidequests in this area$/)).toBeTruthy();
+    };
+
+    test("shows each title, time, venue and price in the order of the results, in place of the card", async () => {
+      await openGroup();
+      expect(screen.getAllByTestId("map-spot-row").map((row) => row.props.accessibilityLabel)).toEqual([
+        "Vinyl and mince pies, Today, 18:30 · The Cellar Room, Free",
+        "Late jazz at the Cellar Room, Today, 21:00 · The Cellar Room, £8",
+        "Open decks night, Today, 22:30 · The Cellar Room, £5",
+      ]);
+      expect(screen.getByText("Today, 21:00 · The Cellar Room")).toBeTruthy();
+      expect(screen.queryByTestId("map-card")).toBeNull();
+      expect(screen.queryByText(/in this area$/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "List" })).toBeNull();
+      for (const row of screen.getAllByTestId("map-spot-row")) {
+        expect(StyleSheet.flatten(row.props.style).minHeight).toBeGreaterThanOrEqual(60);
+      }
+      await expectCredits();
+    });
+
+    test("the spot is one chosen round pin, centred and on top, and the other price pins stay", async () => {
+      await openGroup();
+      expect(roundPin()?.props.accessibilityState).toMatchObject({ selected: true });
+      for (const member of members) expect(pins()).not.toContain(member);
+      expect(pins().length).toBeGreaterThan(3);
+      expect(chosen()).toBe(0);
+      const markers = screen.getAllByTestId("maplibre-marker");
+      const round = markers.filter((m) => m.props.anchor === "center");
+      expect(round).toHaveLength(1);
+      expect(markers.filter((m) => m.props.anchor === "bottom")).toHaveLength(pins().length);
+      expect(markers.filter((m) => StyleSheet.flatten(m.props.style).zIndex === 1)).toEqual(round);
+    });
+
+    test("tapping a row opens that sidequest's details", async () => {
+      await openGroup();
+      await fireEvent.press(screen.getByText("Late jazz at the Cellar Room"));
+      expect(await screen.findByRole("header", { name: "Late jazz at the Cellar Room" })).toBeTruthy();
+      expect(screen).toHavePathname("/listing/group-jazz");
+    });
+
+    test("Close brings back the pin that was chosen before, with its card", async () => {
+      await openState("group");
+      const other = pins()[0] as string;
+      const otherTitle = other.slice(other.indexOf(": ") + 2);
+      await fireEvent.press(screen.getByLabelText(other));
+      expectClosed();
+      const listings = groupListings(sampleNow, leeds);
+      await act(async () => setScreenPreview({ name: "group", kind: "listings", listings, openSpot: groupSpot }));
+      expect(screen.getByText(title)).toBeTruthy();
+      expect(chosen()).toBe(0);
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      expectClosed();
+      for (const member of members) expect(pins()).toContain(member);
+      expect(screen.getByLabelText(other).props.accessibilityState).toMatchObject({ selected: true });
+      expect(within(screen.getByTestId("map-card")).getByText(otherTitle)).toBeTruthy();
+    });
+
+    test("after Close, the developer screen opens it again", async () => {
+      await openGroup();
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      expectClosed();
+      await act(async () => router.push("/dev"));
+      await fireEvent.press(screen.getByText("Map: group"));
+      expect(await screen.findByText(title)).toBeTruthy();
+    });
+
+    test("tapping a price pin closes the list and shows that pin's card, even the one chosen before", async () => {
+      await openGroup();
+      const other = pins()[0] as string;
+      await fireEvent.press(screen.getByLabelText(other));
+      expectClosed();
+      expect(screen.getByLabelText(other).props.accessibilityState).toMatchObject({ selected: true });
+      const listings = groupListings(sampleNow, leeds);
+      await act(async () => setScreenPreview({ name: "group", kind: "listings", listings, openSpot: groupSpot }));
+      await fireEvent.press(screen.getByLabelText(other));
+      expectClosed();
+      expect(screen).toHavePathname("/map");
+    });
+
+    test("the round button closes the list", async () => {
+      await openGroup();
+      await fireEvent.press(screen.getByRole("button", { name: "Back to the town centre" }));
+      expectClosed();
+    });
+
+    test("a new search closes the list", async () => {
+      await openGroup();
+      await settle({ ...onTown(), zoom: usualZoom - 1 }, true);
+      expect(screen.getByText(title)).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Search this area" }));
+      expectClosed();
+    });
+
+    test("there is no list when the filters leave fewer than two", async () => {
+      const kept = JSON.stringify({
+        ...defaultPhoneState(),
+        filters: { ...defaultPhoneState().filters, budget: "free" },
+      });
+      await AsyncStorage.setItem(PHONE_STATE_KEY, kept);
+      await openState("group");
+      expect(await screen.findByText("2 sidequests in this area")).toBeTruthy();
+      expect(screen.queryByText(/in this spot$/)).toBeNull();
+      expect(screen.getByTestId("map-card")).toBeTruthy();
+      expect(screen.queryByLabelText(/close together$/)).toBeNull();
+    });
+
+    test("a list closed by another day stays closed when Today is chosen again", async () => {
+      await openGroup();
+      await act(async () => router.navigate("/"));
+      await fireEvent.press(await screen.findByRole("button", { name: "Tomorrow" }));
+      await act(async () => router.navigate("/map"));
+      expect(await screen.findByRole("header", { name: "Nothing in this area" })).toBeTruthy();
+      await act(async () => router.navigate("/"));
+      await fireEvent.press(screen.getByRole("button", { name: "Today" }));
+      await act(async () => router.navigate("/map"));
+      expect(await screen.findByTestId("map-card")).toBeTruthy();
+      expectClosed();
+    });
+
+    test("a new town closes the list", async () => {
+      await openGroup();
+      await act(async () => router.navigate("/"));
+      await fireEvent.press(await screen.findByLabelText("Change town, now Leeds"));
+      await fireEvent.press(within(screen.getByTestId("sheet")).getByRole("button", { name: "Manchester" }));
+      await act(async () => router.navigate("/map"));
+      expect(await screen.findByTestId("map-card")).toBeTruthy();
+      expectClosed();
+    });
+
+    test("without a map there is no list, only the usual card", async () => {
+      const listings = groupListings(sampleNow, leeds);
+      const preview = { name: "no map", kind: "listings", listings, noMap: true, openSpot: groupSpot } as const;
+      await act(async () => setScreenPreview(preview));
+      await renderRouter(appDir, { initialUrl: "/map" });
+      expect(await screen.findByRole("header", noMapTitle)).toBeTruthy();
+      expect(screen.queryByText(title)).toBeNull();
+      expect(screen.getByTestId("map-card")).toBeTruthy();
+    });
+
+    test("a long list takes at most 40% of the screen and scrolls", async () => {
+      await openGroup();
+      const { height } = Dimensions.get("window");
+      const list = screen.getByTestId("map-spot-list");
+      expect(StyleSheet.flatten(list.props.style).maxHeight).toBeCloseTo(0.4 * height, 0);
+      expect(within(list).getAllByTestId("map-spot-row")).toHaveLength(3);
+      expect(within(list).queryByRole("button", { name: "Close" })).toBeNull();
+    });
+
+    test("an iPhone's screen reader is told the title once when the list opens", async () => {
+      await openGroup();
+      const said = () => announce.mock.calls.filter(([words]) => words === title);
+      expect(said()).toHaveLength(1);
+      await measured("map-sheet", 300);
+      expect(said()).toHaveLength(1);
+    });
+
+    test("an Android phone reads the title by itself", async () => {
+      jest.replaceProperty(Platform, "OS", "android");
+      await openGroup();
+      expect(announce).not.toHaveBeenCalledWith(title);
+      const live = screen.getAllByText(title)[0]?.parent;
+      expect(live?.props.accessibilityLiveRegion).toBe("polite");
+    });
+
+    test("only the Map has it", async () => {
+      await renderRouter(appDir, { initialUrl: "/dev" });
+      expect(screen.getByText("Map: group")).toBeTruthy();
+      expect(screen.queryByText("Explore: group")).toBeNull();
+    });
+  });
+});
+
+test("a round pin is at least 44 across, with an edge in the card colour, and red when chosen", async () => {
+  const pin = () => screen.getByLabelText("3 sidequests close together");
+  const { rerender } = await render(<RoundPin text="3" label="3 sidequests close together" chosen={false} />);
+  expect(StyleSheet.flatten(pin().props.style)).toMatchObject({
+    width: 44,
+    height: 44,
+    borderWidth: 2,
+    borderColor: colors.card,
+    backgroundColor: colors.chipOn,
+  });
+  expect(StyleSheet.flatten(screen.getByText("3").props.style).color).toBe(colors.onChipOn);
+  await rerender(<RoundPin text="3" label="3 sidequests close together" chosen />);
+  expect(StyleSheet.flatten(pin().props.style).backgroundColor).toBe(colors.primary);
+  expect(StyleSheet.flatten(screen.getByText("3").props.style).color).toBe(colors.onPrimary);
+  await rerender(<RoundPin text="+12345" label="3 sidequests close together" chosen />);
+  const { width, height } = StyleSheet.flatten(pin().props.style);
+  expect(width).toBeGreaterThan(44);
+  expect(height).toBe(width);
 });

@@ -122,9 +122,9 @@ export function StreetMap({
 
 // The library moves the element with the map; React draws the node inside it.
 function PlacedMarker({ map, marker }: { map: MapLibreMap; marker: StreetMapMarker }) {
-  const { lat, lng, onTop, node } = marker;
+  const { lat, lng, anchor, onTop, node } = marker;
   const [element] = useState(() => document.createElement("div"));
-  const [placed] = useState(() => new Marker({ element, anchor: "bottom" }).setLngLat([lng, lat]));
+  const [placed] = useState(() => new Marker({ element, anchor }).setLngLat([lng, lat]));
 
   useEffect(() => {
     placed.addTo(map);

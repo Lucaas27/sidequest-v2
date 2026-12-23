@@ -30,17 +30,21 @@ import { useListings } from "../../store/listings";
 import { usePhoneState } from "../../store/phone-state";
 import {
   countText,
+  groupLabel,
   type MapCard,
   type MapCredit,
   type MapDirection,
   mapCard,
   mapWaitMs,
+  middleOf,
   nextStreets,
   nextZoom,
+  type SpotList,
   type StreetsEvent,
   type StreetsState,
   sameCamera,
   searchKm,
+  spotList,
   stepText,
   type ZoomDirection,
 } from "./map.logic";
@@ -61,6 +65,9 @@ export type MapPin = {
   selected: boolean;
 };
 
+// The round pin for the spot whose list is open.
+export type MapSpotPin = LatLng & { id: string; text: string; label: string };
+
 export type MapScreenView = {
   status: MapStatus;
   // The streets can't load, so a message covers the map. Never with status "error", which has its own message.
@@ -71,8 +78,13 @@ export type MapScreenView = {
   day: { chip: DayChip; label: string };
   pills: FilterSummary;
   count: string;
+  // Without the sidequests of the open spot, which share spotPin.
   pins: MapPin[];
+  // null while the list for a spot is open.
   card: MapCard | null;
+  // The open list for several sidequests at one spot, and its pin. Both are null when it is closed.
+  spot: SpotList | null;
+  spotPin: MapSpotPin | null;
   // 'Search this area' shows once the map has moved since the last search.
   canSearch: boolean;
   search: AreaSearch;
@@ -101,6 +113,7 @@ export type MapActions = {
   move: (direction: MapDirection) => void;
   zoom: (direction: ZoomDirection) => void;
   tapPin: (id: string) => void;
+  closeSpot: () => void;
   openListing: (id: string) => void;
   searchThisArea: () => void;
   searchWider: () => void;
@@ -157,6 +170,18 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
   const moved = placed.personMoves !== searchedMoves;
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  // The ids of the spot whose list is open. The chosen pin is kept meanwhile, for when the list closes. A developer
+  // preview can open the list.
+  const previewSpot = (preview?.kind === "listings" && preview.openSpot) || null;
+  const [openSpot, setOpenSpot] = useState<string[] | null>(previewSpot);
+  const shownPreview = useRef(preview);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only another preview opens or closes the list.
+  useEffect(() => {
+    if (shownPreview.current === preview) return;
+    shownPreview.current = preview;
+    setOpenSpot(previewSpot);
+  }, [preview]);
+
   const [streets, setStreets] = useState<{ state: StreetsState; attempt: number }>({ state: "waiting", attempt: 1 });
   const tellStreets = useCallback((event: StreetsEvent) => {
     setStreets((old) => {
@@ -194,6 +219,7 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     setSearch("idle");
     setSearchedMoves(0);
     setSelectedId(null);
+    setOpenSpot(null);
   };
 
   // A new town (or the kept town read from the phone) starts the map again on its centre.
@@ -244,9 +270,28 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
       AccessibilityInfo.announceForAccessibility("The map can’t load");
   }, [streetsFailed]);
 
+  const spot = status === "ready" && !noMap && openSpot ? spotList(shown, openSpot, now) : null;
+  const spotIds = new Set(spot?.rows.map((row) => row.id));
+  const inSpot = shown.filter((l) => spotIds.has(l.id));
+  const chosen = spot ? null : selected;
+
+  // A list that can no longer show stays closed, instead of coming back by itself later.
+  const spotGone = openSpot !== null && spot === null && status !== "loading";
+  useEffect(() => {
+    if (spotGone) setOpenSpot(null);
+  }, [spotGone]);
+
+  // iPhones do not read the list's title by themselves either.
+  const spotTitle = spot?.title;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said once, when the list opens.
+  useEffect(() => {
+    if (spotTitle && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(spotTitle);
+  }, [spotTitle === undefined]);
+
   const pins: MapPin[] =
     status === "ready" && !noMap
-      ? shown.map((l) => {
+      ? shown.flatMap((l) => {
+          if (spotIds.has(l.id)) return [];
           const text = pinText(l);
           return {
             id: l.id,
@@ -255,7 +300,7 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
             lat: l.lat,
             lng: l.lng,
             free: l.priceGBP === 0,
-            selected: l.id === selected?.id,
+            selected: l.id === chosen?.id,
           };
         })
       : [];
@@ -272,7 +317,17 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
     pills: filterSummary(filters),
     count: countText(shown.length),
     pins,
-    card: status === "ready" && selected ? mapCard(selected, from, now) : null,
+    card: status === "ready" && chosen ? mapCard(chosen, from, now) : null,
+    spot,
+    spotPin: spot
+      ? {
+          // Its own id, so it never takes over the marker of a price pin, which stands on its place another way.
+          id: `spot:${spot.rows.map((row) => row.id).join()}`,
+          ...middleOf(inSpot),
+          text: String(inSpot.length),
+          label: groupLabel(inSpot.length),
+        }
+      : null,
     canSearch: !noMap && (moved || search === "searching") && status !== "loading" && status !== "error",
     search,
     target: placed.target,
@@ -315,7 +370,13 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
       else AccessibilityInfo.announceForAccessibility(stepText(direction, false, areaOf(view)));
     },
     // The first tap on a pin shows its card; a tap on the pin already shown opens it.
-    tapPin: (id) => (id === selected?.id ? openListing(id) : setSelectedId(id)),
+    // While the list is open no pin is chosen, so any tap on one shows its card.
+    tapPin: (id) => {
+      if (id === chosen?.id) return openListing(id);
+      setSelectedId(id);
+      setOpenSpot(null);
+    },
+    closeSpot: () => setOpenSpot(null),
     openListing,
     // With sample data the view narrows the town's listings. With the server it asks for what is on screen, even
     // outside the chosen town, and shows that with the same filters. A failed ask keeps the pins and says so.
@@ -325,6 +386,7 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
         setSearched({ view, listings: null });
         setSearchedMoves(placed.personMoves);
         setSelectedId(null);
+        setOpenSpot(null);
         return;
       }
       const asked = view;
@@ -338,6 +400,7 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
           setSearch("idle");
           setSearchedMoves(askedMoves);
           setSelectedId(null);
+          setOpenSpot(null);
         },
         (error: unknown) => {
           // Expected when the network is slow or gone, so a warning, not an error report.

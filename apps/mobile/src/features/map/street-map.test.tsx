@@ -107,15 +107,15 @@ test("says where the map came to rest, and whether a person moved it", async () 
   ]);
 });
 
-test("each marker stands on its place by its bottom middle, with the chosen one on top", async () => {
-  const markers = [
-    { id: "a", ...leeds, onTop: false, node: <Text>£14</Text> },
-    { id: "b", ...york, onTop: true, node: <Text>Free</Text> },
+test("each marker stands on its place by its own anchor, with the chosen one on top", async () => {
+  const markers: StreetMapProps["markers"] = [
+    { id: "a", ...leeds, anchor: "bottom", onTop: false, node: <Text>£14</Text> },
+    { id: "b", ...york, anchor: "center", onTop: true, node: <Text>Free</Text> },
   ];
   await render(<StreetMap {...props({ markers })} />);
   const [a, b] = screen.getAllByTestId("maplibre-marker");
   expect(a?.props).toMatchObject({ id: "a", lngLat: [leeds.lng, leeds.lat], anchor: "bottom" });
-  expect(b?.props).toMatchObject({ id: "b", lngLat: [york.lng, york.lat], anchor: "bottom" });
+  expect(b?.props).toMatchObject({ id: "b", lngLat: [york.lng, york.lat], anchor: "center" });
   const height = (marker: typeof a) => StyleSheet.flatten(marker?.props.style).zIndex;
   expect(height(b)).toBeGreaterThan(height(a));
 });
@@ -127,7 +127,7 @@ test("one tap on a marker counts once, because only the pin inside listens", asy
       <Text>£14</Text>
     </Pressable>
   );
-  await render(<StreetMap {...props({ markers: [{ id: "a", ...leeds, onTop: false, node }] })} />);
+  await render(<StreetMap {...props({ markers: [{ id: "a", ...leeds, anchor: "bottom", onTop: false, node }] })} />);
   expect(screen.getByTestId("maplibre-marker").props).not.toHaveProperty("onPress");
   await fireEvent.press(screen.getByText("£14"));
   expect(onPress).toHaveBeenCalledTimes(1);
