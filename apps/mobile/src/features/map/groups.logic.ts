@@ -5,9 +5,9 @@ import { borderWidth, fontSize, space } from "@app/ui";
 
 export type GroupPin = LatLng & { id: string; text: string };
 
-// pill: a price pill whose bottom middle is on the spot. round: a round pin centred on the spot. under: a round pin
-// whose top middle is on the chosen mark's spot, for what the chosen mark hides. Under a chosen round pin it is drawn
-// lower: see hangsBelow.
+// pill: a price pill whose tip ends on the spot, so the pill itself is pinTip above it. round: a round pin centred on the
+// spot. under: a round pin whose top middle is on the chosen mark's spot, for what the chosen mark hides. Under a chosen
+// round pin it is drawn lower: see hangsBelow.
 export type Place = "pill" | "round" | "under";
 // One thing drawn on the map, for one or more pins.
 export type Mark = LatLng & { ids: string[]; chosen: boolean; place: Place };
@@ -20,6 +20,8 @@ const pillMinHeight = 32;
 const chosenPillMinHeight = 40;
 const roundPinMin = 44;
 const roundPinEdge = 2;
+// The space between the bottom of a price pill and its spot. The pill's pointed tip fills it.
+export const pinTip = 6;
 // Bold letters and digits are about this wide and a line this tall, as a share of the text size. A little generous, so
 // pins join just before they touch.
 const letterWidth = 0.6;
@@ -41,8 +43,8 @@ export function roundPinSize(label: string, fontScale: number): number {
   return Math.max(roundPinMin, Math.hypot(label.length * letterWidth, capitalHeight) * size + 2 * roundPinEdge);
 }
 
-// How far below the spot the hanging pin starts. A chosen pill ends on the spot, but the round pin of several chosen
-// ones is centred on it, so its lower half is cleared first.
+// How far below the spot the hanging pin starts. A chosen pill's tip ends on the spot, but the round pin of several
+// chosen ones is centred on it, so its lower half is cleared first.
 export function hangsBelow(chosenCount: number, fontScale: number): number {
   return chosenCount > 1 ? roundPinSize(String(chosenCount), fontScale) / 2 : 0;
 }
@@ -51,9 +53,10 @@ export function hangsBelow(chosenCount: number, fontScale: number): number {
 // reach all around it. For a round pin the line has no length.
 type Shape = { middle: ScreenPoint; halfLine: number; reach: number };
 
+// A pill without its tip: the tip may reach over other pins.
 function pillShape(spot: ScreenPoint, { width, height }: PinSize): Shape {
   return {
-    middle: { x: spot.x, y: spot.y - height / 2 },
+    middle: { x: spot.x, y: spot.y - pinTip - height / 2 },
     halfLine: Math.max(0, width - height) / 2,
     reach: height / 2,
   };
@@ -71,14 +74,15 @@ function lineGap(a: Shape, b: Shape): number {
 
 const overlaps = (a: Shape, b: Shape) => lineGap(a, b) < a.reach + b.reach;
 
-// Whether the middle of a shape is under another one. A round pin at the chosen pill's own spot has its middle exactly
-// on the pill's edge, and counts.
-function hides(top: Shape, below: Shape): boolean {
-  return lineGap(top, roundShape(below.middle, 0)) <= top.reach + 0.01;
-}
-
 // Pins that are drawn together, while the groups are being worked out.
 type Cluster = { pins: GroupPin[]; at: LatLng; spot: ScreenPoint; shape: Shape };
+
+// Whether the chosen mark hides another one: the other's middle is under it, or their spots are no further apart than a
+// tip. A round pin at a chosen pill's own spot has its middle just below the pill, at the tip's point.
+function hides(chosen: Cluster, other: Cluster): boolean {
+  const covered = lineGap(chosen.shape, roundShape(other.shape.middle, 0)) <= chosen.shape.reach + 0.01;
+  return covered || distance(chosen.spot, other.spot) <= pinTip;
+}
 
 function clusterOf(pins: GroupPin[], at: LatLng, zoom: number, fontScale: number, chosen = false): Cluster {
   const spot = worldPoint(at, zoom);
@@ -144,7 +148,7 @@ function hangUnder(
   fontScale: number,
 ): { under: Cluster | null; rest: Cluster[] } {
   const top = chosen.spot.y + hangsBelow(chosen.pins.length, fontScale);
-  let joining = clusters.filter((cluster) => hides(chosen.shape, cluster.shape));
+  let joining = clusters.filter((cluster) => hides(chosen, cluster));
   let rest = clusters;
   let under: Cluster | null = null;
   while (joining.length > 0) {
@@ -216,13 +220,14 @@ export function groupPins(
 }
 
 // The furthest zoom at which all the pins fit in the uncovered part of the map, with the middle of their spots in its
-// middle. A pill stands above its spot, so its whole height is kept free at the top, and the same at the bottom.
+// middle. A pill stands above its spot, so its height and its tip are kept free at the top, and the same at the bottom.
 function zoomToFit(pins: readonly GroupPin[], frame: MapFrame, fontScale: number): number {
   const spots = pins.map((pin) => worldPoint(pin, 0));
   const sizes = pins.map((pin) => pinSize(pin.text, false, fontScale));
   const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
   const width = frame.width - Math.max(...sizes.map((size) => size.width));
-  const height = frame.height - frame.top - frame.bottom - 2 * Math.max(...sizes.map((size) => size.height));
+  const tallest = Math.max(...sizes.map((size) => size.height)) + pinTip;
+  const height = frame.height - frame.top - frame.bottom - 2 * tallest;
   return Math.min(
     Math.log2(Math.max(1, width) / spread(spots.map((spot) => spot.x))),
     Math.log2(Math.max(1, height) / spread(spots.map((spot) => spot.y))),

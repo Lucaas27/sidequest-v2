@@ -1,5 +1,14 @@
 import { type LatLng, type MapFrame, maxMapZoom, worldPoint } from "@app/shared";
-import { type GroupPin, groupPins, hangsBelow, type Mark, pinSize, roundPinSize, zoomToSeparate } from "./groups.logic";
+import {
+  type GroupPin,
+  groupPins,
+  hangsBelow,
+  type Mark,
+  pinSize,
+  pinTip,
+  roundPinSize,
+  zoomToSeparate,
+} from "./groups.logic";
 
 const leeds = { lat: 53.7997, lng: -1.5492 };
 const zoom = 14;
@@ -86,10 +95,21 @@ describe("which pins join", () => {
   });
 
   test("in a chain of three the closest two join, and the third joins only if it overlaps their round pin", () => {
-    // The round pin of a and b stands at 15, and reaches to 37.
-    const chain = (c: number) => idsOf(groupPins([pin("a", 0, 0), pin("b", 30, 0), pin("c", c, 0)], [], zoom, 1));
+    // The round pin of a and b stands at 10, and reaches to 32.
+    const chain = (c: number) => idsOf(groupPins([pin("a", 0, 0), pin("b", 20, 0), pin("c", c, 0)], [], zoom, 1));
     expect(chain(73)).toEqual([["a", "b"], ["c"]]);
-    expect(chain(50)).toEqual([["a", "b", "c"]]);
+    expect(chain(45)).toEqual([["a", "b", "c"]]);
+  });
+
+  test("a pill stands above its spot by its tip, and the tip itself covers nothing", () => {
+    // a and b share a round pin that reaches 22 above and below its spot. A pill of 32 stands 6 above its own spot.
+    expect(pinTip).toBe(6);
+    const beside = (y: number) => idsOf(groupPins([pin("a", 0, 0), pin("b", 0, 0), pin("c", 0, y)], [], zoom, 1));
+    expect(beside(59)).toEqual([["a", "b", "c"]]);
+    expect(beside(61)).toEqual([["a", "b"], ["c"]]);
+    // Above the round pin only the tip of c reaches into it.
+    expect(beside(-17)).toEqual([["a", "b"], ["c"]]);
+    expect(beside(-15)).toEqual([["a", "b", "c"]]);
   });
 
   test("a round pin stands on the average of all its members", () => {
@@ -171,6 +191,25 @@ describe("what the chosen pin hides", () => {
     ]);
   });
 
+  test("a round pin at the chosen pin's address hangs below it, also with its spot up to a tip away", () => {
+    const at = (y: number, scale = 1) =>
+      groupPins([pin("a", 0, 0), pin("b", 0, y), pin("c", 0, y)], ["a"], zoom, scale);
+    for (const scale of [1, 1.3, 3]) {
+      for (const y of [0, pinTip - 0.1]) {
+        expect(at(y, scale)).toEqual([
+          { ids: ["a"], ...spot(0, 0), chosen: true, place: "pill" },
+          { ids: ["b", "c"], ...spot(0, 0), chosen: false, place: "under" },
+        ]);
+      }
+    }
+    expect(at(pinTip + 0.1)[1]).toMatchObject({ ids: ["b", "c"], place: "round" });
+  });
+
+  test("with large text, a pill at the address of several chosen pins hangs below them too", () => {
+    const pins = ["a", "b", "c"].map((id) => pin(id, 0, 0));
+    expect(groupPins(pins, ["a", "b"], zoom, 2.5)[1]).toMatchObject({ ids: ["c"], place: "under" });
+  });
+
   test("hidden groups and pins go into one mark", () => {
     // b and c join. d stands apart from them, under the other end of the long chosen pill.
     const pins = [pin("b", -36, 0), pin("a", 0, 0, "From £12.50"), pin("c", -34, 0), pin("d", 36, 0)];
@@ -188,7 +227,7 @@ describe("what the chosen pin hides", () => {
   });
 
   test("under several chosen pins it hangs from the lower edge of their round pin", () => {
-    // The chosen round pin reaches 22 below the spot, so the hanging pin reaches from 22 to 66. d starts at 58.
+    // The chosen round pin reaches 22 below the spot, so the hanging pin reaches from 22 to 66. d starts at 52.
     const pins = [pin("a", 0, 0), pin("b", 0, 0), pin("c", 5, 3), pin("d", 0, 90)];
     expect(groupPins(pins, ["a", "b"], zoom, 1).slice(1)).toEqual([
       { ids: ["c", "d"], ...spot(0, 0), chosen: false, place: "under" },
@@ -254,10 +293,10 @@ describe("how far to zoom in", () => {
     const to = zoomToSeparate(pins, zoom, frame, 1) as number;
     expect(60 * 2 ** (to - zoom) + 44).toBeCloseTo(frame.width, 3);
 
-    // Down the screen the bars count, and a pill needs its height above its spot.
+    // Down the screen the bars count, and a pill needs its height and its tip above its spot.
     const tall = [pin("a", 0, 0), pin("b", 2, 0), pin("c", 0, 60)];
     const down = zoomToSeparate(tall, zoom, frame, 1) as number;
-    expect(60 * 2 ** (down - zoom) + 2 * 32).toBeCloseTo(480, 3);
+    expect(60 * 2 ** (down - zoom) + 2 * (32 + 6)).toBeCloseTo(480, 3);
   });
 
   test("goes in by 1 when the bars leave no room at all", () => {
