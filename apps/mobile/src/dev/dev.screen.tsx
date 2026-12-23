@@ -1,5 +1,5 @@
 import type { LatLng } from "@app/shared";
-import { devStates, groupListings, groupSpot, listingsForState } from "@app/shared/dev";
+import { approxChosen, approxListings, devStates, groupListings, groupSpot, listingsForState } from "@app/shared/dev";
 import { useTheme } from "@app/ui/native";
 import { useRouter } from "expo-router";
 import * as Updates from "expo-updates";
@@ -109,8 +109,9 @@ const explorePreviews: { label: string; preview: ScreenPreview | null }[] = [
   { label: "real data", preview: null },
 ];
 
-// The Map tab opens in the same states (design/map-*.html), and in two only it has: the streets that can’t load, and
-// the list for several sidequests at one spot, made for today in the current town.
+// The Map tab opens in the same states (design/map-*.html), and in three only it has: the streets that can’t load,
+// the list for several sidequests at one spot, and a chosen sidequest with an approximate place. The last two are made
+// for today in the current town.
 const mapPreviews = (now: string, town: LatLng): typeof explorePreviews => [
   ...explorePreviews.filter(({ preview }) => preview !== null),
   {
@@ -120,6 +121,10 @@ const mapPreviews = (now: string, town: LatLng): typeof explorePreviews => [
   {
     label: "group",
     preview: { name: "group", kind: "listings", listings: groupListings(now, town), openSpot: groupSpot },
+  },
+  {
+    label: "approx",
+    preview: { name: "approx", kind: "listings", listings: approxListings(now, town), selected: approxChosen },
   },
   ...explorePreviews.filter(({ preview }) => preview === null),
 ];

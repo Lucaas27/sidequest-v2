@@ -7,9 +7,9 @@ import { devEnabled } from "./dev-enabled";
 // and a preview only shows when devEnabled() is true, so production builds always show real data.
 
 export type ScreenPreview =
-  // Only the Map tab uses these two. noMap: it says that the map can’t load. openSpot: the ids of the listings at one spot
-  // whose list is open.
-  | { name: string; kind: "listings"; listings: Listing[]; noMap?: true; openSpot?: string[] }
+  // Only the Map tab uses these three. noMap: it says that the map can’t load. openSpot: the ids of the listings at one
+  // spot whose list is open. selected: the id of the listing whose pin is chosen.
+  | { name: string; kind: "listings"; listings: Listing[]; noMap?: true; openSpot?: string[]; selected?: string }
   | { name: "loading"; kind: "loading" }
   | { name: "error"; kind: "error" };
 

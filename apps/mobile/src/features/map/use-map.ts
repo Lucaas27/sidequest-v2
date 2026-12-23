@@ -65,11 +65,13 @@ export type MapPin = {
   place: "pill";
   id: string;
   text: string;
-  // What a screen reader says: '£14: Ghosts of Old Leeds lantern walk'.
+  // What a screen reader says: '£14: Ghosts of Old Leeds lantern walk', with ', approximate place' after it for one.
   label: string;
   lat: number;
   lng: number;
   free: boolean;
+  // Its exact place is not known.
+  approximate: boolean;
   selected: boolean;
 };
 
@@ -165,7 +167,9 @@ function marksFor(shown: readonly Listing[], chosenIds: readonly string[], zoom:
     if (place === "pill") {
       const text = pinText(listing);
       const free = listing.priceGBP === 0;
-      return { place, id: listing.id, text, label: `${text}: ${listing.title}`, lat, lng, free, selected: chosen };
+      const approximate = listing.approxPlace === true;
+      const label = `${text}: ${listing.title}${approximate ? ", approximate place" : ""}`;
+      return { place, id: listing.id, text, label, lat, lng, free, approximate, selected: chosen };
     }
     const under = place === "under";
     return {
@@ -218,17 +222,21 @@ export function useMap(): { view: MapScreenView; actions: MapActions } {
   // How many of the person's moves the last search took in. Any since then bring 'Search this area' back.
   const [searchedMoves, setSearchedMoves] = useState(0);
   const moved = placed.personMoves !== searchedMoves;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // A developer preview can choose a pin.
+  const previewSelected = (preview?.kind === "listings" && preview.selected) || null;
+  const [selectedId, setSelectedId] = useState<string | null>(previewSelected);
 
   // The ids of the spot whose list is open. The chosen pin is kept meanwhile, for when the list closes. A developer
   // preview can open the list.
   const previewSpot = (preview?.kind === "listings" && preview.openSpot) || null;
   const [openSpot, setOpenSpot] = useState<string[] | null>(previewSpot);
   const shownPreview = useRef(preview);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only another preview opens or closes the list.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only another preview chooses a pin, or opens or closes the list.
   useEffect(() => {
     if (shownPreview.current === preview) return;
     shownPreview.current = preview;
+    // A preview that chooses no pin leaves the chosen one, which Close brings back.
+    if (previewSelected) setSelectedId(previewSelected);
     setOpenSpot(previewSpot);
   }, [preview]);
 

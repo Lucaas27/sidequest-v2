@@ -13,7 +13,7 @@ import {
   viewAround,
   zoomFor,
 } from "@app/shared";
-import { groupListings, groupSpot } from "@app/shared/dev";
+import { approxChosen, approxListings, approxSpot, groupListings, groupSpot } from "@app/shared/dev";
 import { colors } from "@app/ui";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { render } from "@testing-library/react-native";
@@ -1091,6 +1091,98 @@ describe("developer screen", () => {
       await renderRouter(appDir, { initialUrl: "/dev" });
       expect(screen.getByText("Map: group")).toBeTruthy();
       expect(screen.queryByText("Explore: group")).toBeNull();
+    });
+  });
+
+  describe("approximate places", () => {
+    const sentence = "Approximate place. The meeting point is on the booking page.";
+    const tour = "From £16: Silent disco walking tour, approximate place";
+    const listings = approxListings(sampleNow, leeds);
+    const approximate = listings.filter((l) => l.approxPlace);
+    const card = () => within(screen.getByTestId("map-card"));
+    const show = async (extra: { noMap?: true; openSpot?: string[]; selected?: string }) => {
+      await act(async () => setScreenPreview({ name: "approx", kind: "listings", listings, ...extra }));
+      await renderRouter(appDir, { initialUrl: "/map" });
+    };
+
+    test("opens with the silent disco tour chosen, and its card says that the place is approximate", async () => {
+      await openState("approx");
+      expect(await screen.findByText("Developer preview: approx")).toBeTruthy();
+      expect(screen.getByLabelText(tour).props.accessibilityState).toMatchObject({ selected: true });
+      expect(card().getByText("Silent disco walking tour")).toBeTruthy();
+      expect(card().getByText("about 0.4 km")).toBeTruthy();
+      expect(card().getByText(sentence)).toBeTruthy();
+      // The card has no name of its own, so a screen reader reads all its words.
+      expect(screen.getByTestId("map-card").props.accessibilityLabel).toBeUndefined();
+    });
+
+    test("choosing the state again brings the tour back, also after another pin or another state", async () => {
+      await openState("approx");
+      const again = async (name: string) => {
+        await act(async () => router.push("/dev"));
+        await fireEvent.press(screen.getByText(`Map: ${name}`));
+      };
+      await fireEvent.press(screen.getByLabelText("£6: Rooftop disco"));
+      expect(card().getByText("Rooftop disco")).toBeTruthy();
+      await again("approx");
+      expect(card().getByText("Silent disco walking tour")).toBeTruthy();
+      await again("many");
+      expect(card().getByText(/^Fake listing \d+$/)).toBeTruthy();
+      await again("approx");
+      expect(card().getByText("Silent disco walking tour")).toBeTruthy();
+    });
+
+    test("the card and pin of an exact place say nothing extra", async () => {
+      await openState("approx");
+      await fireEvent.press(screen.getByLabelText("£6: Rooftop disco"));
+      expect(card().getByText("Rooftop disco")).toBeTruthy();
+      expect(card().queryByText(/approximate/i)).toBeNull();
+    });
+
+    test("only the pins of approximate places say so, and round pins say nothing about it", async () => {
+      await openState("approx");
+      const alone = approximate.filter((l) => !approxSpot.includes(l.id)).map((l) => l.title);
+      const said = pins().filter((label) => label.endsWith(", approximate place"));
+      expect(said.map((label) => label.replace(/^.*?: |, approximate place$/g, "")).sort()).toEqual(alone.sort());
+      expect(pins().filter((label) => /approximate/i.test(label))).toHaveLength(alone.length);
+      expect(rounds()).toEqual(["2 sidequests close together"]);
+    });
+
+    test("in the list for a spot, only the approximate row says so", async () => {
+      await show({ openSpot: approxSpot, selected: approxChosen });
+      expect(await screen.findByText("2 sidequests in this spot")).toBeTruthy();
+      const rows = screen.getAllByTestId("map-spot-row");
+      expect(rows).toHaveLength(2);
+      for (const row of rows) {
+        const title = approximate.find((l) => within(row).queryByText(l.title));
+        const label = row.props.accessibilityLabel as string;
+        expect(within(row).queryAllByText("Approximate place")).toHaveLength(title ? 1 : 0);
+        expect(label.endsWith(", approximate place")).toBe(title !== undefined);
+        expect(/approximate/i.test(label)).toBe(title !== undefined);
+      }
+      expect(screen.getAllByText("Approximate place")).toHaveLength(1);
+      // Close brings back the tour that the preview chose.
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      expect(card().getByText(sentence)).toBeTruthy();
+    });
+
+    test("tapping the round pin at that spot opens the list", async () => {
+      await openState("approx");
+      await fireEvent.press(screen.getByLabelText("2 sidequests close together"));
+      expect(await screen.findByText("2 sidequests in this spot")).toBeTruthy();
+    });
+
+    test("without a map, the card still says it", async () => {
+      await show({ noMap: true, selected: approxChosen });
+      expect(await screen.findByRole("header", noMapTitle)).toBeTruthy();
+      expect(card().getByText("Silent disco walking tour")).toBeTruthy();
+      expect(card().getByText(sentence)).toBeTruthy();
+    });
+
+    test("only the Map has it", async () => {
+      await renderRouter(appDir, { initialUrl: "/dev" });
+      expect(screen.getByText("Map: approx")).toBeTruthy();
+      expect(screen.queryByText("Explore: approx")).toBeNull();
     });
   });
 });
