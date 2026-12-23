@@ -44,7 +44,16 @@ test("the card under the map reads like the mockup", () => {
     price: "£14",
     distance: "0.9 km",
     labels: [{ text: "Adults only", tone: "plain" }],
+    note: null,
   });
+});
+
+test("the card of an approximate place says so, and where the meeting point is", () => {
+  if (!lantern) throw new Error("no lantern walk");
+  const card = mapCard({ ...lantern, approxPlace: true }, leeds, sampleNow);
+  expect(card.note).toBe("Approximate place. The meeting point is on the booking page.");
+  expect(card.distance).toBe("about 0.9 km");
+  expect(mapCard({ ...lantern, approxPlace: false }, leeds, sampleNow).note).toBeNull();
 });
 
 test("an undated listing says its date is to be confirmed", () => {
@@ -130,15 +139,29 @@ describe("the list for one spot", () => {
     expect(spotList([walk, jazz, tour], ["tour", jazz.id, walk.id], sampleNow)).toEqual({
       title: "3 sidequests in this spot",
       rows: [
-        { id: walk.id, title: walk.title, detail: `Today, 19:30 · ${walk.venue}`, price: "£14" },
-        { id: jazz.id, title: jazz.title, detail: "Today, 21:00 · The Cellar Room", price: "£8" },
-        { id: "tour", title: "A tour", detail: "Date to be confirmed · The Cellar Room", price: "From £12" },
+        { id: walk.id, title: walk.title, detail: `Today, 19:30 · ${walk.venue}`, price: "£14", approximate: false },
+        { id: jazz.id, title: jazz.title, detail: "Today, 21:00 · The Cellar Room", price: "£8", approximate: false },
+        {
+          id: "tour",
+          title: "A tour",
+          detail: "Date to be confirmed · The Cellar Room",
+          price: "From £12",
+          approximate: false,
+        },
       ],
     });
   });
 
   test("uses the short price of a pin", () => {
     expect(spotList([jazz, free], ["free", jazz.id], sampleNow)?.rows.map((row) => row.price)).toEqual(["£8", "Free"]);
+  });
+
+  test("marks only the approximate places", () => {
+    const rows = spotList([jazz, { ...tour, approxPlace: true }], ["tour", jazz.id], sampleNow)?.rows;
+    expect(rows?.map((row) => [row.id, row.approximate])).toEqual([
+      [jazz.id, false],
+      ["tour", true],
+    ]);
   });
 
   test("leaves out what is no longer shown, and there is no list for fewer than two", () => {

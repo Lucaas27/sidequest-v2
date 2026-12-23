@@ -1,7 +1,16 @@
 import { describe, expect, it, test } from "vitest";
-import { fakeListings, groupListings, groupSpot, itemsForState, listingsForState } from "./dev.ts";
+import {
+  approxChosen,
+  approxListings,
+  approxSpot,
+  fakeListings,
+  groupListings,
+  groupSpot,
+  itemsForState,
+  listingsForState,
+} from "./dev.ts";
 import { defaultFilters } from "./filters.ts";
-import { whenText } from "./format.logic.ts";
+import { distanceText, priceText, whenText } from "./format.logic.ts";
 import { Listing } from "./listing.ts";
 import { distanceKm } from "./place.logic.ts";
 import { exploreSections } from "./sections.logic.ts";
@@ -40,11 +49,32 @@ describe("fake listings for jump-to-state", () => {
   });
 });
 
-describe("fake listings for several sidequests at one spot", () => {
-  const leeds = { lat: 53.7997, lng: -1.5492 };
-  const truro = { lat: 50.2632, lng: -5.051 };
-  const evening = "2027-03-09T17:00:00+00:00";
+const leeds = { lat: 53.7997, lng: -1.5492 };
+const truro = { lat: 50.2632, lng: -5.051 };
+const evening = "2027-03-09T17:00:00+00:00";
+// Winter, summer, late at night, just after midnight, and the nights the clocks change.
+const nows = [
+  evening,
+  "2027-07-14T09:00:00+01:00",
+  "2027-07-14T23:50:00+01:00",
+  "2027-07-15T00:10:00+01:00",
+  "2027-03-28T00:30:00+00:00",
+  "2027-10-31T23:30:00+00:00",
+];
 
+function expectAllToday(make: typeof groupListings, now: string) {
+  for (const center of [leeds, truro]) {
+    const all = make(now, center);
+    for (const l of all) {
+      expect(Listing.safeParse(l).error?.issues ?? [], l.id).toEqual([]);
+      expect(distanceKm(center, l)).toBeLessThan(1.5);
+    }
+    expect(new Set(all.map((l) => l.id)).size).toBe(all.length);
+    expect(exploreSections(all, defaultFilters, center, now).count).toBe(all.length);
+  }
+}
+
+describe("fake listings for several sidequests at one spot", () => {
   it("puts the mockup's three at one spot, today", () => {
     const spot = groupListings(evening, leeds).filter((l) => groupSpot.includes(l.id));
     expect(spot.map((l) => [l.title, whenText(l, evening), l.venue, l.priceGBP])).toEqual([
@@ -63,23 +93,40 @@ describe("fake listings for several sidequests at one spot", () => {
     expect(others.length - near.length).toBeGreaterThanOrEqual(3);
   });
 
-  // Winter, summer, late at night, just after midnight, and the nights the clocks change.
-  it.each([
-    evening,
-    "2027-07-14T09:00:00+01:00",
-    "2027-07-14T23:50:00+01:00",
-    "2027-07-15T00:10:00+01:00",
-    "2027-03-28T00:30:00+00:00",
-    "2027-10-31T23:30:00+00:00",
-  ])("is valid, near the point and all under Today at %s", (now) => {
-    for (const center of [leeds, truro]) {
-      const all = groupListings(now, center);
-      for (const l of all) {
-        expect(Listing.safeParse(l).error?.issues ?? [], l.id).toEqual([]);
-        expect(distanceKm(center, l)).toBeLessThan(1.5);
-      }
-      expect(new Set(all.map((l) => l.id)).size).toBe(all.length);
-      expect(exploreSections(all, defaultFilters, center, now).count).toBe(all.length);
-    }
+  it.each(nows)("is valid, near the point and all under Today at %s", (now) => expectAllToday(groupListings, now));
+});
+
+describe("fake listings with approximate places", () => {
+  const all = approxListings(evening, leeds);
+  const chosen = all.find((l) => l.id === approxChosen) as Listing;
+  // How many others stand within some km of a listing.
+  const near = (l: Listing, km: number) => all.filter((o) => o !== l && distanceKm(l, o) < km);
+
+  it("has the mockup's silent disco tour", () => {
+    expect(chosen).toMatchObject({ title: "Silent disco walking tour", source: "viator", approxPlace: true });
+    expect(chosen.meetingPoint).toMatch(/^Visits /);
+    expect(whenText(chosen, evening)).toBe("Today, 20:00");
+    expect(priceText(chosen)).toBe("From £16");
+    expect(distanceText(distanceKm(leeds, chosen), chosen)).toBe("about 0.4 km");
   });
+
+  it("puts one approximate and one exact at the same spot", () => {
+    const spot = all.filter((l) => approxSpot.includes(l.id));
+    expect(spot.map((l) => l.approxPlace === true).sort()).toEqual([false, true]);
+    expect(new Set(spot.map((l) => `${l.lat},${l.lng}`)).size).toBe(1);
+  });
+
+  it("has an exact one about 0.2 km from the chosen one", () => {
+    const beside = near(chosen, 0.25);
+    expect(beside.map((l) => l.approxPlace)).toEqual([undefined]);
+    expect(distanceKm(chosen, beside[0]).toFixed(1)).toBe("0.2");
+  });
+
+  it("has another approximate one and at least three exact ones on their own", () => {
+    const alone = all.filter((l) => l !== chosen && near(l, 0.25).length === 0);
+    expect(alone.filter((l) => l.approxPlace)).toHaveLength(1);
+    expect(alone.filter((l) => !l.approxPlace).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(nows)("is valid, near the point and all under Today at %s", (now) => expectAllToday(approxListings, now));
 });

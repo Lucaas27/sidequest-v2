@@ -122,6 +122,8 @@ export type MapCard = {
   price: string;
   distance: string;
   labels: Badge[];
+  // What to know about the place. null when it is exact.
+  note: string | null;
 };
 
 // The small card under the map for the chosen pin. Distances are measured from the same point as Explore.
@@ -134,6 +136,7 @@ export function mapCard(listing: Listing, from: LatLng, now: Date | string): Map
     price: priceText(listing),
     distance: distanceText(distanceKm(from, listing), listing),
     labels: listing.labels.map((label) => ({ text: labelText(label), tone: label === "free" ? "free" : "plain" })),
+    note: listing.approxPlace ? "Approximate place. The meeting point is on the booking page." : null,
   };
 }
 
@@ -153,7 +156,7 @@ export function middleOfEdges(places: readonly LatLng[]): LatLng {
   return { lat: halfway(places.map((p) => p.lat)), lng: halfway(places.map((p) => p.lng)) };
 }
 
-export type SpotRow = { id: string; title: string; detail: string; price: string };
+export type SpotRow = { id: string; title: string; detail: string; price: string; approximate: boolean };
 export type SpotList = { title: string; rows: SpotRow[] };
 
 // The list for several sidequests at one spot, in the order of the results. Ids that are not among them are left out,
@@ -168,6 +171,7 @@ export function spotList(shown: readonly Listing[], ids: readonly string[], now:
       title: l.title,
       detail: `${whenText(l, now) ?? "Date to be confirmed"} · ${l.venue}`,
       price: pinText(l),
+      approximate: l.approxPlace === true,
     })),
   };
 }

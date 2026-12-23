@@ -415,6 +415,27 @@ function Sheet({ view, actions }: Props) {
   );
 }
 
+// The dashed circle with a dot from design/map-approx.html. Lucide's has other dashes and a smaller dot.
+const ApproximatePlace = createLucideIcon("approximate-place", [
+  ["circle", { cx: "12", cy: "12", r: "9", strokeDasharray: "3 3", key: "area" }],
+  ["circle", { cx: "12", cy: "12", r: "2", key: "dot" }],
+]);
+
+// Says that a place is approximate. Long words wrap beside the icon.
+function PlaceNote({ text }: { text: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.placeNote}>
+      <View style={styles.placeNoteIcon}>
+        <Icon icon={ApproximatePlace} size={16} color={theme.textSecondary} />
+      </View>
+      <Body size="sm" tone="secondary" style={styles.placeNoteText}>
+        {text}
+      </Body>
+    </View>
+  );
+}
+
 // Everything at one spot, from design/map-group.html. A long list scrolls, so part of the map stays in view.
 function Spot({ spot, actions }: { spot: SpotList; actions: MapActions }) {
   const theme = useTheme();
@@ -434,7 +455,7 @@ function Spot({ spot, actions }: { spot: SpotList; actions: MapActions }) {
             testID="map-spot-row"
             onPress={() => actions.openListing(row.id)}
             accessibilityRole="button"
-            accessibilityLabel={`${row.title}, ${row.detail}, ${row.price}`}
+            accessibilityLabel={`${row.title}, ${row.detail}, ${row.price}${row.approximate ? ", approximate place" : ""}`}
             style={[styles.spotRow, { borderColor: theme.line }]}
           >
             <View style={styles.grow}>
@@ -442,6 +463,7 @@ function Spot({ spot, actions }: { spot: SpotList; actions: MapActions }) {
               <Body size="sm" tone="secondary">
                 {row.detail}
               </Body>
+              {row.approximate ? <PlaceNote text="Approximate place" /> : null}
             </View>
             <Body style={styles.bold}>{row.price}</Body>
             <Icon icon={ChevronRight} />
@@ -488,6 +510,7 @@ function MiniCard({ card, onPress }: { card: MapCard; onPress: () => void }) {
             {card.distance}
           </Body>
         </View>
+        {card.note ? <PlaceNote text={card.note} /> : null}
         {card.labels.length > 0 ? (
           <View style={styles.tags}>
             {card.labels.map((badge) => (
@@ -634,6 +657,10 @@ const styles = StyleSheet.create({
   miniTitle: { fontSize: fontSize.md, lineHeight: 20 },
   grow: { flex: 1 },
   meta: { flexDirection: "row", flexWrap: "wrap", columnGap: space[3] },
+  placeNote: { flexDirection: "row", gap: space[1] },
+  // Level with the first line of the words.
+  placeNoteIcon: { marginTop: 2 },
+  placeNoteText: { flexShrink: 1, lineHeight: 19 },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: space[1] },
   skLine: { borderRadius: radius.thumb },
   message: { alignItems: "center", gap: space[4], paddingVertical: space[4] },
